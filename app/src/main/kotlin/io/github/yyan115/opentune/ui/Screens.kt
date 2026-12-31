@@ -87,6 +87,7 @@ import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.label
+import io.github.yyan115.opentune.core.matchesSearch
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.downloadErrorText
 
@@ -143,10 +144,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         if (query.isBlank()) {
             emptyList()
         } else {
-            state.local.filter {
-                it.title.contains(query, true) || it.artist.contains(query, true) ||
-                    it.album.contains(query, true)
-            }
+            state.local.filter { matchesSearch(query, it.title, it.artist, it.album) }
         }
     }
     val result = state.search
@@ -636,8 +634,7 @@ fun LibraryContent(
             }
         )
     }
-    fun matches(vararg fields: String) =
-        text.isBlank() || fields.any { it.contains(text.trim(), ignoreCase = true) }
+    fun matches(vararg fields: String) = text.isBlank() || matchesSearch(text, *fields)
     // A list is sorted when the library or the order changes. A download that runs draws the screen
     // again at every step of its progress, and a list of thousands of songs is not sorted for that.
     val trackOrder = remember { LibraryOrder<Track>({ it.title }, { it.artist }) }

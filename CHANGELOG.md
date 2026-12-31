@@ -253,6 +253,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs in a long play queue that cannot be dragged far
 - Swipe to the previous song starting the current song again
 - Queue emptied without a question by a screen reader on the small player
+- Names with accents and searches that end in a space not found on the phone
+- Search waiting for the answer to the search before it
 
 ## [0.8.5] - 2026-12-20
 

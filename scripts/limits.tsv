@@ -561,3 +561,4 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	const	NANOS_PE
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	coerce	coerceAtLeast(1f)	1	exempt	layout
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	coerce	coerceIn(0f, 1f)	1	exempt	layout
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PlayerScreen.kt	coerce	coerceIn(0f, 1f)	2	exempt	layout
+core/src/main/kotlin/io/github/yyan115/opentune/core/SearchMatch.kt	compare	if (text.all { it.code < 128	1	exempt	code

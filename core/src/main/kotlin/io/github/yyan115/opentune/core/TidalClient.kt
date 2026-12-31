@@ -8,12 +8,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.FormBody
 import okhttp3.Headers
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -839,13 +841,14 @@ class TidalClient(
         if (sessions.read()?.userId == user) expectedGeneration else endSession()
     }
 
+    private fun newCall(request: Request) = http.newCall(request, callTimeoutMillis)
+
     /**
-     * Sends [request] for the account that had the number [account], and gives what [read] makes of
+     * Sends [call] for the account that had the number [account], and gives what [read] makes of
      * the answer. A sign-out either comes before the check, and the request is not sent, or it
      * finds the request among the ones that wait.
      */
-    private fun <T> send(request: Request, account: Long, read: (Response) -> T): T {
-        val call = http.newCall(request, callTimeoutMillis)
+    private fun <T> send(call: Call, account: Long, read: (Response) -> T): T {
         waiting += call
         try {
             stayWith(account)
@@ -875,7 +878,7 @@ class TidalClient(
         val profile = withContext(Dispatchers.IO) {
             val request = Request.Builder().url(apiBase + "sessions")
                 .header("Authorization", "Bearer ${pending.accessToken}").build()
-            send(request, expectedGeneration) { result ->
+            send(newCall(request), expectedGeneration) { result ->
                 if (!result.isSuccessful) {
                     throw ServiceException(result.code, errorMessage(result.code))
                 }
@@ -1011,32 +1014,19 @@ class TidalClient(
             currentCoroutineContext().ensureActive()
             val token = accessToken(account, force = attempt == 1)
             val country = sessions.read()?.country ?: "US"
-            val result = asked {
-                val url = (base + path).toHttpUrl().newBuilder().addQueryParameter(
-                    "countryCode",
-                    country
-                ).apply {
-                    parameters.forEach { (key, value) -> addQueryParameter(key, value) }
-                }.build()
-                val body = form?.let { values ->
-                    FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
-                }
-                val request = Request.Builder().url(url).header("Authorization", "Bearer $token")
-                    .header("Accept", "application/json").apply {
-                        if (match != null) {
-                            header("If-None-Match", match)
-                        }
-                    }.method(
-                        method,
-                        body
-                            ?: if (method in setOf("POST", "PUT")) {
-                                ByteArray(0).toRequestBody(null)
-                            } else {
-                                null
-                            }
-                    ).build()
-                send(request, account) { Answer(it.code, body(it, needsBody), it.headers) }
+            val url = (base + path).toHttpUrl().newBuilder().addQueryParameter(
+                "countryCode",
+                country
+            ).apply {
+                parameters.forEach { (key, value) -> addQueryParameter(key, value) }
+            }.build()
+            val request = asking(url, token, method, form, match)
+            val call = newCall(request)
+            val answer = {
+                send(call, account) { Answer(it.code, body(it, needsBody), it.headers) }
             }
+            // A change runs to its answer, which says whether TIDAL made it.
+            val result = if (method == "GET") endedWithCaller(call, answer) else asked(answer)
             currentCoroutineContext().ensureActive()
             stayWith(account)
             // A track that was removed answers with 401 and a sub status that says so. A new
@@ -1087,6 +1077,33 @@ class TidalClient(
         )
     }
 
+    /** The request to [url] with the [token] of the session. */
+    private fun asking(
+        url: HttpUrl,
+        token: String,
+        method: String,
+        form: Map<String, String>?,
+        match: String?
+    ): Request {
+        val body = form?.let { values ->
+            FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
+        }
+        return Request.Builder().url(url).header("Authorization", "Bearer $token")
+            .header("Accept", "application/json").apply {
+                if (match != null) {
+                    header("If-None-Match", match)
+                }
+            }.method(
+                method,
+                body
+                    ?: if (method in setOf("POST", "PUT")) {
+                        ByteArray(0).toRequestBody(null)
+                    } else {
+                        null
+                    }
+            ).build()
+    }
+
     private class Answer(val status: Int, val text: String, val headers: Headers)
 
     private fun refused(answer: Answer) = ServiceException(
@@ -1094,6 +1111,17 @@ class TidalClient(
         errorMessage(answer.status),
         askedWaitMs = RetryAfter.millis(answer.headers)
     )
+
+    /**
+     * Reads off the main thread. A caller that gives up, as a search does when the listener types
+     * on, ends the request, so that what comes next does not wait for its answer.
+     */
+    private suspend fun <T> endedWithCaller(call: Call, read: () -> T): T =
+        suspendCancellableCoroutine { caller ->
+            caller.invokeOnCancellation { call.cancel() }
+            //noinspection SilentRunCatching: the failure goes to the caller, which handles it
+            Dispatchers.IO.dispatch(caller.context) { caller.resumeWith(runCatching(read)) }
+        }
 
     /** Runs a request off the main thread, and reports a change whose answer was lost. */
     private suspend fun <T> asked(work: () -> T): T = try {
@@ -1121,7 +1149,7 @@ class TidalClient(
     private fun form(path: String, values: Map<String, String>, account: Long): JSONObject {
         val body = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
         val request = Request.Builder().url(authBase + path).post(body).build()
-        return send(request, account) { response ->
+        return send(newCall(request), account) { response ->
             // A server that is busy or down says nothing about the grant, whatever its page holds.
             if (response.code == 429 || response.code >= 500) {
                 throw OAuthException(
