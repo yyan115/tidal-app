@@ -126,20 +126,20 @@ fun OpenTuneRoot(
     FollowPlayerState(sheet, nowPlaying)
     val playerShown by remember { derivedStateOf { sheet.progress > 0.001f } }
     var queue by rememberSaveable { mutableStateOf(false) }
-    var trackMenu by remember { mutableStateOf<Track?>(null) }
-    var addToPlaylist by remember { mutableStateOf<Track?>(null) }
-    var newPlaylist by remember { mutableStateOf(false) }
-    var addSongs by remember { mutableStateOf(false) }
-    var newPlaylistTrack by remember { mutableStateOf<Track?>(null) }
-    var playlistTitle by remember { mutableStateOf("") }
-    var playlistPosition by remember { mutableStateOf<Int?>(null) }
-    var editPlaylist by remember { mutableStateOf(false) }
-    var deletePlaylist by remember { mutableStateOf(false) }
-    var removeTrack by remember { mutableStateOf<Track?>(null) }
-    var detailsTrack by remember { mutableStateOf<Track?>(null) }
-    var confirmStop by remember { mutableStateOf(false) }
+    var trackMenu by rememberAskedTrack()
+    var addToPlaylist by rememberAskedTrack()
+    var newPlaylist by rememberSaveable { mutableStateOf(false) }
+    var addSongs by rememberSaveable { mutableStateOf(false) }
+    var newPlaylistTrack by rememberAskedTrack()
+    var playlistTitle by rememberSaveable { mutableStateOf("") }
+    var playlistPosition by rememberSaveable { mutableStateOf<Int?>(null) }
+    var editPlaylist by rememberSaveable { mutableStateOf(false) }
+    var deletePlaylist by rememberSaveable { mutableStateOf(false) }
+    var removeTrack by rememberAskedTrack()
+    var detailsTrack by rememberAskedTrack()
+    var confirmStop by rememberSaveable { mutableStateOf(false) }
     var navigationMenu by rememberSaveable { mutableStateOf(false) }
-    var statsInfo by remember { mutableStateOf(false) }
+    var statsInfo by rememberSaveable { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val largeText = LocalDensity.current.fontScale > 1.3f
@@ -255,6 +255,13 @@ fun OpenTuneRoot(
         vm.open(release)
     }
     val covered = state.video != null || nowPlaying
+    // A question about the open playlist goes with its page, which is gone when the app comes back
+    // after Android ended it.
+    ForgetWithoutPage(state.detail) {
+        addSongs = false
+        editPlaylist = false
+        deletePlaylist = false
+    }
     Messages(state, covered, windows, snackbar, vm::messageShown)
     // A tap on the notification of a download opens the queue from wherever the app was. Back leads
     // to the list of what is on the device.
@@ -1246,6 +1253,12 @@ private fun Messages(
             onShown()
         }
     }
+}
+
+/** Carries out [forget] while no page of a release is open. */
+@Composable
+private fun ForgetWithoutPage(page: Release?, forget: () -> Unit) {
+    if (page == null) SideEffect(forget)
 }
 
 /** A screen of the first start, with the messages of the app at its bottom. */

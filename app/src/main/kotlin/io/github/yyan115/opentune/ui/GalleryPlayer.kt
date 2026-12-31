@@ -329,9 +329,9 @@ fun NowPlayingScreen(
     )
     val drag = rememberDraggableState { sheet.dragBy(it) }
     var lyrics by rememberSaveable { mutableStateOf(initialLyrics) }
-    var timer by remember { mutableStateOf(false) }
+    var timer by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(track.id, lyrics) { if (lyrics) vm.loadLyrics() }
-    var source by remember { mutableStateOf(false) }
+    var source by rememberSaveable { mutableStateOf(false) }
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(

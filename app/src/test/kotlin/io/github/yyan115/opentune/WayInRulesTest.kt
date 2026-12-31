@@ -56,8 +56,10 @@ class WayInRulesTest {
     // Fixes the kind (rule): Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
     @Test fun whatTheRootOpensOverThePagesClosesInOnePlace() {
         val opens = Regex(
-            """va[rl] (\w+) by remember(?:Saveable)? \{\s*(?:mutableStateOf(?:<[^(]*>)?\(""" +
-                """(?:false|null|initialSettings|initialPlayer)\)|derivedStateOf)"""
+            """va[rl] (\w+) by (?:rememberAskedTrack\(\)|remember(?:Saveable)? \{\s*""" +
+                """(?:mutableStateOf(?:<[^(]*>)?""" +
+                """\((?:false|null|initialSettings|initialPlayer)\)|""" +
+                """derivedStateOf))"""
         ).findAll(root).map { it.groupValues[1] }.toList()
         assertTrue("What the root remembers is not found: $opens", opens.size > 15)
         assertEquals(

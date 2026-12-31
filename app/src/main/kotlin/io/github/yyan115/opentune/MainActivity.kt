@@ -55,6 +55,7 @@ class MainActivity : ComponentActivity() {
          */
         const val ACTION_PLAYER = "io.github.yyan115.opentune.action.PLAYER"
         private const val PLAYER_WAIT_MS = 2_000L
+        private const val WAITING_LINK = "waiting_link"
     }
 
     override fun onStart() {
@@ -71,9 +72,7 @@ class MainActivity : ComponentActivity() {
         ) {
             forgetUsedRequests(intent)
         }
-        // An activity that Android builds again was not opened again.
-        if (savedInstanceState == null) logOpening(intent)
-        acceptIntent(intent)
+        takeUp(intent, savedInstanceState)
         // The system bars are transparent and the system draws no veil behind the three buttons, so
         // that the screen shows through them on every version of Android.
         enableEdgeToEdge(
@@ -149,6 +148,25 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    /** Takes what the screen still has to do from [intent] and from what it had saved. */
+    private fun takeUp(intent: Intent, saved: Bundle?) {
+        // An activity that Android builds again was not opened again.
+        if (saved == null) logOpening(intent)
+        // A link that still waits for the first screens is not in the intent any more.
+        incomingLink = saved?.getString(WAITING_LINK)?.let(TidalLink::parse)
+        acceptIntent(intent)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        incomingLink?.let {
+            outState.putString(
+                WAITING_LINK,
+                "https://tidal.com/${it.type.name.lowercase()}/${it.id}"
+            )
         }
     }
 

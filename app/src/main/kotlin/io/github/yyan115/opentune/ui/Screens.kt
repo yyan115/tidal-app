@@ -577,10 +577,10 @@ fun LibraryContent(
     }
     val openFolder = folderStack.lastOrNull()
     val folderId = openFolder?.first ?: TidalClient.ROOT_FOLDER
-    var newFolder by remember { mutableStateOf(false) }
-    var renaming by remember { mutableStateOf<Release?>(null) }
-    var deleting by remember { mutableStateOf<Release?>(null) }
-    var moving by remember { mutableStateOf<Release?>(null) }
+    var newFolder by rememberSaveable { mutableStateOf(false) }
+    var renaming by rememberAskedRelease()
+    var deleting by rememberAskedRelease()
+    var moving by rememberAskedRelease()
     LaunchedEffect(filter, folderId, state.signedIn, state.settings.offline) {
         if (filter == 3 && state.signedIn) vm.loadFolder(folderId)
     }
@@ -1278,19 +1278,19 @@ fun SettingsScreen(
     onOpenPage: (SettingsPage) -> Unit
 ) {
     val context = LocalContext.current
-    var quality by remember { mutableStateOf(false) }
-    var mobile by remember { mutableStateOf(false) }
-    var signOut by remember { mutableStateOf(false) }
-    var normalization by remember { mutableStateOf(false) }
-    var equalizer by remember { mutableStateOf(false) }
-    var scrobbling by remember { mutableStateOf(false) }
-    var clearHistory by remember { mutableStateOf(false) }
-    var mobileDataWarning by remember { mutableStateOf(false) }
-    var playedWarning by remember { mutableStateOf(false) }
-    var changeFolder by remember { mutableStateOf(false) }
-    var bitPerfectWarning by remember { mutableStateOf(false) }
+    var quality by rememberSaveable { mutableStateOf(false) }
+    var mobile by rememberSaveable { mutableStateOf(false) }
+    var signOut by rememberSaveable { mutableStateOf(false) }
+    var normalization by rememberSaveable { mutableStateOf(false) }
+    var equalizer by rememberSaveable { mutableStateOf(false) }
+    var scrobbling by rememberSaveable { mutableStateOf(false) }
+    var clearHistory by rememberSaveable { mutableStateOf(false) }
+    var mobileDataWarning by rememberSaveable { mutableStateOf(false) }
+    var playedWarning by rememberSaveable { mutableStateOf(false) }
+    var changeFolder by rememberSaveable { mutableStateOf(false) }
+    var bitPerfectWarning by rememberSaveable { mutableStateOf(false) }
     // What the listener tried to open while bit-perfect output excludes it.
-    var blockedByBitPerfect by remember { mutableStateOf<ChangesAudio?>(null) }
+    var blockedByBitPerfect by rememberSaveable { mutableStateOf<ChangesAudio?>(null) }
     val backup = androidx.activity.compose.rememberLauncherForActivityResult(
         CreateDocumentAtRoot("application/json")
     ) { uri -> uri?.let(vm::exportBackup) }
