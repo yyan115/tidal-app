@@ -2,7 +2,6 @@ package io.github.yyan115.opentune
 
 import android.content.Context
 import android.content.ContextWrapper
-import android.content.SharedPreferences
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
@@ -14,7 +13,6 @@ import io.github.yyan115.opentune.playback.QueueSaver
 import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.playback.unresolvedItem
 import java.io.File
-import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -54,31 +52,6 @@ class SavedPlaceTest {
 
     private fun saver(files: SavedQueueFiles = this.files) =
         QueueSaver(player, CoroutineScope(Dispatchers.Unconfined), files, Dispatchers.Unconfined)
-
-    /** The files on a device that takes long for a write that is waited for. */
-    private class SlowStorage(context: Context) : ContextWrapper(context) {
-        val writing = CountDownLatch(1)
-        val written = CountDownLatch(1)
-
-        /** Set when the write was waited for longer than the test lets it take. */
-        @Volatile var waitedFor = false
-
-        @Volatile var slow = false
-
-        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
-            val real = super.getSharedPreferences(name, mode)
-            return object : SharedPreferences by real {
-                override fun edit(): SharedPreferences.Editor = editor(real.edit()) {
-                    if (slow) {
-                        slow = false
-                        writing.countDown()
-                        waitedFor = !written.await(2, TimeUnit.SECONDS)
-                    }
-                    true
-                }
-            }
-        }
-    }
 
     // Fixes: Screen freezing for a moment when a long queue is emptied while it is saved
     @Test fun emptyingTheQueueDoesNotWaitForAWriteOfItsSongs() {
@@ -345,7 +318,7 @@ class SavedPlaceTest {
             SavedQueueFiles(
                 object : ContextWrapper(context) {
                     override fun getSharedPreferences(name: String, mode: Int) =
-                        storage(super.getSharedPreferences(name, mode)) { full }
+                        storage(super.getSharedPreferences(name, mode)) { !full }
                 }
             )
         )
@@ -356,30 +329,5 @@ class SavedPlaceTest {
         player.seekTo(1, 2_000)
         saver.save()
         assertSaved(songs(3), 1, 2_000)
-    }
-
-    /** The preferences [real] on a storage that takes no write while it is [full]. */
-    private fun storage(real: SharedPreferences, full: () -> Boolean): SharedPreferences =
-        object : SharedPreferences by real {
-            override fun edit(): SharedPreferences.Editor = editor(real.edit(), full)
-        }
-
-    private fun editor(real: SharedPreferences.Editor, full: () -> Boolean) =
-        Companion.editor(real) { !full() }
-
-    private companion object {
-        /** An editor like [real], whose commit writes only when [mayWrite] says so. */
-        fun editor(real: SharedPreferences.Editor, mayWrite: () -> Boolean) =
-            Proxy.newProxyInstance(
-                SavedPlaceTest::class.java.classLoader,
-                arrayOf(SharedPreferences.Editor::class.java)
-            ) { proxy, method, arguments ->
-                if (method.name == "commit") {
-                    mayWrite() && real.commit()
-                } else {
-                    method.invoke(real, *arguments.orEmpty())
-                    proxy
-                }
-            } as SharedPreferences.Editor
     }
 }
