@@ -341,7 +341,8 @@ jobs:
 
   # The runs that take too long for the checks of a pull request. The player gets random actions from 2,000 seeds that no earlier night had, and every order of its events
   # up to five instead of three. The outputs and the bit-perfect connection get every order of their events up to seven instead of six, and random orders from the
-  # seed of the night. The checks of the threads take more scenarios, those of the stress tests from the same seed, and run with Android too. A failure names its seed
+  # seed of the night. The downloads go through 2,000 random orders of events from the same seeds. The checks of the threads take more scenarios, those of the stress
+  # tests from the same seed, and run with Android too. A failure names its seed
   # or the order of its events, and the variable of the test repeats it, as in PLAYER_SEED=7 ./gradlew :app:testDebugUnitTest --tests '*.PlayerRandomRunsTest'.
   long-runs:
     name: Long runs and thread checks
@@ -376,9 +377,10 @@ jobs:
         run: |
           echo "The seed of this run is $SEED."
           export PLAYER_SEED="$(seq -s, "$SEED" "$((SEED + 1999))")"
+          export DOWNLOAD_SEED="$PLAYER_SEED"
           export OUTPUT_WALK_SEED="$SEED" CONNECTION_WALK_SEED="$SEED" LINCHECK_SEED="$SEED"
           status=0
-          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRuns*' --tests '*.OutputWalk*' --tests '*.ConnectionWalk*' :app:threadChecks || status=1
+          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRuns*' --tests '*.OutputWalk*' --tests '*.ConnectionWalk*' --tests '*.DownloadOrders*' :app:threadChecks || status=1
           mkdir -p long-results && cp -r app/build/test-results long-results/first
           exit "$status"
       # The walk makes a player for each of its 130,000 orders, and the test tools of Android get slower with every player of a process and give up before the last one.
