@@ -1,10 +1,12 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
+import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.dash.offline.DashDownloader
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.StreamInfo
@@ -12,7 +14,9 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadFiles
 import io.github.yyan115.opentune.data.DownloadMigration
 import io.github.yyan115.opentune.playback.AudioSources
+import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -119,6 +123,37 @@ class DownloadMigrationTest {
             frames,
             file.copyOfRange(file.size - frames.size, file.size)
         )
+    }
+
+    @Test fun aDownloadThatCouldNotMoveLeavesTheDeviceWhenItIsRemoved() {
+        // The storage takes no file, so the move at the start of the app fails as well.
+        app.downloadFiles.writeFailure = {
+            IOException("write failed: ENOSPC (No space left on device)")
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { screen ->
+                lateinit var model: MainViewModel
+                screen.onActivity { model = ViewModelProvider(it)[MainViewModel::class.java] }
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    model.removeLocal(track)
+                }
+                val end = System.nanoTime() + 30_000_000_000L
+                while (app.library.get(track.id)?.onDevice == true ||
+                    app.sources.offlineFile(track.id).exists()
+                ) {
+                    check(System.nanoTime() < end) {
+                        "The download is still there: ${model.state.value.message}"
+                    }
+                    Thread.sleep(20)
+                }
+            }
+            assertEquals(
+                emptyList<String>(),
+                app.sources.cache.keys.filter { directory.name in it }
+            )
+        } finally {
+            app.downloadFiles.writeFailure = null
+        }
     }
 
     @Test fun aDownloadThatCannotMoveStaysAsItWas() = runBlocking {

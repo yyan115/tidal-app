@@ -187,7 +187,9 @@ class Downloads(private val app: OpenTuneApp) {
     /** Cancels the download of a song that waits or runs. Nothing of it stays behind. */
     fun cancel(trackId: String) {
         val held = list.held()
-        if (turns.cancel(trackId)) drop(trackId)
+        // The segments of a download of an earlier version are its audio and not a part of a try.
+        // They leave with the song, when the listener removes it.
+        if (turns.cancel(trackId) && !playsFromSegments(trackId)) drop(trackId)
         // The reason for which the queue stands still can be about the song that left it.
         if (held && !list.held()) turns.wake()
     }
