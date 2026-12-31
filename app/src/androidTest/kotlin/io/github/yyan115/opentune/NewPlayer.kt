@@ -16,6 +16,9 @@ import org.junit.rules.ExternalResource
  * its session and in its statistics until further songs play, and ten thousand songs take 17 MB
  * there. A test that measures memory would start with the songs of the test before and lose them
  * in its middle, so that it would find a list smaller than it is.
+ *
+ * The player writes the song that it gets here into the library, so this rule has a higher order
+ * than [LibraryCleanup], which takes the song out again.
  */
 @UnstableApi
 class NewPlayer : ExternalResource() {
