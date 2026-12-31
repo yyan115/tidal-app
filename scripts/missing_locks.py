@@ -37,7 +37,7 @@ LOCKS = (
     Lock(1, "DownloadTurn.kt", "DownloadTurnThreadsTest", SYNCHRONIZED),
     Lock(2, "DownloadTurns.kt", "DownloadTurnsThreadsTest", SYNCHRONIZED),
     # The transaction of the database is the lock of the stored queue.
-    Lock(1, "DownloadList.kt", "DownloadListThreadsTest", (("beginTransaction()", ""), (".also { setTransactionSuccessful() }", ""), ("endTransaction()", ""))),
+    Lock(1, "Transactions.kt", "DownloadListThreadsTest", (("beginTransaction()", ""), (".also { setTransactionSuccessful() }", ""), ("endTransaction()", ""))),
     # The log has one thread that writes in place of a lock.
     Lock(1, "DebugLog.kt", "DebugLogThreadsTest", (("newSingleThreadExecutor", "newCachedThreadPool"),)),
     Lock(1, "CachedSession.kt", "CachedSessionThreadsTest", SYNCHRONIZED),

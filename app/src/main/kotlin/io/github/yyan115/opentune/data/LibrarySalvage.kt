@@ -89,11 +89,10 @@ internal class LibrarySalvage(
 
     /** Copies the rows of [file] in one change. */
     fun copy(file: File): Salvaged {
-        into.beginTransaction()
-        try {
+        into.inTransaction {
             // The tables stand in the order in which they were made, so a row comes after the row
             // that it belongs to.
-            val tables = into.rawQuery(TABLES, null).use(::texts)
+            val tables = rawQuery(TABLES, null).use(::texts)
             val from = attempt { open(file) }
             if (from == null) {
                 missing += tables
@@ -104,9 +103,6 @@ internal class LibrarySalvage(
                     }
                 }
             }
-            into.setTransactionSuccessful()
-        } finally {
-            into.endTransaction()
         }
         return Salvaged(rows, missing, refused)
     }

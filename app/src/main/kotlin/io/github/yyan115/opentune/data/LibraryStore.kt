@@ -530,13 +530,9 @@ class LibraryStore internal constructor(
         // A track that is new is inserted with its values, and the update then changes nothing.
         // Both steps are stored together, so that a stop between them keeps no half of a song.
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.inTransaction {
             db.insertWithOnConflict("tracks", null, values, SQLiteDatabase.CONFLICT_IGNORE)
             db.update("tracks", values, "id=?", arrayOf(track.id))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         waiting.stored(merged)
         revision.value++
@@ -585,8 +581,7 @@ class LibraryStore internal constructor(
      */
     @Synchronized fun saveAll(tracks: List<Track>) {
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.inTransaction {
             tracks.forEach { track ->
                 db.insertWithOnConflict(
                     "tracks",
@@ -599,9 +594,6 @@ class LibraryStore internal constructor(
                 )
                 waiting.stored(track)
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
     }
 
@@ -713,8 +705,7 @@ class LibraryStore internal constructor(
     /** Marks the tracks as not saved. The tracks stay in the library. */
     @Synchronized fun clearFavorites(ids: Collection<String>) {
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.inTransaction {
             ids.forEach {
                 db.update(
                     "tracks",
@@ -723,9 +714,6 @@ class LibraryStore internal constructor(
                     arrayOf(it)
                 )
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         revision.value++
     }
@@ -832,8 +820,7 @@ class LibraryStore internal constructor(
         val db = writableDatabase
         var added = 0
         val saved = mutableSetOf<String>()
-        db.beginTransaction()
-        try {
+        db.inTransaction {
             for (entry in entries) {
                 val known = db.rawQuery(
                     "SELECT 1 FROM plays WHERE track_id=? AND played_at=?",
@@ -854,9 +841,6 @@ class LibraryStore internal constructor(
                     added++
                 }
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         return added
     }
@@ -869,8 +853,7 @@ class LibraryStore internal constructor(
         if (from !in ids.indices || to !in ids.indices || from == to) return
         ids.add(to, ids.removeAt(from))
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.inTransaction {
             ids.forEachIndexed { position, id ->
                 db.update(
                     "playlist_tracks",
@@ -879,9 +862,6 @@ class LibraryStore internal constructor(
                     arrayOf(playlistId, id)
                 )
             }
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         revision.value++
     }
@@ -938,11 +918,8 @@ class LibraryStore internal constructor(
     @IgnorableReturnValue
     fun <T> atomically(writes: () -> T): T {
         val db = writableDatabase
-        db.beginTransaction()
-        val result = try {
-            writes().also { db.setTransactionSuccessful() }
-        } finally {
-            db.endTransaction()
+        val result = db.inTransaction {
+            writes()
         }
         revision.value++
         return result
@@ -1031,15 +1008,11 @@ class LibraryStore internal constructor(
 
     private fun removeLocalTrack(id: String) {
         if (isDeviceId(id)) {
-            writableDatabase.beginTransaction()
-            try {
+            writableDatabase.inTransaction {
                 writableDatabase.delete("playlist_tracks", "track_id=?", arrayOf(id))
                 writableDatabase.delete("local_sources", "track_id=?", arrayOf(id))
                 writableDatabase.delete("folder_tracks", "track_id=?", arrayOf(id))
                 writableDatabase.delete("tracks", "id=?", arrayOf(id))
-                writableDatabase.setTransactionSuccessful()
-            } finally {
-                writableDatabase.endTransaction()
             }
         } else {
             // The song loses its file and the record of the file together.
@@ -1101,8 +1074,7 @@ class LibraryStore internal constructor(
         saveCopy(track)
         if (track.isFile && get(track.id) == null) return
         val db = writableDatabase
-        db.beginTransaction()
-        try {
+        db.inTransaction {
             val position = db.rawQuery(
                 "SELECT COALESCE(MAX(position),-1)+1 FROM playlist_tracks WHERE playlist_id=?",
                 arrayOf(playlistId)
@@ -1120,9 +1092,6 @@ class LibraryStore internal constructor(
                 },
                 SQLiteDatabase.CONFLICT_IGNORE
             )
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
         }
         revision.value++
     }
