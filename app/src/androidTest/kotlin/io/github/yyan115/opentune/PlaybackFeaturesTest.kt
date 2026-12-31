@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.content.ComponentName
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider
@@ -103,7 +104,7 @@ class PlaybackFeaturesTest {
         startPlaying()
         compose.runOnIdle { model.setSleepTimer(15) }
         compose.waitUntil(10_000) {
-            model.state.value.sleepEndsAt > System.currentTimeMillis() + 14 * 60_000
+            model.state.value.sleepEndsAt > SystemClock.elapsedRealtime() + 14 * 60_000
         }
         compose.runOnIdle { model.setSleepTimer(0) }
         compose.waitUntil(10_000) {

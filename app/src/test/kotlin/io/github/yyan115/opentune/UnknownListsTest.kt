@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.app.Application
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -244,7 +245,7 @@ class UnknownListsTest {
     // Fixes: 0 minutes shown for a moment on a running sleep timer
     // Fixes the kind (table): 0 minutes shown for a moment on a running sleep timer
     @Test fun aSleepTimerHasItsMinutesFromTheFirstFrameOn() {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         val timers = listOf(1, 30, 90)
         val first = mutableMapOf<Int, Int?>()
         compose.setContent {

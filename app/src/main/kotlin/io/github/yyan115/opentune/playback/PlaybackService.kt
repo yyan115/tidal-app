@@ -149,6 +149,9 @@ class PlaybackService : MediaLibraryService() {
     private var sleepJob: Job? = null
     private var sleepAtTrackEnd = false
 
+    /** The end of a timed sleep timer on the clock of the time since the start, or 0. */
+    private var sleepEndsAt = 0L
+
     /** The bit-perfect setting of Android 14 and later, or null on older versions. */
     private val bitPerfect: BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34) {
         app.mixerPort?.let(::controlOf) ?: androidBitPerfect
@@ -458,14 +461,8 @@ class PlaybackService : MediaLibraryService() {
                 app.debugLog.add(Category.AUDIO, "audio session $audioSessionId")
                 applyEqualizer()
             }
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (!playWhenReady &&
-                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM &&
-                    sleepAtTrackEnd
-                ) {
-                    clearSleepTimer()
-                }
-            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) =
+                endSleepTimerWhenOver(playWhenReady, reason)
         })
         app.sources.onGains = { id ->
             Handler(Looper.getMainLooper()).post {
@@ -1543,16 +1540,31 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private fun endSleepTimerWhenOver(playWhenReady: Boolean, reason: Int) {
+        // A timer that ran out while the phone slept is over, and stops no new start.
+        val ranOut = playWhenReady && sleepEndsAt in 1..SystemClock.elapsedRealtime()
+        val songEnded = !playWhenReady && sleepAtTrackEnd &&
+            reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM
+        if (ranOut || songEnded) clearSleepTimer()
+    }
+
     private fun setSleepTimer(minutes: Int, endOfTrack: Boolean) {
         clearSleepTimer()
         val extras = Bundle()
         when {
             minutes > 0 -> {
-                val endsAt = System.currentTimeMillis() + minutes * 60_000L
+                // The time since the start of the phone, which also counts while the phone
+                // sleeps and does not change with its clock.
+                val endsAt = SystemClock.elapsedRealtime() + minutes * 60_000L
+                sleepEndsAt = endsAt
                 extras.putLong(PlaybackCommands.EXTRA_ENDS_AT, endsAt)
                 app.debugLog.add(Category.APP, "sleep timer set to $minutes min")
                 sleepJob = scope.launch {
-                    delay(minutes * 60_000L)
+                    // A wait stands still while the phone sleeps, so the time is read in steps.
+                    while (SystemClock.elapsedRealtime() < endsAt) {
+                        val left = endsAt - SystemClock.elapsedRealtime()
+                        delay(left.coerceIn(1, SLEEP_LOOK_MS))
+                    }
                     app.debugLog.add(Category.APP, "sleep timer ended: paused")
                     player.pause()
                     clearSleepTimer()
@@ -1572,6 +1584,7 @@ class PlaybackService : MediaLibraryService() {
     private fun clearSleepTimer() {
         sleepJob?.cancel()
         sleepJob = null
+        sleepEndsAt = 0
         if (sleepAtTrackEnd) {
             sleepAtTrackEnd = false
             player.pauseAtEndOfMediaItems = false
@@ -1669,6 +1682,8 @@ class PlaybackService : MediaLibraryService() {
                 )
             }
         app.sources.onGains = null
+        // The policy of the output lives as long as the app, so it must not keep the service.
+        OutputPolicy.state.onBlocked = null
         NowPlayingWidget.onPlaced = null
         widgetCover.end()
         WidgetState.clear(this)
@@ -1686,6 +1701,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        /** How often a timed sleep timer reads the clock. */
+        private const val SLEEP_LOOK_MS = 1_000L
+
         private val PLAY_PAUSE_BUTTONS = setOf(
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             android.view.KeyEvent.KEYCODE_HEADSETHOOK
