@@ -197,7 +197,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun PageUi.hasMore() = moreReleases.isNotEmpty() || moreTracks.isNotEmpty()
 
-    private fun PageUi.isFresh() = System.currentTimeMillis() - loadedAt < FRESH_MS
+    private fun PageUi.isFresh() = System.currentTimeMillis() - loadedAt in 0..<FRESH_MS
 
     fun loadMore(routeKey: String, module: PageModule, tell: (String) -> Unit = {}) {
         val path = when (module) {
