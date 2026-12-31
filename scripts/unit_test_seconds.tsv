@@ -754,6 +754,7 @@ app:io.github.yyan115.opentune.StoredPreferencesTest#madeUpSettingsComeBackFromT
 app:io.github.yyan115.opentune.StoredPreferencesTest#theDefaultSettingsComeBack	2
 app:io.github.yyan115.opentune.StoredPreferencesTest#theLargestAndSmallestNumbersComeBack	8
 app:io.github.yyan115.opentune.StoredPreferencesTest#theTwoDownloadSettingsThatExcludeEachOtherComeBackAsOne	3
+app:io.github.yyan115.opentune.StoredSongListsTest#theNewestListsAndThoseWithSongsOfThePhoneStay	57
 app:io.github.yyan115.opentune.StoredTextTest#aRecordThatIsNotWellFormedComesBackFromTheSavedQueue	2
 app:io.github.yyan115.opentune.StoredTextTest#aSignThatIsWholeComesBackFromTheSavedQueue	2
 app:io.github.yyan115.opentune.StoredTextTest#aTitleWithHalfAnEmojiComesBackFromTheSavedQueueOfTheItems	2

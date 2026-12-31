@@ -16,6 +16,7 @@ import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.playback.SavedQueueFiles
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
@@ -44,7 +45,7 @@ private const val SONG =
 // SQLite takes this many values in one request on every Android version.
 private const val IDS_PER_REQUEST = 500
 
-private const val SHARED = "shared"
+internal const val SHARED = "shared"
 private const val LISTENER = "listener"
 private const val LEAVING = "leaving"
 
@@ -67,6 +68,9 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     private val artworkDirectory = File(context.applicationContext.filesDir, "artwork")
     private val revision = MutableStateFlow(0L)
     val changes = revision.asStateFlow()
+
+    /** The song lists that were stored since the older ones were judged last. */
+    internal val songListsStored = AtomicInteger()
 
     /**
      * Held while a file takes the song that waits for it, and while a restore looks for the files
@@ -310,6 +314,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
             },
             SQLiteDatabase.CONFLICT_REPLACE
         )
+        if (kind.startsWith("release:")) songListsStored.incrementAndGet()
     }
 
     /** The kinds of the answers that are kept for [account] and start with [prefix]. */

@@ -64,8 +64,11 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() = app.account.remove(accountHolder)
 
-    private fun update(key: String, transform: (PageUi) -> PageUi) = mutable.update {
-        it + (key to transform(it[key] ?: PageUi()))
+    private fun update(key: String, transform: (PageUi) -> PageUi) = mutable.update { pages ->
+        // The page that changed longest ago goes first. It is read from its copy when it opens
+        // again.
+        val next = pages - key + (key to transform(pages[key] ?: PageUi()))
+        next.entries.toList().takeLast(MAX_CACHED_PAGES).associate { it.key to it.value }
     }
 
     // A copy that cannot be read is no copy, and the page comes from TIDAL.
