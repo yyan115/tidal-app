@@ -1,9 +1,11 @@
 package io.github.yyan115.opentune.playback
 
+import android.os.Bundle
 import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -33,6 +35,9 @@ import kotlinx.coroutines.launch
  * calls of the listeners of the player, see [ShuffledQueue.finishSwitch].
  *
  * [queueSet] is called with the songs of each new queue, see [ShuffledQueue.queueSet].
+ *
+ * [chosen] is called for each call that says what plays: play, pause, stop, a new queue and a jump
+ * to another song of the queue. A skip is none, as on the screen of the app.
  */
 @UnstableApi
 class SessionPlayer(
@@ -43,11 +48,13 @@ class SessionPlayer(
     private val nothingToPlay: () -> Unit,
     private val stopped: () -> Unit,
     private val shuffleModeSet: () -> Unit = {},
-    private val queueSet: (List<MediaItem>) -> Unit = {}
+    private val queueSet: (List<MediaItem>) -> Unit = {},
+    private val chosen: () -> Unit = {}
 ) : ForwardingPlayer(player) {
     private var restoring: Job? = null
 
     override fun play() {
+        chosen()
         if (mediaItemCount > 0) {
             startPlaying()
             return
@@ -96,27 +103,27 @@ class SessionPlayer(
 
     override fun setMediaItem(mediaItem: MediaItem) {
         super.setMediaItem(mediaItem)
-        queueSet(listOf(mediaItem))
+        newQueue(listOf(mediaItem))
     }
 
     override fun setMediaItem(mediaItem: MediaItem, startPositionMs: Long) {
         super.setMediaItem(mediaItem, startPositionMs)
-        queueSet(listOf(mediaItem))
+        newQueue(listOf(mediaItem))
     }
 
     override fun setMediaItem(mediaItem: MediaItem, resetPosition: Boolean) {
         super.setMediaItem(mediaItem, resetPosition)
-        queueSet(listOf(mediaItem))
+        newQueue(listOf(mediaItem))
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>) {
         super.setMediaItems(mediaItems)
-        queueSet(mediaItems)
+        newQueue(mediaItems)
     }
 
     override fun setMediaItems(mediaItems: List<MediaItem>, resetPosition: Boolean) {
         super.setMediaItems(mediaItems, resetPosition)
-        queueSet(mediaItems)
+        newQueue(mediaItems)
     }
 
     override fun setMediaItems(
@@ -125,16 +132,33 @@ class SessionPlayer(
         startPositionMs: Long
     ) {
         super.setMediaItems(mediaItems, startIndex, startPositionMs)
-        queueSet(mediaItems)
+        newQueue(mediaItems)
+    }
+
+    private fun newQueue(songs: List<MediaItem>) {
+        chosen()
+        queueSet(songs)
+    }
+
+    override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
+        if (mediaItemIndex != currentMediaItemIndex) chosen()
+        super.seekTo(mediaItemIndex, positionMs)
+    }
+
+    override fun seekToDefaultPosition(mediaItemIndex: Int) {
+        if (mediaItemIndex != currentMediaItemIndex) chosen()
+        super.seekToDefaultPosition(mediaItemIndex)
     }
 
     /** A press of pause while the queue is read counts, and the queue then does not play. */
     override fun pause() {
+        chosen()
         stopRestoring()
         super.pause()
     }
 
     override fun stop() {
+        chosen()
         stopRestoring()
         super.stop()
         stopped()
@@ -151,5 +175,14 @@ class SessionPlayer(
         // would take the service out of the foreground again.
         if (playbackState != Player.STATE_IDLE) currentMediaItem?.let(beforePlaying)
         super.play()
+    }
+}
+
+/** Tells the screen of the app when the request that runs now comes from a control outside it. */
+@UnstableApi
+fun MediaSession.tellTheScreenOfAChoice() {
+    val from = controllerForCurrentRequest ?: return
+    if (!PlaybackCommands.isTheScreen(from.connectionHints)) {
+        broadcastCustomCommand(PlaybackCommands.ChosenOutside, Bundle.EMPTY)
     }
 }
