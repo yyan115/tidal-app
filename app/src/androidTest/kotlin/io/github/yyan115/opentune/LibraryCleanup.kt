@@ -1,7 +1,9 @@
 package io.github.yyan115.opentune
 
 import android.app.ActivityManager
+import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseUtils.cursorRowToContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.provider.MediaStore
 import androidx.media3.common.util.UnstableApi
@@ -45,6 +47,28 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
     private var tables = emptyList<String>()
     private var downloads = emptySet<String>()
 
+    /** The copy when it is held outside the database, see [holdCopy]. */
+    private var held: Map<String, List<ContentValues>>? = null
+
+    /**
+     * Takes the copy of the rows out of the database. A test that closes or replaces the file of
+     * the library calls this first, because the database keeps the copy for its connection alone.
+     * The library of such a test is small.
+     */
+    fun holdCopy() = library.atomically {
+        val database = library.writableDatabase
+        held = tables.associateWith { table ->
+            database.rawQuery("SELECT * FROM temp.${copyOf(table)}", null).use { rows ->
+                buildList {
+                    while (rows.moveToNext()) {
+                        add(ContentValues().also { cursorRowToContentValues(rows, it) })
+                    }
+                }
+            }
+        }
+        tables.forEach { database.execSQL("DROP TABLE temp.${copyOf(it)}") }
+    }
+
     override fun before() {
         settings = app.settings.state.value
         downloads = downloads()
@@ -69,9 +93,16 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
             // A row can name a row of a table that is put back later.
             database.execSQL("PRAGMA defer_foreign_keys = ON")
             tables.forEach { database.execSQL("DELETE FROM main.$it") }
-            tables.forEach {
-                database.execSQL("INSERT INTO main.$it SELECT * FROM temp.${copyOf(it)}")
-                database.execSQL("DROP TABLE temp.${copyOf(it)}")
+            val apart = held
+            tables.forEach { table ->
+                if (apart == null) {
+                    database.execSQL("INSERT INTO main.$table SELECT * FROM temp.${copyOf(table)}")
+                    database.execSQL("DROP TABLE temp.${copyOf(table)}")
+                } else {
+                    apart.getValue(table).forEach {
+                        val _ = database.insertOrThrow(table, null, it)
+                    }
+                }
             }
         }
         settings?.let { found -> app.settings.update { found } }
