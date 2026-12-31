@@ -255,6 +255,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Queue emptied without a question by a screen reader on the small player
 - Names with accents and searches that end in a space not found on the phone
 - Search waiting for the answer to the search before it
+- Settings showing Connected to TIDAL after TIDAL ended the session
 
 ## [0.8.5] - 2026-12-20
 

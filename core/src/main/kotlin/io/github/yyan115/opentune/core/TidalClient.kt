@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -78,6 +80,14 @@ class TidalClient(
 
     /** Told what kind of entry of a list is left out, because it has no number. */
     @Volatile var onLeftOut: ((kind: String) -> Unit)? = null
+
+    private val expired = MutableStateFlow(false)
+
+    /**
+     * Whether TIDAL has ended the stored session, so that only a new sign-in brings it back.
+     * The session stays stored, and with it everything of its account on the device.
+     */
+    val sessionExpired: StateFlow<Boolean> = expired
 
     /**
      * Called when a change was sent and nobody can say whether TIDAL made it: its answer was lost,
@@ -824,6 +834,7 @@ class TidalClient(
     private fun endSession(): Long {
         val next = synchronized(accountLock) {
             sessions.clear()
+            expired.value = false
             etags.clear()
             generation.incrementAndGet()
         }
@@ -871,6 +882,7 @@ class TidalClient(
         synchronized(accountLock) {
             stayWith(expectedGeneration)
             sessions.write(session)
+            expired.value = false
         }
 
     private suspend fun authenticate(response: JSONObject, expectedGeneration: Long) {
@@ -950,7 +962,9 @@ class TidalClient(
             }
         } catch (error: OAuthException) {
             stayWith(account, error)
-            throw renewalRefused(error)
+            val refused = renewalRefused(error)
+            if (refused.problem == Problem.SESSION_EXPIRED) expired.value = true
+            throw refused
         }
         tokenSession(response, session).also { saveSession(it, account) }.accessToken
     }

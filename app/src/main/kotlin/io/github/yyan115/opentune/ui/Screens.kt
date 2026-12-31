@@ -1223,6 +1223,52 @@ fun startLogin(context: android.content.Context, vm: MainViewModel) {
  */
 const val VISUALIZER_API = 30
 
+/**
+ * The account: connected, not connected, or ended by TIDAL. After an end a new sign-in keeps
+ * everything, and the listener can still disconnect.
+ */
+private fun LazyListScope.accountRows(
+    state: AppState,
+    onLogin: () -> Unit,
+    onDisconnect: () -> Unit
+) {
+    val ended = state.signedIn && state.sessionExpired
+    val connected = state.signedIn && !ended
+    item {
+        SettingRow(
+            OpenTuneIcons.AccountCircle,
+            stringResource(
+                when {
+                    connected -> R.string.settings_connected
+                    ended -> R.string.login_button
+                    else -> R.string.action_connect_tidal
+                }
+            ),
+            when {
+                connected -> null
+                ended -> stringResource(R.string.error_session_expired)
+                else -> stringResource(R.string.connect_card_text)
+            },
+            onClick = if (connected) onDisconnect else onLogin,
+            trailing = {
+                Icon(
+                    if (connected) OpenTuneIcons.CheckCircle else OpenTuneIcons.ChevronRight,
+                    null
+                )
+            }
+        )
+    }
+    if (ended) {
+        item {
+            SettingRow(
+                OpenTuneIcons.Close,
+                stringResource(R.string.signout_confirm),
+                onClick = onDisconnect
+            )
+        }
+    }
+}
+
 @UnstableApi
 @Composable
 fun SettingsScreen(
@@ -1261,28 +1307,7 @@ fun SettingsScreen(
         contentPadding = PaddingValues(bottom = 24.dp)
     ) {
         item { SectionTitle(stringResource(R.string.settings_account)) }
-        item {
-            SettingRow(
-                OpenTuneIcons.AccountCircle,
-                if (state.signedIn) {
-                    stringResource(R.string.settings_connected)
-                } else {
-                    stringResource(R.string.action_connect_tidal)
-                },
-                if (state.signedIn) null else stringResource(R.string.connect_card_text),
-                onClick = if (state.signedIn) ({ signOut = true }) else onLogin,
-                trailing = {
-                    Icon(
-                        if (state.signedIn) {
-                            OpenTuneIcons.CheckCircle
-                        } else {
-                            OpenTuneIcons.ChevronRight
-                        },
-                        null
-                    )
-                }
-            )
-        }
+        accountRows(state, onLogin) { signOut = true }
         if (state.signedIn || downloaded) {
             item { SectionTitle(stringResource(R.string.settings_tidal)) }
         }

@@ -96,6 +96,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -111,6 +112,16 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/** Hears from TIDAL about a change that was made, and about one whose answer was lost. */
+private fun TidalClient.hear(made: (LibraryList) -> Unit, lost: suspend () -> Unit) {
+    onLibraryWritten = made
+    onChangeUnconfirmed = lost
+}
+
+/** Shows in [ui] whether TIDAL has ended the session. */
+private suspend fun StateFlow<Boolean>.showIn(ui: MutableStateFlow<AppState>): Nothing =
+    collect { ended -> ui.update { it.copy(sessionExpired = ended) } }
 
 /**
  * Tells [callback] about the network, and says whether it does. Local playback also works with
@@ -161,6 +172,8 @@ data class CreditsUi(
 
 data class AppState(
     val signedIn: Boolean = false,
+    /** TIDAL has ended the session, and nothing loads until the listener signs in again. */
+    val sessionExpired: Boolean = false,
     val settings: Settings = Settings(),
     val local: List<Track> = emptyList(),
     val favorites: List<Track> = emptyList(),
@@ -397,8 +410,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * the model complete, also a model that a test makes on a thread of its own.
      */
     private fun connect() {
-        app.tidal.onLibraryWritten = ::rememberOwnChange
-        app.tidal.onChangeUnconfirmed = ::lookAgain
+        app.tidal.hear(::rememberOwnChange, ::lookAgain)
         app.account.add(accountHolder)
         controllerFuture.addListener({
             try {
@@ -488,6 +500,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+        scope.launch { app.tidal.sessionExpired.showIn(ui) }
         scope.launch {
             app.settings.state.collect { settings ->
                 val wasOffline = ui.value.settings.offline
