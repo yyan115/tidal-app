@@ -105,7 +105,7 @@ class DisplaySettings(
     private fun night() = shell("cmd uimode night").substringAfter(':').trim()
 
     /** The quarters by which the screen is turned. */
-    private fun quarters() = instrumentation.targetContext
+    fun quarters() = instrumentation.targetContext
         .getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY).rotation
 
     /** The overlays of the edges that are on. */
@@ -210,13 +210,6 @@ class DisplaySettings(
         val taken = instrumentation.uiAutomation.setRotation(rotation)
         check(taken) { "Android did not take the turn to $rotation" }
     }
-
-    /**
-     * Asks again for a turn that did not bring the edge that was asked for. Android 10 forgets a
-     * turn while it changes the edge, and it can show a new camera only with the next turn. So a
-     * screen that is turned already turns back first, and the call after that turns it again.
-     */
-    fun turnAgain(rotation: Int) = turn(if (quarters() == rotation) 0 else rotation)
 
     /** Sets the size of the text, such as "1.3". */
     fun scale(scale: String) = put("system font_scale", scale)

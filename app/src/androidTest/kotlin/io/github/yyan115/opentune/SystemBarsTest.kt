@@ -153,8 +153,10 @@ class SystemBarsTest {
 
     /** Every control that reacts to a touch and lies, even in part, outside the safe area. */
     private fun outside(): List<String> {
+        val controls = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        // The window is read after the wait of the line above, so both readings are of one screen.
         val safe = safeArea()
-        return compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull { node ->
+        return controls.mapNotNull { node ->
             // The player is a window of its own, which Android 10 puts beside the camera.
             val bounds = node.boundsInWindow.translate(
                 node.positionOnScreen - node.positionInWindow
@@ -208,14 +210,21 @@ class SystemBarsTest {
         private val covered = insets(covering)
 
         /**
+         * The quarters by which the screen of the app is turned, or null while its form and the
+         * display do not agree.
+         */
+        val turned: Int? = rotation?.takeIf {
+            (config.screenWidthDp > config.screenHeightDp) == (it % 2 != 0)
+        }
+
+        /**
          * Whether the screen is turned to [wanted] and has the [edge] where Android puts it on a
          * phone. The top of the phone, with its camera, is at the left of the screen at 90 degrees
          * and at the right at 270 degrees, and the three buttons are at the other end. The strip
          * for the gestures stays at the bottom, and touches in it reach the app.
          */
         fun has(edge: Edge, wanted: Int): Boolean {
-            val onItsSide = config.screenWidthDp > config.screenHeightDp
-            if (rotation != wanted || onItsSide != (wanted != 0)) return false
+            if (turned != wanted) return false
             return when (edge) {
                 Edge.CAMERA -> if (wanted == 1) covered.left > 0 else covered.right > 0
 
@@ -239,15 +248,11 @@ class SystemBarsTest {
     private fun turnTo(rotation: Int, edge: Edge) {
         display.show(edge)
         val degrees = rotation * 90
-        var asked = 0L
+        val turn = ScreenTurn(rotation, display::turn, display::quarters, SystemClock::uptimeMillis)
         try {
             compose.waitUntil(20_000) {
-                val now = SystemClock.uptimeMillis()
-                if (now - asked > 4_000) {
-                    if (asked == 0L) display.turn(rotation) else display.turnAgain(rotation)
-                    asked = now
-                }
-                Told().has(edge, rotation)
+                val told = Told()
+                turn.arrived(told.turned, told.has(edge, rotation))
             }
         } catch (late: ComposeTimeoutException) {
             throw AssertionError("No $edge at $degrees degrees. The app has ${Told()}", late)
