@@ -33,6 +33,8 @@ def runs(condition: str | None, **inputs) -> bool:
     text = str(condition).strip().removeprefix("${{").removesuffix("}}").strip()
     text = text.replace("!cancelled()", "True").replace("always()", "True").replace("&&", " and ").replace("||", " or ")
     text = re.sub(r"fromJSON\('(\[[^']*\])'\)", lambda found: json.dumps(json.loads(found.group(1))), text)
+    # The job that decides whether the night runs has let it run.
+    text = text.replace("needs.start.outputs.run", "'true'")
     text = re.sub(r"inputs\.(\w+)", lambda found: f"inputs.get('{found.group(1)}', '')", text)
     text = re.sub(r"!(?!=)", " not ", text)
     text = re.sub(r"contains\((\[[^\]]*\]), (.*)\)\s*$", r"((\2) in \1)", text)
@@ -257,6 +259,35 @@ class PlannedTimes(unittest.TestCase):
         self.assertEqual(set(changed_tests.SHARED_DEVICE_TESTS), set(changed_tests.SHARED_DEVICE_SECONDS))
 
 
+class StartOfTheNight(unittest.TestCase):
+    """Every job of the night waits for the job that decides whether the night runs, and does not run when it is left out (scripts/night_start.py)."""
+
+    def test_no_job_of_a_night_that_is_left_out_runs_except_those_that_judge_the_run_itself(self):
+        jobs = nightly()["jobs"]
+        # A job runs without start having let it when it neither asks start nor needs a job that does. The check of the workflows that did not start
+        # looks at the runs since the night before, the table of failed tests at the last nights, and the budgets judge the jobs that ran.
+        asks = {key for key, job in jobs.items() if "needs.start.outputs.run != 'false'" in str(job.get("if", ""))}
+        follows = {key for key, job in jobs.items() if "if" not in job and job.get("needs") in asks}
+        self.assertEqual({"start", "startups", "flaky-tests", "budgets"}, set(jobs) - asks - follows)
+        for key in asks:
+            needs = jobs[key]["needs"]
+            self.assertIn("start", [needs] if isinstance(needs, str) else needs, key)
+
+    def test_the_device_jobs_run_as_many_at_a_time_as_the_start_says(self):
+        self.assertEqual("${{ fromJSON(needs.start.outputs.parallel || '20') }}", nightly()["jobs"]["device"]["strategy"]["max-parallel"])
+
+    def test_the_start_gives_its_answer_and_a_night_that_is_left_out_has_the_step_that_names_it(self):
+        job = nightly()["jobs"]["start"]
+        self.assertEqual(nightly_halves.START_JOB, job["name"])
+        self.assertEqual({"run": "${{ steps.decide.outputs.run }}", "parallel": "${{ steps.decide.outputs.parallel }}"}, job["outputs"])
+        self.assertEqual({"contents": "read", "actions": "read"}, job["permissions"])
+        decide = next(step for step in job["steps"] if step.get("id") == "decide")
+        self.assertEqual("python3 scripts/night_start.py", decide["run"])
+        self.assertEqual("${{ inputs.parallel }}", decide["env"]["PARALLEL"])
+        left = next(step for step in job["steps"] if step.get("name") == nightly_halves.LEFT_OUT)
+        self.assertEqual("steps.decide.outputs.run == 'false'", left["if"])
+
+
 class NightlyParts(unittest.TestCase):
     """The nightly run can start one part alone, so that a proof does not need the whole night."""
 
@@ -266,16 +297,16 @@ class NightlyParts(unittest.TestCase):
         self.assertEqual(everything, sorted(jobs_that_run(only="everything")))
 
     def test_a_run_of_the_monkey_alone_starts_the_build_of_the_release_app_and_the_monkey_and_nothing_else_that_builds_or_tests(self):
-        self.assertEqual(["budgets", "flaky-tests", "monkey", "monkey-build"], sorted(jobs_that_run(only="monkey")))
+        self.assertEqual(["budgets", "flaky-tests", "monkey", "monkey-build", "start"], sorted(jobs_that_run(only="monkey")))
 
     def test_a_run_of_the_monkey_with_the_fake_tidal_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
-        self.assertEqual(["budgets", "device-build", "flaky-tests", "monkey-fake-tidal"], sorted(jobs_that_run(only="monkey with the fake TIDAL")))
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "monkey-fake-tidal", "start"], sorted(jobs_that_run(only="monkey with the fake TIDAL")))
 
     def test_a_run_of_the_long_play_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
-        self.assertEqual(["budgets", "device-build", "flaky-tests", "long-play"], sorted(jobs_that_run(only="long play")))
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "long-play", "start"], sorted(jobs_that_run(only="long play")))
 
     def test_a_run_of_the_download_queues_alone_starts_no_monkey_and_no_long_play(self):
-        self.assertEqual(["budgets", "device-build", "flaky-tests", "large-queues"], sorted(jobs_that_run(queues_only=True)))
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "large-queues", "start"], sorted(jobs_that_run(queues_only=True)))
 
     def test_the_input_for_one_part_names_the_parts_and_starts_with_everything(self):
         inputs = nightly()[True]["workflow_dispatch"]["inputs"]
@@ -390,7 +421,7 @@ class MonkeyWithFakeTidalJobs(unittest.TestCase):
         suffix = re.search(r'debug \{\s+applicationIdSuffix = "([^"]+)"', gradle).group(1)
         self.assertIn(f"scripts/monkey_run.sh app/build/outputs/apk/debug/app-debug.apk {PACKAGE}{suffix} ", step["with"]["script"])
         self.assertEqual("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk", step["env"]["MONKEY_TEST_APK"])
-        self.assertEqual("device-build", self.job()["needs"])
+        self.assertEqual(["start", "device-build"], self.job()["needs"])
         steps = str(self.job()["steps"])
         self.assertIn("./.github/actions/apps-for-device-tests", steps)
         self.assertNotIn("MONKEY_TEST_APK", str(nightly()["jobs"]["monkey"]))
@@ -457,7 +488,7 @@ class LongPlayJob(unittest.TestCase):
         self.assertLess(step["timeout-minutes"], self.job()["timeout-minutes"])
 
     def test_the_run_uses_the_build_of_the_night_and_the_android_versions_of_the_download_queues(self):
-        self.assertEqual("device-build", self.job()["needs"])
+        self.assertEqual(["start", "device-build"], self.job()["needs"])
         self.assertEqual(nightly()["jobs"]["large-queues"]["strategy"]["matrix"]["api"], self.job()["strategy"]["matrix"]["api"])
         self.assertIn("./.github/actions/apps-for-device-tests", str(self.job()["steps"]))
 

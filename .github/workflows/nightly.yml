@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       parallel:
-        description: Jobs at a time. The account runs forty at a time, and a lower number leaves room for the checks of a pull request.
+        description: Device jobs at a time. The account runs forty at a time, and a lower number leaves room for the checks of a pull request. The night of the schedule takes forty, or twenty while checks of a pull request run.
         required: false
         default: '20'
         type: string
@@ -56,11 +56,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The night of the schedule is left out when a whole night has already run on the same commit on the same day, and it takes all the runners of the account while
+  # no checks of a pull request run (scripts/night_start.py). Every other job waits for this answer. A run by hand runs as it was asked for.
+  start:
+    name: Start of the night
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the runs of the workflows and the results of their jobs.
+      actions: read
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      parallel: ${{ steps.decide.outputs.parallel }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Decide whether the night runs and how many device jobs run at a time
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARALLEL: ${{ inputs.parallel }}
+        run: python3 scripts/night_start.py
+      # A run with this step ran no night. It ends green and counts neither as a green night nor as a red one (scripts/nightly_halves.py).
+      - name: Leave the night out, a whole one has run on this commit today
+        if: steps.decide.outputs.run == 'false'
+        run: echo "No test of this night runs."
+
   # The device jobs and the download queues need the same app and test app. This job builds them once and hands them over, and the tests run without Gradle. A job
   # that finds no apps builds them itself.
   device-build:
     name: Build for nightly device tests
-    if: ${{ (inputs.only || 'everything') != 'monkey' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && (inputs.only || 'everything') != 'monkey' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -82,9 +111,9 @@ jobs:
 
   device:
     name: Android ${{ matrix.api }}, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
-    needs: device-build
+    needs: [start, device-build]
     # The jobs run when the build job failed too, because they build the app themselves then, and a run without tests would hide what they find.
-    if: ${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -95,7 +124,7 @@ jobs:
       fail-fast: false
       # The account runs forty jobs at a time. The run of the night takes half of them, so that a pull request is checked at the same time. A run by
       # hand can take more.
-      max-parallel: ${{ fromJSON(inputs.parallel || '20') }}
+      max-parallel: ${{ fromJSON(needs.start.outputs.parallel || '20') }}
       matrix:
         api: [29, 30, 31, 32, 33, 34, 35, 36, "37.0"]
         screen:
@@ -196,8 +225,8 @@ jobs:
   # same sizes and download the first songs only, because the largest one takes most of an hour.
   large-queues:
     name: Download queue of ${{ matrix.songs.name }} songs, Android ${{ matrix.api }}
-    needs: device-build
-    if: ${{ !cancelled() && (inputs.only || 'everything') == 'everything' }}
+    needs: [start, device-build]
+    if: ${{ needs.start.outputs.run != 'false' && !cancelled() && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     permissions:
@@ -279,7 +308,8 @@ jobs:
   # tests the app is a warning. The release workflow asks again before it builds.
   weak-libraries:
     name: Libraries with a known weakness
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -293,7 +323,8 @@ jobs:
   # does not keep the others from running, so that the record holds every result.
   unit-tests:
     name: Unit tests of the night
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -346,7 +377,8 @@ jobs:
   # or the order of its events, and the variable of the test repeats it, as in PLAYER_SEED=7 ./gradlew :app:testDebugUnitTest --tests '*.PlayerRandomRunsTest'.
   long-runs:
     name: Long runs and thread checks
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
@@ -466,7 +498,8 @@ jobs:
   # drawing is held to the rules, and the other two are only compared with it.
   steady-pictures:
     name: Pictures drawn three times, ${{ matrix.size }} screen
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -527,7 +560,8 @@ jobs:
   # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
   generated-cases:
     name: Damaged answers and files
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -554,7 +588,8 @@ jobs:
   # never comes. The checks of a pull request wait a shorter time for it.
   cuts:
     name: Cuts at every length
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -599,7 +634,8 @@ jobs:
   # FUZZ-INPUTS.txt there).
   fuzz:
     name: Fuzzing of the readers, ${{ matrix.reader }}
-    if: ${{ !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -643,7 +679,8 @@ jobs:
   # of the Monkey take it. The mapping file of the shrinking goes with it, so that a stack is read in the names of the source.
   monkey-build:
     name: Build the release app for the Monkey
-    if: ${{ !inputs.queues_only && contains(fromJSON('["everything","monkey"]'), inputs.only || 'everything') }}
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && contains(fromJSON('["everything","monkey"]'), inputs.only || 'everything') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -785,8 +822,8 @@ jobs:
   # Android 10 and after 27,000 on Android 16.
   monkey-fake-tidal:
     name: Random touches with the fake TIDAL, Android ${{ matrix.api }}
-    needs: device-build
-    if: ${{ !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","monkey with the fake TIDAL"]'), inputs.only || 'everything') }}
+    needs: [start, device-build]
+    if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","monkey with the fake TIDAL"]'), inputs.only || 'everything') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     permissions:
@@ -878,8 +915,8 @@ jobs:
   # to take a fake service, so this run is not on the build of the listeners.
   long-play:
     name: Long play, Android ${{ matrix.api }}
-    needs: device-build
-    if: ${{ !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","long play"]'), inputs.only || 'everything') }}
+    needs: [start, device-build]
+    if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","long play"]'), inputs.only || 'everything') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -987,8 +1024,8 @@ jobs:
   # as the newest ones: a night in which a job was made fast enough again is green.
   last-times:
     name: Times of the last runs
-    needs: [device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
-    if: ${{ !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
+    if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -1015,7 +1052,7 @@ jobs:
   # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
   budgets:
     name: Time budgets of the night
-    needs: [device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, last-times]
+    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, last-times]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

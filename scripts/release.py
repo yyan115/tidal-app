@@ -13,7 +13,7 @@
 No command changes the repository on GitHub, a release or the TIDAL account.
 
 The command "nightly" reads the runs of the workflow Nightly on COMMIT, which is the full SHA of the commit that is released. The newest run that
-has finished counts, and it is green when every one of its jobs passed and each device job of the matrix that the workflow has at the commit is among
+has finished counts, except a night that the schedule left out, and it is green when every one of its jobs passed and each device job of the matrix that the workflow has at the commit is among
 them (scripts/nightly_halves.py). A run that was cancelled, and a run of a part of the jobs, such as one of only the download queues, is not
 green, because a job that did not run has shown nothing. An older green run does not help when a newer one is
 red. When no run has finished, the message names the command that starts one.
@@ -236,16 +236,21 @@ def nightly(commit: str) -> str:
         if runs:
             raise NotPassed(f"The nightly run {runs[-1].get('run_number')} of {short} has not finished: {runs[-1].get('html_url')}. Release when it is green.")
         raise NotPassed(f"{short} has no nightly run. {start} Release when it is green.")
-    run = finished[-1]
+    # A night that the schedule left out ran no test, so the run before it decides.
+    for run in reversed(finished):
+        jobs = github_list(f"actions/runs/{run.get('id')}/jobs?", "jobs")
+        if not nightly_halves.left_out(jobs):
+            break
+    else:
+        raise NotPassed(f"{short} has no nightly run that ran its tests. {start} Release when it is green.")
     name, address = f"The nightly run {run.get('run_number')} of {short}", run.get("html_url")
-    jobs = github_list(f"actions/runs/{run.get('id')}/jobs?", "jobs")
     others = [job for job in jobs if job.get("conclusion") != "success"]
     if run.get("conclusion") == "success" and jobs and not others:
         if missing := nightly_halves.missing_jobs(jobs, device_jobs(commit)):
             shown = "; ".join(missing[:10]) + (f"; and {len(missing) - 10} more" if len(missing) > 10 else "")
             raise NotPassed(f"{name} is not green, because these device jobs did not run: {shown}. {address}. {start}")
         attempt = f" in attempt {run['run_attempt']}" if run.get("run_attempt", 1) != 1 else ""
-        newer = f" The newer run {runs[-1].get('run_number')} has not finished." if runs[-1] is not run else ""
+        newer = f" The newer run {runs[-1].get('run_number')} has not finished." if runs[-1].get("status") != "completed" else ""
         return f"{name} is green: {len(jobs)} jobs passed{attempt}, {address}.{newer}"
     listed = sorted(f"{job.get('name')} ({job.get('conclusion')})" for job in others)
     if len(listed) > 10:

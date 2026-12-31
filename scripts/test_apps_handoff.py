@@ -257,7 +257,8 @@ class BuildOnce(unittest.TestCase):
             self.assertEqual("Build for device tests" if name == "check.yml" else "Build for nightly device tests", job["name"])
             self.assertIn("./.github/actions/build-for-device-tests", str(job["steps"]), name)
             # In the checks it waits for the short job that says whether this run leaves the slow jobs to the top of its stack.
-            self.assertEqual("stack" if name == "check.yml" else None, job.get("needs"), name)
+            # The night first decides whether it runs at all, and the checks where the pull request stands in its stack.
+            self.assertEqual("stack" if name == "check.yml" else "start", job.get("needs"), name)
             # The job sets up Gradle like every other job that runs it, with the libraries from the cache of the build files.
             self.assertIn("./.github/actions/gradle-cache", str(job["steps"]), name)
         self.assertEqual(["stack", "device-decision", "device-build"], list(workflow("check.yml")["jobs"])[:3], "Other jobs wait for these three, so they stand first")
@@ -309,7 +310,7 @@ class BuildOnce(unittest.TestCase):
     def test_the_nightly_jobs_run_after_the_build_job_even_when_it_failed(self):
         jobs = workflow("nightly.yml")["jobs"]
         for key in ("device", "large-queues", "long-play", "monkey-fake-tidal"):
-            self.assertEqual("device-build", jobs[key]["needs"], key)
+            self.assertEqual(["start", "device-build"], jobs[key]["needs"], key)
             # Without this, a failed build job would skip the jobs, and the tests of the night would not run.
             self.assertIn("!cancelled()", jobs[key]["if"], key)
         self.assertIn("!inputs.queues_only", jobs["device"]["if"])

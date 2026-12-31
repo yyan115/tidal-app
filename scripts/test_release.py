@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 import check_release_file
+import nightly_halves  # noqa: E402
 import release
 
 CHANGELOG = """# Changelog
@@ -403,13 +404,18 @@ class NightlyTest(unittest.TestCase):
         self.workflow("Android ${{ matrix.api }}, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2", api=[29, 36], screen=[{"name": "phone"}, {"name": "tablet"}],
                       part=[1, 2])
 
+    def left_out(self) -> dict:
+        """The job that a night which the schedule left out ran, with the step that says so."""
+        return {"name": nightly_halves.START_JOB, "conclusion": "success", "steps": [{"name": nightly_halves.LEFT_OUT, "conclusion": "success"}]}
+
     def runs(self, *runs):
-        """The runs of the commit. Each is a number with a conclusion, or None for a run that has not finished, and the jobs with their conclusions."""
+        """The runs of the commit. Each is a number with a conclusion, or None for a run that has not finished, and the jobs with their conclusions. A list
+        holds the jobs as GitHub gives them."""
         entries = []
         for number, conclusion, jobs in runs:
             entries.append({"id": number * 100, "run_number": number, "status": "completed" if conclusion else "in_progress", "conclusion": conclusion,
                             "head_sha": COMMIT, "run_attempt": 1, "html_url": f"https://github.test/runs/{number}"})
-            listed = [{"name": name, "conclusion": result} for name, result in jobs.items()]
+            listed = jobs if isinstance(jobs, list) else [{"name": name, "conclusion": result} for name, result in jobs.items()]
             for page in range(max(1, -(-len(listed) // 50))):
                 self.answer(f"actions/runs/{number * 100}/jobs?per_page=50&page={page + 1}", {"total_count": len(listed), "jobs": listed[page * 50:page * 50 + 50]})
         self.answer(f"actions/workflows/nightly.yml/runs?head_sha={COMMIT}&per_page=50&page=1", {"total_count": len(entries), "workflow_runs": entries})
@@ -459,6 +465,15 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertIn("run 9 of ab12ab12 is green", out)
         self.assertIn("The newer run 10 has not finished.", out)
+
+    def test_a_night_that_the_schedule_left_out_does_not_decide_and_the_run_before_it_does(self):
+        left = [self.left_out(), {"name": "Android 29, phone", "conclusion": "skipped"}]
+        self.runs((8, "success", left), (7, "success", {"Android 29, phone": "success"}))
+        self.assertEqual((0, "The nightly run 7 of ab12ab12 is green: 1 jobs passed, https://github.test/runs/7.\n", ""), self.run_command())
+        self.runs((8, "success", left), (7, "failure", {"Android 29, phone": "failure"}))
+        self.assert_refused("run 7 of ab12ab12 is not green")
+        self.runs((8, "success", left))
+        self.assert_refused("ab12ab12 has no nightly run that ran its tests")
 
     def test_a_job_that_did_not_run_has_not_passed(self):
         # A run of only the download queues ends as a success and skips the device tests.
