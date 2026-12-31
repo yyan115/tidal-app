@@ -64,6 +64,7 @@ enum class Fault(val text: String, val storedData: Boolean = false) {
     // Stored data
     LIBRARY_WRITE_FAILED("library write failed"),
     LIBRARY_UNREADABLE("library entry unreadable", storedData = true),
+    LIBRARY_DAMAGED("library damaged", storedData = true),
     CACHE_UNREADABLE("cached data unreadable", storedData = true),
     QUEUE_UNREADABLE("saved queue unreadable", storedData = true),
     PLAYLIST_SAVE_FAILED("playlist save failed"),

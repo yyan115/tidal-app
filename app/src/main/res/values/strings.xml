@@ -574,6 +574,7 @@
     <string name="notify_nothing_found">Nothing found for %1$s</string>
     <string name="notify_token_not_saved">The token could not be saved</string>
     <string name="notify_history_cleared">Listening history cleared</string>
+    <string name="notify_library_damaged">The library was damaged. Some playlists, downloads or history may be missing.</string>
     <string name="notify_backup_saved">Backup saved</string>
     <string name="notify_backup_failed">The backup could not be saved. Check the destination and try again.</string>
     <string name="notify_restored">Restored %1$s and %2$s</string>
