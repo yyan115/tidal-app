@@ -62,11 +62,13 @@ abstract class DamagedLibraryFaults(val share: Int) {
         val downloads: List<String> = emptyList(),
         val answers: Set<String> = emptySet(),
         val changes: Set<String> = emptySet(),
-        val listener: String? = null
+        val listener: String? = null,
+        /** The songs that the library has a row for, which is not compared. */
+        val rows: Set<String> = emptySet()
     ) {
         /** Without the rows of [table]. */
         fun without(table: String, playlist: String): Model = when (table) {
-            "tracks" -> copy(hearts = emptySet())
+            "tracks" -> copy(hearts = emptySet(), rows = emptySet())
 
             // A list keeps its songs and gets a stand-in for its name.
             "playlists" -> copy(
@@ -101,7 +103,12 @@ abstract class DamagedLibraryFaults(val share: Int) {
             // Without a note of the last listener, the kept answers can name one.
             val last = listener ?: answers.singleOrNull()
             val before = if (last == account) this else signedOut(last.orEmpty())
+            // A save of this account that still waits for TIDAL marks its song again.
+            val waiting = before.changes.map { it.split(' ') }
+                .filter { (by, song) -> by == account && song in before.rows }
+                .map { it[1] }
             return before.copy(
+                hearts = before.hearts + waiting,
                 listener = account,
                 answers = before.answers.filter { it == account }.toSet()
             )
@@ -194,11 +201,11 @@ abstract class DamagedLibraryFaults(val share: Int) {
             val account = phone.account
             when (random.nextInt(12)) {
                 0, 1 -> on("heart ${song.id}", { library.setFavorite(song, true) }) {
-                    it.copy(hearts = it.hearts + song.id)
+                    it.copy(hearts = it.hearts + song.id, rows = it.rows + song.id)
                 }
 
                 2, 3 -> on("no heart ${song.id}", { library.setFavorite(song, false) }) {
-                    it.copy(hearts = it.hearts - song.id)
+                    it.copy(hearts = it.hearts - song.id, rows = it.rows + song.id)
                 }
 
                 4 -> on("own song", {
@@ -213,8 +220,9 @@ abstract class DamagedLibraryFaults(val share: Int) {
                         library.addToPlaylist(list, song)
                     }) {
                         val songs = it.places[list].orEmpty()
-                        if (song.id in songs) return@on it
-                        it.copy(places = it.places + (list to songs + song.id))
+                        val held = it.copy(rows = it.rows + song.id)
+                        if (song.id in songs) return@on held
+                        held.copy(places = it.places + (list to songs + song.id))
                     }
                 }
 
@@ -225,7 +233,7 @@ abstract class DamagedLibraryFaults(val share: Int) {
                 }
 
                 8 -> on("play", { library.recordPlay(song, 1, at) }) {
-                    it.copy(plays = it.plays + (song.id to at))
+                    it.copy(plays = it.plays + (song.id to at), rows = it.rows + song.id)
                 }
 
                 9 -> on("clear the history", { library.clearHistory() }) {
@@ -245,12 +253,14 @@ abstract class DamagedLibraryFaults(val share: Int) {
                     on("a list and a change of $account", {
                         library.atomically {
                             library.cache(account, "albums", "[]")
+                            library.save(song)
                             library.queueFavorite(account, song.id, true)
                         }
                     }) {
                         it.copy(
                             answers = it.answers + account,
-                            changes = it.changes + "$account ${song.id}"
+                            changes = it.changes + "$account ${song.id}",
+                            rows = it.rows + song.id
                         )
                     }
                 }
@@ -433,7 +443,7 @@ abstract class DamagedLibraryFaults(val share: Int) {
             // A repair lets a sign-out that waited go on, which changes the library again.
             val now = if (repairs == before) found else read()
             assertEquals(
-                model.copy(listener = null, places = model.places.shown()),
+                model.copy(listener = null, places = model.places.shown(), rows = emptySet()),
                 now.copy(places = now.places.shown())
             )
         }

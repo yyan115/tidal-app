@@ -178,6 +178,9 @@ class AccountData(private val app: OpenTuneApp) {
                 "What the account before left is not removed."
             }
         }
+        // A sign-out took the marks of the saved songs. The ones whose change still waits for TIDAL
+        // are saved on the screens again, as their listener left them.
+        stored("waiting saved songs not marked") { app.library.markWaiting(account) }
         // A note that stays is of a sign-out before this sign-in, and must not end it.
         withContext(Dispatchers.IO) { note.overtake() }
     }
