@@ -26,6 +26,9 @@
         </provider>
         <activity android:name="io.github.yyan115.opentune.companion.PickerActivity" android:exported="true" android:process=":outside"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- An empty screen of another app that lies behind the app, in a task and a process of its own. -->
+        <activity android:name="io.github.yyan115.opentune.companion.BackdropActivity" android:exported="true" android:process=":backdrop"
+            android:taskAffinity="io.github.yyan115.opentune.companion.backdrop" android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
         <!-- A dialog of another app that lies over the app, in a task and a process of its own. -->
         <activity android:name="io.github.yyan115.opentune.companion.DialogActivity" android:exported="true" android:process=":dialog"
             android:taskAffinity="io.github.yyan115.opentune.companion.dialog" android:theme="@android:style/Theme.DeviceDefault.Dialog.Alert" />
