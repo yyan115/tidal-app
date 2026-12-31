@@ -29,6 +29,7 @@ import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.DebugReport
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.ServerWaits
+import io.github.yyan115.opentune.data.stored
 import io.github.yyan115.opentune.data.writeWhole
 import java.io.File
 import java.security.MessageDigest
@@ -189,7 +190,7 @@ class AudioSources(private val app: OpenTuneApp) {
      * from that part when the request gives no answer.
      */
     suspend fun resolve(track: Track, mayReuse: Boolean = false): MediaItem {
-        val saved = app.library.get(track.id) ?: track
+        val saved = app.stored(track)
         val before = asked[track.id]
         // A file and a stream from the cache cost no data, whatever quality they were asked in.
         asked.remove(track.id)
