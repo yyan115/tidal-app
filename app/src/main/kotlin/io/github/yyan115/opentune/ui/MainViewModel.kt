@@ -1311,12 +1311,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) { save ->
             try {
                 withContext(Dispatchers.IO) {
-                    app.library.setFavorite(track, save)
-                    // Without an account the change waits for the listener who signed in last,
-                    // and it is sent to no other account.
-                    if (!track.isFile) {
-                        val listener = account.ifBlank { app.library.listener().orEmpty() }
-                        app.library.queueFavorite(listener, track.id, save)
+                    // A mark without its change would never reach TIDAL, and the next load of the
+                    // saved songs would take it away.
+                    app.library.atomically {
+                        app.library.setFavorite(track, save)
+                        // Without an account the change waits for the listener who signed in last,
+                        // and it is sent to no other account.
+                        if (!track.isFile) {
+                            val listener = account.ifBlank { app.library.listener().orEmpty() }
+                            app.library.queueFavorite(listener, track.id, save)
+                        }
                     }
                 }
             } catch (error: Exception) {
@@ -1353,7 +1357,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         while (account.isNotBlank() && account == app.tidal.accountId &&
             !ui.value.settings.offline
         ) {
-            val changes = withContext(Dispatchers.IO) { app.library.pendingFavorites(account) }
+            val (changes, made) = withContext(Dispatchers.IO) { app.library.waitingHearts(account) }
             if (changes.isEmpty()) return
             var refused = 0
             FavoriteSync.upload(
@@ -1364,7 +1368,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 },
                 sent = { id, favorite ->
                     val track = withContext(Dispatchers.IO) {
-                        app.library.favoriteSynced(account, id, favorite)
+                        app.library.favoriteSynced(account, id, favorite, made.getValue(id))
                         app.library.get(id)
                     }
                     if (account == app.tidal.accountId) {
@@ -1385,12 +1389,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             answer,
                             app.library.get(id)?.let(DebugLog::song)
                         )
-                        app.library.favoriteSynced(account, id, favorite)
-                        if (favorite) {
-                            app.library.get(id)?.let {
-                                app.library.setFavorite(it, false)
-                            }
-                        }
+                        app.library.favoriteRefused(account, id, favorite, made.getValue(id))
                     }
                     refused++
                 }
