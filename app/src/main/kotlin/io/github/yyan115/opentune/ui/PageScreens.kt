@@ -68,6 +68,7 @@ import io.github.yyan115.opentune.core.TextModule
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
 import io.github.yyan115.opentune.core.takeWholeSigns
+import io.github.yyan115.opentune.data.BulkDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -317,7 +318,7 @@ private fun LazyListScope.trackList(
         "$SONG_ROW$position:$key:${track.id}"
     }) { position, track ->
         TrackRow(
-            track,
+            ctx.state.current(track),
             ctx.state.playback.track?.id == track.id,
             onPlay = { ctx.vm.play(tracks, position, ctx.source) },
             onMenu = { ctx.onMenu(track) },
@@ -573,6 +574,29 @@ private fun playFromPage(ctx: PageContext, routeKey: String, page: PageData, shu
     }
 }
 
+/** The songs of the list of [page] for its Download button, with what the library knows of them. */
+@UnstableApi
+private suspend fun PageContext.songsToDownload(routeKey: String, page: PageData): List<Track> {
+    val module = firstTracks(page) ?: return emptyList()
+    return state.current(pages.allTracks(routeKey, module, vm::notify))
+}
+
+/**
+ * Whether the Download button of [page] has something to do: a song of its list is not on the
+ * device, or the page holds only the first songs of the list.
+ */
+@UnstableApi
+@Composable
+private fun PageContext.hasSongsToDownload(page: PageData): Boolean =
+    remember(page, state.local, state.settings.allowAiContent) {
+        val module = firstTracks(page)
+        module != null && (
+            module.tracks.size < module.total ||
+                BulkDownload.pending(state.current(module.tracks), state.settings.allowAiContent)
+                    .isNotEmpty()
+            )
+    }
+
 @UnstableApi
 @Composable
 private fun ArtistHeaderRow(
@@ -687,11 +711,11 @@ private fun AlbumHeaderRow(
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = {
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp)) {
-            DownloadAllButton(tracks = {
-                firstTracks(page)?.let { module ->
-                    ctx.pages.allTracks(routeKey, module, ctx.vm::notify)
-                }.orEmpty()
-            }, onDownload = ctx.vm::downloadAll)
+            DownloadAllButton(
+                tracks = { ctx.songsToDownload(routeKey, page) },
+                onDownload = ctx.vm::downloadAll,
+                enabled = ctx.hasSongsToDownload(page)
+            )
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -766,11 +790,11 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
         TrackListActions(onPlay = { playFromPage(ctx, routeKey, page, false) }, onShuffle = {
             playFromPage(ctx, routeKey, page, true)
         }, modifier = Modifier.padding(top = 18.dp), enabled = songs) {
-            DownloadAllButton(tracks = {
-                firstTracks(page)?.let { module ->
-                    ctx.pages.allTracks(routeKey, module, ctx.vm::notify)
-                }.orEmpty()
-            }, onDownload = ctx.vm::downloadAll, enabled = songs)
+            DownloadAllButton(
+                tracks = { ctx.songsToDownload(routeKey, page) },
+                onDownload = ctx.vm::downloadAll,
+                enabled = ctx.hasSongsToDownload(page)
+            )
         }
     }
 }

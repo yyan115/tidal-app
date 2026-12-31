@@ -292,6 +292,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - No message when the debug log cannot be saved
 - Removing a saved song without a connection saying that it was saved
 - Android settings opening after notifications were refused twice
+- Download button counting songs that are already on the device
 
 ## [0.8.5] - 2026-12-20
 

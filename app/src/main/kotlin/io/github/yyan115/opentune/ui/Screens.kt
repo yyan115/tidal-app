@@ -150,9 +150,12 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         }
     }
     val result = state.search
-    val songs = (local + if (state.settings.offline) emptyList() else result.tracks).distinctBy(
-        Track::id
-    )
+    // The screen draws again at every step of a download and of the player, and the whole library
+    // is read for this only when it or the list changes.
+    val offline = state.settings.offline
+    val songs = remember(state.local, local, result.tracks, offline) {
+        state.current((local + if (offline) emptyList() else result.tracks).distinctBy(Track::id))
+    }
     // A result belongs to the text that TIDAL was asked for. The request goes out when the listener
     // stops typing for a moment, and the page waits for its answer from the first letter on.
     // The songs of the device can be found once the library was read.
@@ -254,9 +257,16 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
                                 stringResource(R.string.search_top_result),
                                 Modifier.padding(horizontal = 24.dp, vertical = 4.dp)
                             )
-                            TrackRow(top, state.playback.track?.id == top.id, onPlay = {
-                                play(top)
-                            }, onMenu = { onMenu(top) })
+                            TrackRow(
+                                state.current(
+                                    top
+                                ),
+                                state.playback.track?.id == top.id,
+                                onPlay = {
+                                    play(top)
+                                },
+                                onMenu = { onMenu(top) }
+                            )
                         }
                     }
                     if (songs.isNotEmpty()) {
@@ -1069,9 +1079,6 @@ fun DetailScreen(
     val release = state.detail ?: return
     val largeText = LocalDensity.current.fontScale > 1.3f
     val editable = vm.canEdit(release)
-    val hasPending = remember(state.detailTracks, state.settings.allowAiContent) {
-        BulkDownload.pending(state.detailTracks, state.settings.allowAiContent).isNotEmpty()
-    }
     val list = rememberLazyListState()
     // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the
     // place of a song in it.
@@ -1150,6 +1157,13 @@ fun DetailScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    // A download that finished after the list arrived counts as on the device.
+                    val saved = remember(state.detailTracks, state.local) {
+                        state.current(state.detailTracks)
+                    }
+                    val hasPending = remember(saved, state.settings.allowAiContent) {
+                        BulkDownload.pending(saved, state.settings.allowAiContent).isNotEmpty()
+                    }
                     TrackListActions(
                         onPlay = { vm.play(state.detailTracks, 0, release.title) },
                         onShuffle = {
@@ -1163,7 +1177,7 @@ fun DetailScreen(
                         enabled = state.detailTracks.isNotEmpty()
                     ) {
                         DownloadAllButton(
-                            tracks = { state.detailTracks },
+                            tracks = { saved },
                             onDownload = vm::downloadAll,
                             enabled = hasPending
                         )
@@ -1189,7 +1203,7 @@ fun DetailScreen(
                 "$index:${track.id}"
             }) { index, track ->
                 TrackRow(
-                    track,
+                    state.current(track),
                     state.playback.track?.id == track.id,
                     { vm.play(state.detailTracks, index, release.title) },
                     { onMenu(track, index) },
