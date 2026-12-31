@@ -49,6 +49,9 @@ DEVICE_RUNS = 10
 # test of the rules of Lint. A part has 150 seconds of tests, so that it fits its time budget with its build.
 UNIT_SECONDS = {"plain": 1, "robolectric": 20, "lint-rules": 100}
 UNIT_SECONDS_PER_PART = 150
+# A change that lists nearly every test needs more parts of that length than a run may have (MAX_PARTS). Its parts are longer then, by as much as it
+# takes to fit, and up to these seconds, with which a job still fits its time budget.
+UNIT_SECONDS_PER_LONG_PART = 200
 # What the tests of a part may take on the runner before the part fails. A few runners of GitHub are up to four times slower than the others, and a part
 # that ends there within its job is no fault of a test. So this stands just below the time after which scripts/repeat_unit_tests.sh begins no further run.
 UNIT_SECONDS_LIMIT = 700
@@ -580,6 +583,15 @@ def unit_parts(seconds: dict[str, float], budget: float) -> list[list[str]]:
     return chunks(sorted(whole), whole, budget) + parts
 
 
+def fitting_unit_parts(seconds: dict[str, float]) -> list[list[str]]:
+    """The unit tests in parts of UNIT_SECONDS_PER_PART, or in longer ones when a run may not have so many parts."""
+    for budget in range(UNIT_SECONDS_PER_PART, UNIT_SECONDS_PER_LONG_PART, 10):
+        parts = unit_parts(seconds, budget)
+        if len(parts) <= MAX_PARTS:
+            return parts
+    return unit_parts(seconds, UNIT_SECONDS_PER_LONG_PART)
+
+
 def counted_device_seconds(name: str) -> int:
     """What the plan counts for the ten runs of a device test. A test of SHARED_DEVICE_TESTS counts a whole part for each of its shares."""
     if name in SHARED_DEVICE_TESTS:
@@ -606,7 +618,7 @@ def plan(found: Found, number: int, api: str | None = None, screen: str | None =
     device = chunks(sorted(entries["device"]), entries["device"], DEVICE_SECONDS_PER_PART)
     device += [[f"{name}@{share}of{shares}"] for name, shares in sorted(shared.items()) for share in range(1, shares + 1)]
     result = {}
-    for kind, runs, parts, count in (("unit", UNIT_RUNS, unit_parts(entries["unit"], UNIT_SECONDS_PER_PART), len(entries["unit"])),
+    for kind, runs, parts, count in (("unit", UNIT_RUNS, fitting_unit_parts(entries["unit"]), len(entries["unit"])),
                                      ("device", DEVICE_RUNS, device, len(entries["device"]) + len(shared))):
         if len(parts) > MAX_PARTS:
             raise SystemExit(f"::error::{count} {kind} tests changed, which needs {len(parts)} parts, and a run may have {MAX_PARTS}. "
