@@ -92,6 +92,8 @@ class PlayerAppRunsTest {
         var wrong: String?
         // What is left open is taken from the player once the player is done with the event.
         if (order.open) stage.pass(OPEN_MS)
+        // A song that fails can be tried again a moment later, which can bring sound.
+        if (order.failed) stage.pass(RETRY_MS)
         var early: String? = null
         do {
             stage.pass(STEP_MS)
@@ -102,6 +104,11 @@ class PlayerAppRunsTest {
         } while (wrong != null &&
             (SystemClock.elapsedRealtime() < virtual || System.nanoTime() < real)
         )
+        // A failure that showed only now has its tries ahead of it.
+        if (wrong == null && order.failed) {
+            stage.pass(RETRY_MS)
+            wrong = order.wrong()
+        }
         if (wrong == null) {
             order.adopt()
             stage.pass(STAYS_MS)
@@ -123,6 +130,7 @@ class PlayerAppRunsTest {
         const val STEP_MS = 20L
         const val STAYS_MS = 200L
         const val OPEN_MS = 500L
+        const val RETRY_MS = 3_000L
         const val EARLY_MS = 1_000L
         const val TRACE = 8
         const val LINE = 200
