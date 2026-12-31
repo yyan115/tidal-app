@@ -17,12 +17,14 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.data.logFault
 import io.github.yyan115.opentune.playback.VideoPlayback
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 
 /**
  * A music video that is open, from the request for its address to its end. The screen that shows it
@@ -159,7 +161,8 @@ class VideoViewModel(private val app: OpenTuneApp) : ViewModel() {
         open?.takeIf { it.video.id == video.id }?.let { return it }
         // The screen lets go of the video before this one first.
         open?.let { before -> Handler(Looper.getMainLooper()).post(before::release) }
-        return OpenVideo(app, video, offline, viewModelScope).also { open = it }
+        return OpenVideo(app, video, offline, viewModelScope + libraryGuard({ app.debugLog }))
+            .also { open = it }
     }
 
     /** Ends the video that is open. */

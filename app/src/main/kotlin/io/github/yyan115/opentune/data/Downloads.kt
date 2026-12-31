@@ -68,7 +68,8 @@ class Downloads(private val app: OpenTuneApp) {
 
         override fun startJob(next: NextJob) = queueJob(ExistingWorkPolicy.REPLACE, next)
     })
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + libraryGuard({ app.debugLog }))
 
     private var earlierTaken = false
 
@@ -108,8 +109,13 @@ class Downloads(private val app: OpenTuneApp) {
                 Triple(it.offline, it.downloadOnWifi, it.downloadFolder)
             }.distinctUntilChanged().drop(1).collect {
                 // A run of now can just hold the queue for the folder of before.
-                turns.wake(changed = true)
-                turns.nudge()
+                try {
+                    turns.wake(changed = true)
+                    turns.nudge()
+                } catch (error: SQLiteException) {
+                    // The next change of a switch is heard all the same.
+                    app.debugLog.fault(Fault.LIBRARY_UNREADABLE, "queue of the downloads", error)
+                }
             }
         }
     }

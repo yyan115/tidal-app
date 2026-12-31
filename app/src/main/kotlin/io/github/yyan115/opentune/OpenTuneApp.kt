@@ -16,6 +16,7 @@ import io.github.yyan115.opentune.data.OfflineExporter
 import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.data.coverFiles
 import io.github.yyan115.opentune.data.coverLoader
+import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.playback.AudioSources
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,8 @@ open class OpenTuneApp :
      * Work that has to finish after the player service ended, such as the record of the last play
      * of a song. Its jobs run off the main thread.
      */
-    val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val background =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + libraryGuard({ debugLog }))
     val updates by lazy {
         io.github.yyan115.opentune.data.UpdateChecker(http, { detail, cause ->
             debugLog.fault(io.github.yyan115.opentune.data.Fault.UPDATE_CHECK_FAILED, detail, cause)

@@ -11,6 +11,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.util.concurrent.CopyOnWriteArrayList
@@ -105,5 +106,61 @@ class UnreadableLibraryTest {
             assertEquals("Signed in without $tables", true, model.state.value.signedIn)
             hideLibrary(app.library, false, tables)
         }
+    }
+
+    private fun opened(): MainViewModel {
+        val factory = ViewModelProvider.AndroidViewModelFactory(app)
+        val model = ViewModelProvider(screens, factory)[MainViewModel::class.java]
+        runUntil("the screens") { model.state.value.library.read }
+        return model
+    }
+
+    /** Ends what was begun in the background before the look at what nothing caught. */
+    private fun settle() = repeat(2) {
+        assertTrue("The background", AppThreads.awaitFree(LIMIT_SECONDS * 1_000L))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    // Fixes: App closing at a scan or a download when the library is unreadable
+    // Fixes the kind (table): App closing at a scan or a download when the library is unreadable
+    @Test fun whatTheListenerAsksForNeverClosesTheApp() {
+        val model = opened()
+        val asked = listOf<Pair<String, () -> Unit>>(
+            "a new scan" to { val _ = model.rescanDeviceFolder("folder") },
+            "a download" to { val _ = model.download(Track("7", "Song", "Artist")) },
+            "the statistics" to {
+                onTheSide("statistics") { val _ = model.listeningStats(30) }
+            },
+            "the songs that rest" to {
+                onTheSide("songs that rest") { val _ = model.excludedTracks(60) }
+            },
+            "the queue of the downloads" to {
+                onTheSide("queue") { val _ = model.downloadRows(0, 10) }
+            }
+        )
+        val all = tablesOf(app.library)
+        for (tables in all.map(::listOf) + listOf(all)) {
+            for ((what, ask) in asked) {
+                hideLibrary(app.library, true, tables)
+                repeat(2) {
+                    ask()
+                    settle()
+                }
+                assertEquals("$what without $tables", emptyList<Throwable>(), uncaught.toList())
+                hideLibrary(app.library, false, tables)
+            }
+        }
+    }
+
+    // Fixes: App closing at a scan or a download when the library is unreadable
+    @Test fun whatFailedOnceWorksWhenItIsAskedAgain() {
+        val model = opened()
+        app.library.recordPlay(Track("7", "Song", "Artist"), 60_000)
+        fun plays() = onTheSide("statistics") { model.listeningStats(30).plays }
+        hideLibrary(app.library, true, listOf("plays"))
+        assertEquals(0, plays())
+        assertEquals(app.getString(R.string.error_generic), model.state.value.message)
+        hideLibrary(app.library, false, listOf("plays"))
+        assertEquals(1, plays())
     }
 }

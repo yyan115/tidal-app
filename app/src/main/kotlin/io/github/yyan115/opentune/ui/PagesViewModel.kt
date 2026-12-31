@@ -18,6 +18,7 @@ import io.github.yyan115.opentune.core.TrackListModule
 import io.github.yyan115.opentune.data.AccountHolder
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.RequestLog
+import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
@@ -48,7 +50,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application as OpenTuneApp
     private val mutable = MutableStateFlow<Map<String, PageUi>>(emptyMap())
     val state: StateFlow<Map<String, PageUi>> = mutable.asStateFlow()
-    private val work = AccountWork(viewModelScope)
+    private val work = AccountWork(viewModelScope + libraryGuard({ app.debugLog }))
 
     /** TIDAL makes the pages for the listener, so none of them stays for the next one. */
     private val accountHolder = AccountHolder {
@@ -66,6 +68,13 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         it + (key to transform(it[key] ?: PageUi()))
     }
 
+    // A copy that cannot be read is no copy, and the page comes from TIDAL.
+    private suspend fun storedPage(account: String, key: String) = withContext(Dispatchers.IO) {
+        app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "page") {
+            app.library.cache(account, "page:$key")
+        }
+    }
+
     fun load(route: PageRoute, force: Boolean = false) {
         val key = route.key
         val current = mutable.value[key]
@@ -79,7 +88,7 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
         work.launch {
             val account = app.tidal.accountId
             if (current?.page == null) {
-                val cached = withContext(Dispatchers.IO) { app.library.cache(account, "page:$key") }
+                val cached = storedPage(account, key)
                 cached?.let {
                     app.debugLog.readOrNull(
                         Fault.CACHE_UNREADABLE,

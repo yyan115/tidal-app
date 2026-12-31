@@ -111,7 +111,10 @@ object DebugReport {
             "blocked"
         }}",
         "app links ${if (!AppLinks.applies()) "asked per link" else onOff(AppLinks.allowed(app))}",
-        "${app.library.folders().size} music folders"
+        // The report is asked for when something is wrong, also with the library.
+        app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "music folders") {
+            "${app.library.folders().size} music folders"
+        } ?: "music folders unreadable"
     ).joinToString(", ")
 
     /**

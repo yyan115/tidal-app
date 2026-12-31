@@ -51,7 +51,8 @@ data class ScanState(val found: Int = 0, val running: Boolean = true, val failed
  */
 @androidx.media3.common.util.UnstableApi
 class LocalFolders(private val app: OpenTuneApp) {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope =
+        CoroutineScope(SupervisorJob() + Dispatchers.IO + libraryGuard({ app.debugLog }))
 
     /**
      * The scan that runs for each folder. A scan enters and leaves this map together with its state
