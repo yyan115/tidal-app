@@ -13,6 +13,9 @@ import io.github.yyan115.opentune.companion.BackdropActivity
  * library runs, and it lets [CheckedRunnerBuilder] build the runner of every test class, so that no
  * test runs without the checks. The first test starts when the app can use the network, over the
  * [BackdropActivity]. It is in the test app only.
+ *
+ * The run of the Monkey has no backdrop. Its touches can leave the app, and the run counts every
+ * app that is in front then, apart from the home screen.
  */
 @UnstableApi
 class DeviceTestRunner : AndroidJUnitRunner() {
@@ -23,7 +26,11 @@ class DeviceTestRunner : AndroidJUnitRunner() {
         return super.newApplication(loader, name, context)
     }
 
+    /** The runner argument monkey holds the app for a run of the Monkey, see MonkeyHolderTest. */
+    private var forTheMonkey = false
+
     override fun onCreate(arguments: Bundle) {
+        forTheMonkey = arguments.getString("monkey") == "true"
         arguments.putString("runnerBuilder", CheckedRunnerBuilder::class.java.name)
         super.onCreate(arguments)
     }
@@ -32,7 +39,7 @@ class DeviceTestRunner : AndroidJUnitRunner() {
     override fun onStart() {
         val waited = AppNetwork().await()
         Log.i("DeviceTestRunner", "The app can use the network after $waited ms")
-        BackdropActivity.show(targetContext, context.packageName)
+        if (!forTheMonkey) BackdropActivity.show(targetContext, context.packageName)
         super.onStart()
     }
 }

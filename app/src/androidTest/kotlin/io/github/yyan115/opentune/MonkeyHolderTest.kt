@@ -20,6 +20,7 @@ import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
@@ -84,6 +85,10 @@ class MonkeyHolderTest {
         assumeTrue(
             "The run of the Monkey belongs to the nightly run",
             InstrumentationRegistry.getArguments().getString("monkey") == "true"
+        )
+        assertFalse(
+            "The touches of the Monkey can leave the app for the backdrop of the tests",
+            "BackdropActivity" in ScreenOverride.shell("dumpsys activity activities")
         )
         check(phone.holds(app.http.proxySelector)) {
             "The client of the app was built before the rule that keeps its requests on the phone"
