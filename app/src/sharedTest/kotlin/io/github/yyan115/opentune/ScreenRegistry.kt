@@ -27,6 +27,7 @@ object ScreenRegistry {
      * instead.
      */
     val elsewhere = mapOf(
-        "AppSheet" to "It is the frame of the other sheets, and each of them is rendered inside it"
+        "AppSheet" to "It is the frame of the other sheets, and each of them is rendered inside it",
+        "MessagesOnScreen" to "It is the bar of the messages, which shows the message of the moment"
     )
 }
