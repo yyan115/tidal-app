@@ -555,7 +555,13 @@ class LibraryStore internal constructor(
             stored == null -> save(track)
 
             !track.isFile -> save(
-                track.copy(localUri = stored.localUri, quality = stored.quality)
+                track.copy(
+                    localUri = stored.localUri,
+                    quality = stored.quality,
+                    // The date of a song on the device is the day on which it came there, and not
+                    // the time at which a list of TIDAL was read or the day of its heart.
+                    addedAt = if (stored.onDevice) stored.addedAt else track.addedAt
+                )
             )
         }
     }
@@ -565,7 +571,10 @@ class LibraryStore internal constructor(
      * step: both are stored, or neither.
      */
     @Synchronized fun saveDownload(track: Track, key: String) = atomically {
-        save(track)
+        // A download that comes to the device has the date of today. A song that was there, such
+        // as one that moves out of the storage of the app, keeps its date.
+        val there = get(track.id)?.takeIf { it.onDevice }
+        save(track.copy(addedAt = there?.addedAt ?: System.currentTimeMillis()))
         recordDownloadFile(key, track.id)
     }
 

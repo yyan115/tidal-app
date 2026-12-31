@@ -45,6 +45,9 @@ class PageStage(total: Int, private val sent: Int = total) {
     /** How many requests for the songs behind the first [sent] fail before one is answered. */
     @Volatile var restFailures = 0
 
+    /** How many songs the account has saved, the first ones of the list. */
+    @Volatile var hearts = 0
+
     /** The requests for a page that have arrived. */
     @Volatile var pagesAsked = 0
         private set
@@ -132,9 +135,21 @@ class PageStage(total: Int, private val sent: Int = total) {
             path.startsWith("playlists/") && path.endsWith("/items") ->
                 songsFrom(offset, total - offset)
 
+            path == "users/9/favorites/tracks" -> saved()
+
             else -> JSONObject().put("items", JSONArray()).put("totalNumberOfItems", 0)
         }
         return made.code(200).body(body.toString().toResponseBody()).build()
+    }
+
+    /** The saved songs of the account, each with the day of its heart. */
+    private fun saved(): JSONObject {
+        val list = songsFrom(0, hearts)
+        val items = list.getJSONArray("items")
+        for (number in 0 until items.length()) {
+            items.getJSONObject(number).put("created", "2025-01-15T12:00:00.000+0000")
+        }
+        return list.put("totalNumberOfItems", hearts)
     }
 
     private fun playlist() =

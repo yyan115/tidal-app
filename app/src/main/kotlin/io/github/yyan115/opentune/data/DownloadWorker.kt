@@ -176,14 +176,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         val started = android.os.SystemClock.elapsedRealtime()
         try {
             enterForeground(track)
-            val file = fetch(turn, partial) ?: fileOfSegments(turn, partial)
+            val (file, quality) = fetch(turn, partial) ?: fileOfSegments(turn, partial)
             stored = file
             if (!turn.commit()) throw InterruptedIOException("Download cancelled")
-            val quality = if (app.sources.offlineFile(track.id).exists()) {
-                app.sources.readOffline(track.id).qualityLabel
-            } else {
-                track.quality
-            }
             app.downloads.saveFinished(
                 track.copy(localUri = file.uri.toString(), quality = quality),
                 file
@@ -199,18 +194,23 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         return saved
     }
 
+    /** The file that a song became, with the format of its audio as TIDAL named it. */
+    private data class Fetched(val file: DownloadFiles.Stored, val quality: String)
+
     /**
      * Fetches the song of [turn] from TIDAL. A song that arrives in segments gives null, and its
      * segments are in the store of the app then.
      */
-    private suspend fun fetch(turn: DownloadTurn, partial: PartialDownload): DownloadFiles.Stored? {
+    private suspend fun fetch(turn: DownloadTurn, partial: PartialDownload): Fetched? {
         val track = turn.track
         val wanted = app.settings.state.value.quality
         resumed = partial.hasSegments(wanted.name)
         if (!resumed) {
             partial.dropSegments()
             val stream = freshStream(track, wanted, partial)
-            if (stream.dashManifest == null) return downloadFile(turn, stream, partial)
+            if (stream.dashManifest == null) {
+                return Fetched(downloadFile(turn, stream, partial), stream.qualityLabel)
+            }
             downloadSegments(turn, stream)
             return null
         }
@@ -237,7 +237,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         turn: DownloadTurn,
         partial: PartialDownload,
         why: String
-    ): DownloadFiles.Stored? {
+    ): Fetched? {
         note(turn.track, "download restarted: $why")
         partial.dropSegments()
         lastProgress = -1
@@ -250,28 +250,27 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      * the song and not of the connection. When an earlier try kept some of them, they are fetched
      * once more, because the fault can lie in what was kept. Then the song has failed.
      */
-    private suspend fun fileOfSegments(
-        turn: DownloadTurn,
-        partial: PartialDownload
-    ): DownloadFiles.Stored = try {
-        joinSegments(turn)
-    } catch (error: UnusableSegmentsException) {
-        if (!resumed) throw error
-        fetchAnew(turn, partial, "the segments make no file, ${DebugLog.describe(error)}")
-            ?: joinSegments(turn)
-    }
+    private suspend fun fileOfSegments(turn: DownloadTurn, partial: PartialDownload): Fetched =
+        try {
+            joinSegments(turn)
+        } catch (error: UnusableSegmentsException) {
+            if (!resumed) throw error
+            fetchAnew(turn, partial, "the segments make no file, ${DebugLog.describe(error)}")
+                ?: joinSegments(turn)
+        }
 
     /** Makes one tagged file in the download folder of the segments of the song. */
-    private suspend fun joinSegments(turn: DownloadTurn): DownloadFiles.Stored {
+    private suspend fun joinSegments(turn: DownloadTurn): Fetched {
         val track = turn.track
-        val spec = app.exporter.spec(track, app.sources.readOffline(track.id))
+        val stream = app.sources.readOffline(track.id)
+        val spec = app.exporter.spec(track, stream)
         val cover = if (spec.mimeType == "audio/flac") {
             goOn(turn)
             app.exporter.cover(track)
         } else {
             null
         }
-        return app.downloadFiles.create(track.id, spec.fileName, spec.mimeType) { file ->
+        val made = app.downloadFiles.create(track.id, spec.fileName, spec.mimeType) { file ->
             val output = WatchedOutput(file)
             try {
                 app.exporter.writeDash(track, output, cover) { percent ->
@@ -285,6 +284,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
                     ?: UnusableSegmentsException(error)
             }
         }
+        return Fetched(made, stream.qualityLabel)
     }
 
     /** Decides what becomes of a song whose try ended with [error]. */
