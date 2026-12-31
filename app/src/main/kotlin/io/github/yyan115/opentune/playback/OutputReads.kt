@@ -32,6 +32,14 @@ object OutputReads {
         null
     }
 
+    /** Whether [track] plays to a device now. It has none before it started, nor when released. */
+    fun hasDevice(track: AudioTrack): Boolean = try {
+        track.routedDevice != null
+    } catch (released: IllegalStateException) {
+        //noinspection SilentCatch: a released track plays to no device, and the next output is asked when it starts
+        false
+    }
+
     /**
      * The frames that [track] has played, as Android counts them in 32 bits, or null for a track
      * that was released.

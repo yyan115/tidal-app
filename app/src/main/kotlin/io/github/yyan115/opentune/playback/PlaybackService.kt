@@ -1177,6 +1177,14 @@ class PlaybackService : MediaLibraryService() {
             )
         }
 
+        override fun soundGoes(output: OpenedOutput, bitPerfect: Boolean) {
+            Handler(Looper.getMainLooper()).post {
+                if (output !== lastOutput) return@post
+                PlaybackPath.change { it.copy(bitPerfect = bitPerfect) }
+                describeDevice()
+            }
+        }
+
         override fun playsThroughMixer(dac: Dac, output: OpenedOutput) {
             Handler(Looper.getMainLooper()).post {
                 this@PlaybackService.playsThroughMixer(dac, output)

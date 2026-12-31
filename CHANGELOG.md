@@ -233,6 +233,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs prepared on Wi-Fi loading in the Wi-Fi quality on mobile data
 - Wi-Fi audio quality used on a phone hotspot, and mobile quality on a network cable
 - Playback waiting and stopping at a protected or damaged song in place of skipping it
+- Audio details saying Bit-perfect after the sound moved from the USB DAC to Bluetooth
 
 ## [0.8.5] - 2026-12-20
 

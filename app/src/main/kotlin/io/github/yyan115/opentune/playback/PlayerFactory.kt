@@ -159,6 +159,9 @@ class PlatformOutputs(
     /** When the open output was asked for its device, by [SystemClock.elapsedRealtime]. */
     private var asked = 0L
 
+    /** Whether the sound of the open output arrives unchanged, as [events] heard it last. */
+    private var unchanged = false
+
     fun build(
         context: Context,
         floatSamples: Boolean,
@@ -199,22 +202,32 @@ class PlatformOutputs(
      */
     private fun watch(output: OpenedOutput) {
         asked = SystemClock.elapsedRealtime()
+        unchanged = output.bitPerfect != null
         OutputReads.track(output.output)?.addOnRoutingChangedListener(
-            AudioRouting.OnRoutingChangedListener { checkDevice(output) },
+            AudioRouting.OnRoutingChangedListener { checkDevice(output, moved = true) },
             Util.createHandlerForCurrentOrMainLooper()
         )
     }
 
     /**
-     * Reports sound that goes to a USB device and has no bit-perfect connection to it. A paused
-     * player has no sound, and it asks again when it starts.
+     * Tells [events] where the sound goes, and reports sound that goes to a USB device and has no
+     * bit-perfect connection to it. A paused player has no sound, and it asks again when it
+     * starts. Android reports a device that the sound [moved] to also during a pause.
      */
-    private fun checkDevice(output: OpenedOutput) {
-        if (output !== open || output === reported || !playing) return
+    private fun checkDevice(output: OpenedOutput, moved: Boolean = false) {
+        if (output !== open || (!playing && !moved)) return
         asked = SystemClock.elapsedRealtime()
-        val control = control()?.takeIf { it.on() } ?: return
-        val dac = OutputReads.track(output.output)?.let(routed) ?: return
-        if (control.holds(dac, output.bitPerfect)) return
+        val track = OutputReads.track(output.output) ?: return
+        val control = control()?.takeIf { it.on() }
+        val dac = routed(track)
+        val held = dac?.let { control?.holds(it, output.bitPerfect) } == true
+        // Before a track starts it has no device, which says nothing about its sound.
+        val known = dac != null || OutputReads.hasDevice(track)
+        if (moved || (known && held != unchanged)) {
+            if (known) unchanged = held
+            events.soundGoes(output, unchanged)
+        }
+        if (dac == null || control == null || held || !playing || output === reported) return
         reported = output
         events.playsThroughMixer(dac, output)
     }
