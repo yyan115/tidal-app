@@ -95,9 +95,15 @@ class SeekInEveryKindTest {
          */
         val started: Int = 0,
         /** The sound after a seek in ms that is taken for the comparison. */
-        val listened: Long = 300
+        val listened: Long = 300,
+        /**
+         * How far a sample may be off, in the steps of 16 bits. The decoder of HE-AAC keeps its
+         * high tones from the blocks before a flush. After the samples that are not compared, what
+         * it returns depends on them by up to 3 steps, for as long as 1.5 s on Android 11 and 13.
+         */
+        val off: Int = 0
     ) {
-        AAC_LOW("mp4a.40.5", 16, 44_100, FragmentedSongs.LOW, AudioQuality.LOW, 65_536, 900),
+        AAC_LOW("mp4a.40.5", 16, 44_100, FragmentedSongs.LOW, AudioQuality.LOW, 65_536, 900, 8),
         AAC_HIGH("mp4a.40.2", 16, 44_100, FragmentedSongs.HIGH, AudioQuality.HIGH, 4_096),
         FLAC_16("flac", 16, 44_100, null, AudioQuality.LOSSLESS),
         FLAC_24("flac", 24, 48_000, null, AudioQuality.HI_RES_LOSSLESS)
@@ -403,14 +409,16 @@ class SeekInEveryKindTest {
         heard: TakenSound,
         song: Sound,
         frames: IntRange,
-        skipped: Int = heard.rate / 50 * 2
+        skipped: Int = heard.rate / 50 * 2,
+        off: Int = 0
     ): Int? {
         assertEquals("The rate of the output", song.rate, heard.rate)
         for (frame in frames) {
             val from = frame * 2
             val until = minOf(heard.samples, song.samples.size - from)
             var at = skipped
-            while (at < until && heard.sample(at) == song.samples[from + at]) at++
+            val most = off * 65_536.0
+            while (at < until && abs(heard.sample(at) - song.samples[from + at]) <= most) at++
             if (at >= until && until - skipped > 4_000) return frame
         }
         return null
@@ -454,7 +462,7 @@ class SeekInEveryKindTest {
         for (from in listOf(at, at + 1, at - 1).filter { it in times.indices }) {
             val skipped = maxOf(kind.started, heard.rate / 50 * 2)
             val there = decoded(file, from, heard.samples + 2 * LATEST)
-            val frame = find(heard, there, 0..LATEST, skipped) ?: continue
+            val frame = find(heard, there, 0..LATEST, skipped, kind.off) ?: continue
             place = times[from] / 1_000 + frame * 1_000L / heard.rate
             break
         }
