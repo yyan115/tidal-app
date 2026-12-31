@@ -91,6 +91,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -341,6 +342,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var cloudFavorites = emptyList<Track>()
     private val favoriteSyncLock = Mutex()
 
+    // A change that the listener made. It ends the wait of the lists after a long reading.
+    private val tapped = Channel<Unit>(Channel.CONFLATED)
+
     // The taps on Follow, on the hearts and on the saves of albums and playlists. A tap is carried
     // out only after the tap before it on the same item.
     private var switches = Switches()
@@ -435,7 +439,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         // A scan stores a file after a file, and a queue of downloads a song after a song. The
         // lists do not refresh after each one.
-        scope.launch { RefreshPace.follow(app.library.changes) { refreshLocal() } }
+        scope.launch { RefreshPace.follow(app.library.changes, tapped) { refreshLocal() } }
         scope.launch {
             app.folders.scans.collect { scans -> ui.update { it.copy(scans = scans) } }
         }
@@ -1516,6 +1520,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
             }
+            val _ = tapped.trySend(Unit)
             ui.value.opened.releases.filter { it.isDevicePlaylist }.forEach(pages::reload)
         } catch (error: Exception) {
             logged(
@@ -1537,6 +1542,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val playlist = app.library.createPlaylist(title)
                     initialTrack?.let { app.library.addToPlaylist(playlist.id, it) }
                 }
+                val _ = tapped.trySend(Unit)
                 notify(app.getString(R.string.notify_playlist_created))
             }
         } catch (error: Exception) {
@@ -1551,6 +1557,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.library.addToPlaylist(playlist.id, track)
             }
         ) {
+            val _ = tapped.trySend(Unit)
             notify(app.getString(R.string.notify_added_to, playlist.title))
         }
     }
@@ -1560,6 +1567,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.library.deletePlaylist(id)
             }
         ) {
+            val _ = tapped.trySend(Unit)
             pages.close(id)
         }
     }
@@ -2102,9 +2110,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     // All of the queue is stored, or nothing: a message that says the playlist
                     // was not saved leaves none behind.
-                    app.library.addAllToPlaylist(queue) {
+                    val saved = app.library.addAllToPlaylist(queue) {
                         app.library.createPlaylist(title)
-                    }.title
+                    }
+                    val _ = tapped.trySend(Unit)
+                    saved.title
                 }
                 notify(
                     app.resources.getQuantityString(
@@ -2252,6 +2262,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     withContext(Dispatchers.IO) {
                         app.library.addToPlaylist(playlist.id, track)
                     }
+                    val _ = tapped.trySend(Unit)
                 } else {
                     if (!app.tidal.signedIn || ui.value.settings.offline) {
                         notify(app.getString(R.string.notify_account_change))
@@ -2294,6 +2305,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             if (release.isDevicePlaylist) {
                 withContext(Dispatchers.IO) { app.library.renamePlaylist(release.id, title) }
+                val _ = tapped.trySend(Unit)
             } else {
                 app.tidal.renamePlaylist(release.id, title.trim())
             }
@@ -2331,6 +2343,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             if (release.isDevicePlaylist) {
                 withContext(Dispatchers.IO) { app.library.removeFromPlaylist(release.id, track.id) }
+                val _ = tapped.trySend(Unit)
             } else {
                 app.tidal.removeFromPlaylist(release.id, index, track.id)
             }
@@ -2353,6 +2366,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 withContext(Dispatchers.IO) {
                     app.library.moveInPlaylist(release.id, position, target)
                 }
+                val _ = tapped.trySend(Unit)
             } else {
                 app.tidal.moveInPlaylist(release.id, position, target, tracks[position].id)
             }
@@ -2368,6 +2382,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             if (release.isDevicePlaylist) {
                 withContext(Dispatchers.IO) { app.library.deletePlaylist(release.id) }
+                val _ = tapped.trySend(Unit)
             } else {
                 app.tidal.deletePlaylist(release.id)
             }

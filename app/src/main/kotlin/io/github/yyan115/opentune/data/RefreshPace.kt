@@ -1,8 +1,10 @@
 package io.github.yyan115.opentune.data
 
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Keeps a list up to date that is read again as a whole. Reading it takes longer the longer it is,
@@ -24,9 +26,11 @@ object RefreshPace {
 
     /**
      * Calls [refresh] after the changes of [changes]. The last change is always followed by a call.
+     * A message in [hurry] ends the wait after a reading early.
      */
     suspend fun follow(
         changes: Flow<*>,
+        hurry: ReceiveChannel<Unit>? = null,
         now: () -> Long = android.os.SystemClock::elapsedRealtime,
         wait: suspend (Long) -> Unit = { delay(it) },
         refresh: suspend () -> Unit
@@ -34,6 +38,11 @@ object RefreshPace {
         wait(GATHER_MS)
         val started = now()
         refresh()
-        wait(waitAfter(now() - started))
+        val rest = waitAfter(now() - started)
+        if (hurry == null) {
+            wait(rest)
+        } else {
+            val _ = withTimeoutOrNull(rest) { hurry.receive() }
+        }
     }
 }

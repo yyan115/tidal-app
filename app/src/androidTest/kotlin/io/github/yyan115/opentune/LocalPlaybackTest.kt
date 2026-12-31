@@ -390,7 +390,7 @@ class LocalPlaybackTest {
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
         compose.waitUntil(5_000) { app.library.playlists().any { it.title == "Evening" } }
         val playlist = app.library.playlists().first { it.title == "Evening" }
-        app.library.addToPlaylist(playlist.id, track)
+        compose.runOnIdle { model.addToPlaylist(playlist, track) }
         compose.waitUntil(5_000) {
             model.state.value.localPlaylists.any { it.id == playlist.id && it.trackIds.size == 1 }
         }

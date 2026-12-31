@@ -1,0 +1,149 @@
+package io.github.yyan115.opentune
+
+import android.app.Application
+import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSessionService
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.testing.WorkManagerTestInitHelper
+import io.github.yyan115.opentune.core.LocalPlaylist
+import io.github.yyan115.opentune.core.Release
+import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.ui.MainViewModel
+import java.time.Duration
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowSystemClock
+
+/**
+ * The lists of the library rest after a reading that took long. A change that the listener made
+ * does not wait for that rest.
+ */
+@UnstableApi
+@RunWith(RobolectricTestRunner::class)
+class OwnChangeShowsAtOnceTest {
+    private val app = ApplicationProvider.getApplicationContext<OpenTuneApp>()
+    private val screens = ViewModelStore()
+    private val song = Track("local:1", "Song", "Artist", localUri = "file:///song.flac")
+    private lateinit var model: MainViewModel
+    private lateinit var playlist: LocalPlaylist
+
+    @Before fun open() {
+        listOf(MediaLibraryService.SERVICE_INTERFACE, MediaSessionService.SERVICE_INTERFACE)
+            .forEach { shadowOf(app as Application).declareActionUnbindable(it) }
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+        playlist = app.library.createPlaylist("Evening")
+        val factory = ViewModelProvider.AndroidViewModelFactory(app)
+        model = ViewModelProvider(screens, factory)[MainViewModel::class.java]
+        shows("the first lists") { model.state.value.localPlaylists.isNotEmpty() }
+    }
+
+    @After fun close() = screens.clear()
+
+    /**
+     * Runs the app until [seen] is true. Its clock moves by two seconds at most, which is less than
+     * the rest of the lists.
+     */
+    private fun shows(what: String, seen: () -> Boolean) {
+        val main = shadowOf(Looper.getMainLooper())
+        val end = System.currentTimeMillis() + 10_000
+        var passed = 0
+        while (!seen()) {
+            check(System.currentTimeMillis() < end) { "Not shown: $what" }
+            if (passed < 2_000) {
+                main.idleFor(Duration.ofMillis(10))
+                passed += 10
+            } else {
+                main.idle()
+            }
+            Thread.sleep(2)
+        }
+    }
+
+    /** A reading that takes two seconds, after which the lists rest. */
+    private fun aLongReading() {
+        app.library.save(song)
+        // The changes are gathered, and then the reading begins and waits for this thread.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+        shows("the song") { model.state.value.local.any { it.id == song.id } }
+    }
+
+    private fun songs() =
+        model.state.value.localPlaylists.firstOrNull { it.id == playlist.id }?.trackIds.orEmpty()
+
+    // Fixes: Changes to a playlist or to the files of the phone shown seconds late
+    @Test fun aSongAddedToAPlaylistShowsWhileTheListsRest() {
+        aLongReading()
+        model.addToPlaylist(playlist, song)
+        shows("the song in the playlist") { songs() == listOf(song.id) }
+    }
+
+    // Fixes the kind (table): Changes to a playlist or to the files of the phone shown seconds late
+    @Test fun eachChangeOfTheListenerShowsWhileTheListsRest() {
+        val release = Release(playlist.id, "Evening", "", type = ReleaseType.PLAYLIST)
+        val changes = listOf<Triple<String, () -> Unit, () -> Boolean>>(
+            Triple(
+                "a new playlist",
+                { val _ = model.createPlaylist("Morning") },
+                { model.state.value.localPlaylists.any { it.title == "Morning" } }
+            ),
+            Triple(
+                "a song added from a page",
+                { val _ = model.addToPlaylist(release, song, quiet = true) },
+                { songs() == listOf(song.id) }
+            ),
+            Triple(
+                "a song taken out",
+                { val _ = model.removeFromPlaylist(release, song, 0) },
+                { songs().isEmpty() }
+            ),
+            Triple(
+                "a new name",
+                { val _ = model.renamePlaylist(release, "Night") },
+                { model.state.value.localPlaylists.any { it.title == "Night" } }
+            ),
+            Triple(
+                "a playlist deleted from its page",
+                { val _ = model.deletePlaylist(release) },
+                { model.state.value.localPlaylists.none { it.id == playlist.id } }
+            ),
+            Triple(
+                "a playlist deleted from the list",
+                {
+                    val morning = model.state.value.localPlaylists.first { it.title == "Morning" }
+                    val _ = model.deletePlaylist(morning.id)
+                },
+                { model.state.value.localPlaylists.none { it.title == "Morning" } }
+            ),
+            Triple(
+                "a file removed",
+                { val _ = model.removeLocal(song) },
+                { model.state.value.local.none { it.id == song.id } }
+            )
+        )
+        aLongReading()
+        changes.forEachIndexed { index, (what, change, seen) ->
+            // Each change meets lists that rest after a long reading of their own.
+            if (index > 0) {
+                app.library.save(song.copy(title = "Song $index"))
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+                ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+                shows("reading $index") {
+                    model.state.value.local.any { it.title == "Song $index" }
+                }
+            }
+            change()
+            shows(what, seen)
+        }
+    }
+}
