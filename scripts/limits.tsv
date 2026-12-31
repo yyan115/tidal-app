@@ -507,6 +507,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	MAX_PL
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	MAX_MIXES = 50	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	MAX_DOWNLOAD_ALL = 10_000	1	tested	PartialAlbumTest#aDownloadStopsAtTenThousandSongs
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	bound	minOf(100, most - result.size)	1	tested	PartialAlbumTest#aDownloadStopsAtTenThousandSongs
+app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	range	0..<FRESH_MS	1	tested	WrongClockTest#whatWasNotedWhileTheClockWasAheadCountsAsOld
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (sentToTidal && Build.VERSION.SDK_INT >= 31	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (!granted && !couldAsk && Build.VERSION.SDK_INT >= 33	1	exempt	version
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PermissionRows.kt	sdk	if (Build.VERSION.SDK_INT >= 31	1	exempt	version

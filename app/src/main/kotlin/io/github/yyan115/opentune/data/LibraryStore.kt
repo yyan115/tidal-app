@@ -384,12 +384,15 @@ class LibraryStore internal constructor(
     }
 
     /**
-     * Keeps only the [keep] most recently written cache entries whose kind starts with [prefix].
+     * Keeps only the [keep] most recently written cache entries whose kind starts with [prefix]. An
+     * entry dated ahead of the clock was written while the clock was wrong, and counts as old.
      */
     @Synchronized fun pruneCache(prefix: String, keep: Int) {
         writableDatabase.execSQL(
-            "DELETE FROM cloud_cache WHERE kind LIKE ? AND rowid NOT IN (SELECT rowid FROM cloud_cache WHERE kind LIKE ? ORDER BY updated DESC LIMIT ?)",
-            arrayOf<Any>("$prefix%", "$prefix%", keep)
+            "DELETE FROM cloud_cache WHERE kind LIKE ? AND rowid NOT IN " +
+                "(SELECT rowid FROM cloud_cache WHERE kind LIKE ? " +
+                "ORDER BY CASE WHEN updated > ? THEN 0 ELSE updated END DESC LIMIT ?)",
+            arrayOf<Any>("$prefix%", "$prefix%", System.currentTimeMillis(), keep)
         )
     }
 
@@ -397,11 +400,9 @@ class LibraryStore internal constructor(
         "SELECT updated FROM cloud_cache WHERE account=? AND kind=?",
         arrayOf(account, kind)
     ).use {
-        if (it.moveToFirst()) {
-            System.currentTimeMillis() - it.getLong(0)
-        } else {
-            Long.MAX_VALUE
-        }
+        // A time ahead of the clock was written while the clock was wrong, and counts as old.
+        val age = if (it.moveToFirst()) System.currentTimeMillis() - it.getLong(0) else -1
+        if (age >= 0) age else Long.MAX_VALUE
     }
 
     @Synchronized fun clearCache(account: String) {

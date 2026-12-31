@@ -168,7 +168,9 @@ class LocalFolders(private val app: OpenTuneApp) {
         app.library.joinFilesOfTheAudioList(app) { SavedQueueFiles(app).songIds(app.debugLog) }
         val _ = app.library.mergeFilesIntoDownloads { app.tidal.accountId }
         val outdated = app.library.outdatedFiles(LocalImporter.VERSION).isNotEmpty()
-        app.library.folders().filter { outdated || now - it.scannedAt > maxAgeMs }.forEach(::rescan)
+        // A scan that lies ahead of the clock is one from a wrong clock, and is done again.
+        app.library.folders().filter { outdated || now - it.scannedAt !in 0..maxAgeMs }
+            .forEach(::rescan)
         if (outdated) scope.launch { refreshFiles() }
     }
 

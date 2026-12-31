@@ -303,6 +303,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Downloads in High and Low quality without title, artist, album and cover
 - Player saying Downloading for a song that waits for Wi-Fi or for its turn
 - Saved queue with a song twice reported with more tracks than its playlist holds
+- Lyrics, music folders, pages and crash reports held back after the phone clock had been ahead
 
 ## [0.8.5] - 2026-12-20
 

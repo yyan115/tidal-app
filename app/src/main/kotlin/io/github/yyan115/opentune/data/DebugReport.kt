@@ -260,10 +260,17 @@ object DebugReport {
     fun recordExits(app: OpenTuneApp) {
         if (Build.VERSION.SDK_INT < 30) return
         val store = app.getSharedPreferences("debug", Context.MODE_PRIVATE)
-        val seen = store.getLong("exit", 0)
-        val exits = app.getSystemService(
+        val history = app.getSystemService(
             ActivityManager::class.java
-        ).getHistoricalProcessExitReasons(null, 0, 8).filter { it.timestamp > seen }
+        ).getHistoricalProcessExitReasons(null, 0, 8)
+        // The stops that were written are known by their times and not by the latest one of them,
+        // which would hide every later stop after the clock of the phone had been ahead. The one
+        // time of an earlier version counts while it does not lie ahead of the clock.
+        val latest = store.getLong("exit", 0).takeIf { it <= System.currentTimeMillis() } ?: 0
+        val written = store.getStringSet("exits", null)
+        val exits = history.filter {
+            if (written == null) it.timestamp > latest else "${it.timestamp}" !in written
+        }
         if (exits.isEmpty()) return
         exits.asReversed().forEach { exit ->
             val earlier = EarlierExit(
@@ -280,7 +287,8 @@ object DebugReport {
                 app.debugLog.add(DebugLog.Category.APP, "previous run ended: $details")
             }
         }
-        store.edit().putLong("exit", exits.maxOf { it.timestamp }).apply()
+        store.edit().putStringSet("exits", history.map { "${it.timestamp}" }.toSet()).remove("exit")
+            .apply()
     }
 
     /**
