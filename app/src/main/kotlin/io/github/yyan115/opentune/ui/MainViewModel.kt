@@ -150,6 +150,12 @@ private suspend fun StateFlow<Boolean>.everyHalfSecond(step: () -> Unit): Nothin
     }
 }
 
+/** Says why the search for [text] failed. The results of other words do not stay under it. */
+private fun AppState.searchFailed(text: String, reason: String): AppState {
+    val kept = search.takeIf { it.query == text } ?: SearchResult()
+    return copy(search = kept, searching = false, searchError = reason)
+}
+
 data class PlaybackState(
     val queue: List<Track> = emptyList(),
     val index: Int = 0,
@@ -614,9 +620,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             ui.update { it.copy(search = result, searching = false) }
                         } catch (error: Exception) {
                             logged(error, Fault.SEARCH_FAILED)
-                            ui.update {
-                                it.copy(searching = false, searchError = userMessage(error))
-                            }
+                            ui.update { it.searchFailed(text, userMessage(error)) }
                         }
                     }
                 }

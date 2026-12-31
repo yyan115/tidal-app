@@ -57,6 +57,7 @@ import io.github.yyan115.opentune.core.AlbumHeader
 import io.github.yyan115.opentune.core.ArtistHeader
 import io.github.yyan115.opentune.core.CarouselLayout
 import io.github.yyan115.opentune.core.CarouselModule
+import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.LinksModule
 import io.github.yyan115.opentune.core.MixHeader
 import io.github.yyan115.opentune.core.PageData
@@ -525,15 +526,18 @@ fun QualityBadges(tags: List<String>, modifier: Modifier = Modifier) {
 private fun ExpandableText(text: String, source: String, modifier: Modifier = Modifier) {
     if (text.isBlank()) return
     var expanded by rememberSaveable(text.hashCode()) { mutableStateOf(false) }
+    // Whether the text ends early depends on its width and size, so the layout says it.
+    var cut by remember(text) { mutableStateOf(false) }
     Column(modifier) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = if (expanded) Int.MAX_VALUE else 4,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) cut = it.hasVisualOverflow }
         )
-        if (text.length > 220) {
+        if (cut || expanded) {
             TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
                 Text(
                     if (expanded) {
@@ -596,9 +600,12 @@ private fun ArtistHeaderRow(
             }) { Icon(OpenTuneIcons.Radio, stringResource(R.string.artist_radio)) }
         }
         if (ctx.state.signedIn) {
-            TuneOutlinedButton(onClick = {
-                ctx.vm.toggleFollow(header.artist)
-            }, modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+            // Until the app has the list, it does not know whether the artist is followed.
+            TuneOutlinedButton(
+                onClick = { ctx.vm.toggleFollow(header.artist) },
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                enabled = LibraryList.Artists in ctx.state.library.known
+            ) {
                 Icon(
                     if (following) OpenTuneIcons.Check else OpenTuneIcons.Add,
                     null,
@@ -691,7 +698,10 @@ private fun AlbumHeaderRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             if (ctx.state.signedIn) {
-                TextButton(onClick = { ctx.vm.favoriteAlbum(header.album) }) {
+                TextButton(
+                    onClick = { ctx.vm.favoriteAlbum(header.album) },
+                    enabled = LibraryList.Albums in ctx.state.library.known
+                ) {
                     Icon(
                         if (saved) OpenTuneIcons.Favorite else OpenTuneIcons.FavoriteBorder,
                         null,
