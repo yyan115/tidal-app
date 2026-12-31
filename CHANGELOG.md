@@ -308,6 +308,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Old download that could not be removed from the device
 - Music chosen later replaced by a radio, a mix or a list that arrived late
 - Music starting after a pause when a radio or a list arrived late
+- Download going on over mobile data after the switch to Wi-Fi only
 
 ## [0.8.5] - 2026-12-20
 

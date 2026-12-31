@@ -150,7 +150,15 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         app.debugLog.add(DebugLog.Category.DL, text, DebugLog.song(track))
 
     private fun halted(turn: DownloadTurn) =
-        isStopped || turn.cancelled || app.settings.state.value.offline || network.lost
+        isStopped || turn.cancelled || app.settings.state.value.offline || network.lost ||
+            keptToWiFiNow()
+
+    /**
+     * Whether the listener turned Wi-Fi only on after the job of the run was queued, while the
+     * network costs data. The run ends before its next song, and the job after it waits for Wi-Fi.
+     */
+    private fun keptToWiFiNow() =
+        app.settings.state.value.downloadOnWifi && !run.wifiOnly && !network.allows(true)
 
     /** Called before a request, so that a song that was stopped makes no further one. */
     private fun goOn(turn: DownloadTurn) {
@@ -307,6 +315,10 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         // A network that went away says nothing about the song, so it takes no try from it.
         if (network.lost || !network.fits()) {
             note(track, "download paused at $lastProgress%: ${network.missing}")
+            return
+        }
+        if (keptToWiFiNow()) {
+            note(track, "download paused at $lastProgress%: Wi-Fi only was turned on")
             return
         }
         if (error is kotlinx.coroutines.CancellationException) throw error
