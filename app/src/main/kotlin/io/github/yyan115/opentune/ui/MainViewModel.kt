@@ -696,9 +696,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ui.update {
             it.copy(
                 local = local,
+                // A saved song that is on the device keeps the day of its heart, by whose month
+                // the list of saved songs names its parts.
                 favorites = SavedTracks.merge(favorites, cloudFavorites, pending).map { track ->
-                    localById[track.id]
-                        ?: track
+                    localById[track.id]?.copy(addedAt = track.addedAt) ?: track
                 },
                 recent = recent,
                 localPlaylists = playlists,
