@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteFullException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
@@ -12,6 +13,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,6 +21,42 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LibraryStoreTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    /**
+     * The SQLite of the phone ends a transaction by itself when no page is left, and the end that
+     * is then asked for fails too. The error that arrives has to be the one of the full storage.
+     */
+    @Test fun aWriteThatAFullLibraryRefusesSaysThatItIsFull() {
+        val name = "full-test.db"
+        context.deleteDatabase(name)
+        try {
+            withStore(name) { store ->
+                store.save(Track("1", "First", "Artist"))
+                val database = store.writableDatabase
+                database.execSQL("VACUUM")
+                // The limit holds for the connection that writes, which a transaction has.
+                database.beginTransaction()
+                try {
+                    val pages = database.rawQuery("PRAGMA page_count", null).use {
+                        it.moveToFirst()
+                        it.getLong(0)
+                    }
+                    val limit = database.setMaximumSize(pages * database.pageSize)
+                    assertEquals(pages * database.pageSize, limit)
+                    database.setTransactionSuccessful()
+                } finally {
+                    database.endTransaction()
+                }
+                // A title so long that the record of its song needs pages of its own.
+                val large = Track("2", "Long ".repeat(40_000), "Artist")
+                assertThrows(SQLiteFullException::class.java) { store.save(large) }
+                assertThrows(SQLiteFullException::class.java) { store.saveAll(listOf(large)) }
+                assertEquals("First", store.get("1")?.title)
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
 
     private inline fun withStore(name: String, block: (LibraryStore) -> Unit) {
         val store = LibraryStore(context, name)

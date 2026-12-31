@@ -286,15 +286,6 @@ class DownloadList(private val library: LibraryStore) {
         put("error", download.error)
     }
 
-    private inline fun <T> SQLiteDatabase.inTransaction(block: SQLiteDatabase.() -> T): T {
-        beginTransaction()
-        try {
-            return block().also { setTransactionSuccessful() }
-        } finally {
-            endTransaction()
-        }
-    }
-
     private companion object {
         /**
          * The start of a note in the place of a reason: TIDAL was asked for the song while the
