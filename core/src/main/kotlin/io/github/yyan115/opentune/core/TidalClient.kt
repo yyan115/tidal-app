@@ -435,6 +435,7 @@ class TidalClient(
         val result = mutableListOf<T>()
         val seen = HashSet<Any>()
         var empty = 0
+        var total = -1
         // A wrong count would ask for pages without end. No list of TIDAL has more pages than this,
         // and a long row of pages with nothing new ends the list as well.
         for (number in 0 until MAX_PAGES) {
@@ -442,6 +443,10 @@ class TidalClient(
             val offset = number * pageSize
             val next = page(offset)
             if (next.sent > next.items.size) onGap()
+            // A list whose number of items changed between two parts moved them, and an item at
+            // the end of a part can have been passed over.
+            if (total >= 0 && next.total >= 0 && next.total != total) onGap()
+            if (next.total >= 0) total = next.total
             val before = result.size
             next.items.filterTo(result) { key == null || seen.add(key(it)) }
             empty = if (result.size == before) empty + 1 else 0
