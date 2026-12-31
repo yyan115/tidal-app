@@ -16,8 +16,11 @@ private const val PAGE_COUNT_AT = 28L
 private const val MAX_PAGE = 65_536
 private const val UNSIGNED = 0xffffffffL
 
-/** A database is its file and the files of the changes that are not in it yet. */
-private val JOURNALS = listOf("-wal", "-journal", "-shm")
+/** The files of the changes that are not in a database yet. */
+private val CHANGES = listOf("-wal", "-journal")
+
+/** A database is its file, its changes and the index of the changes, which SQLite makes anew. */
+private val JOURNALS = CHANGES + "-shm"
 
 /** The room that a repair needs beside a new file of the size of the old one. */
 private const val SPARE_BYTES = 1024L * 1024
@@ -100,7 +103,10 @@ internal class LibraryDamage(
     fun repair(playlistName: String, create: (SQLiteDatabase) -> Unit) {
         failure?.let { if (storage.now() - failedAt < REPAIR_PAUSE_MS) throw LibraryWaits(it) }
         try {
-            if (library.exists()) copyRows(playlistName, create)
+            if (library.exists()) {
+                rejoin()
+                copyRows(playlistName, create)
+            }
             takePlace()
         } catch (error: SQLiteException) {
             throw waiting(error)
@@ -153,13 +159,34 @@ internal class LibraryDamage(
         report(salvaged.toString(), null)
         if (salvaged.whole) told() else tell()
         // What the app could not read at all can be of use to a later version of it.
-        if (salvaged.unread) {
-            val number = (1..Int.MAX_VALUE).first { !beside("$KEPT$it").exists() }
-            move(library, beside("$KEPT$number"))
-        } else {
-            delete(library)
+        if (salvaged.unread) keep() else delete(library)
+    }
+
+    /**
+     * Puts the old file aside under a name of its own, with the changes that are not in it. They go
+     * first, so that an app that ends in between still has a file without a name, which [rejoin]
+     * finds.
+     */
+    private fun keep() {
+        val number = (1..Int.MAX_VALUE).first { !beside("$KEPT$it").exists() }
+        val kept = beside("$KEPT$number")
+        for (suffix in CHANGES) {
+            val changes = File(library.path + suffix)
+            if (changes.length() > 0) move(changes, File(kept.path + suffix))
+        }
+        move(library, kept)
+    }
+
+    /** A repair that ended in [keep] left changes aside whose file is still in its place. */
+    private fun rejoin() = keptFiles().forEach { file ->
+        val suffix = CHANGES.firstOrNull { file.name.endsWith(it) } ?: return@forEach
+        if (!File(file.path.removeSuffix(suffix)).exists()) {
+            move(file, File(library.path + suffix))
         }
     }
+
+    private fun keptFiles() = library.absoluteFile.parentFile?.listFiles().orEmpty()
+        .filter { it.name.startsWith("${library.name}.$KEPT") }
 
     /** The old file is gone, and the copy is whole. */
     private fun takePlace() {
@@ -181,9 +208,11 @@ internal class LibraryDamage(
         written("end of the note of the damage") { delete(note) }
     }
 
-    /** Removes the files that nobody could read, which can hold something of the account. */
-    fun forgetKept() = library.absoluteFile.parentFile?.listFiles().orEmpty()
-        .filter { it.name.startsWith("${library.name}.$KEPT") }.forEach(::delete)
+    /**
+     * Removes the files that nobody could read, which can hold something of the account. The
+     * changes of a file go before it, or [rejoin] would give them to a later library.
+     */
+    fun forgetKept() = keptFiles().sortedByDescending { it.name.length }.forEach(::delete)
 
     /**
      * A file that was cut short says that it has more pages than it holds, and SQLite refuses the
