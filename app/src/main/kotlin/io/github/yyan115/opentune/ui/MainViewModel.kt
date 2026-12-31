@@ -690,7 +690,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun refreshLocal() {
         // A library that cannot be read leaves the lists as they are, and the app stays open.
-        val _ = app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lists") { readLocal() }
+        val read = app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lists") { readLocal() }
+        // An open playlist of the phone shows what the library holds now, also below Settings.
+        if (read != null) withContext(Dispatchers.Main.immediate) { pages.reloadDevicePlaylists() }
         // A library that was damaged tells its watchers, so the lists are read again then.
         if (withContext(Dispatchers.IO) { app.library.damaged }) {
             notify(app.getString(R.string.notify_library_damaged), waits = true)
@@ -1665,7 +1667,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             val _ = tapped.trySend(Unit)
-            ui.value.opened.releases.filter { it.isDevicePlaylist }.forEach(pages::reload)
+            pages.reloadDevicePlaylists()
         } catch (error: Exception) {
             logged(
                 error,

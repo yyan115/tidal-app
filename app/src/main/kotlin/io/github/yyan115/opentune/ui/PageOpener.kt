@@ -7,6 +7,7 @@ import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.problemText
 import kotlinx.coroutines.CancellationException
@@ -47,6 +48,10 @@ internal class PageOpener(
 
     /** Loads every open release again, after offline mode changed. */
     fun reloadAll() = ui.value.opened.releases.forEach(::reload)
+
+    /** Loads the open playlists of the phone again, after the library changed under them. */
+    fun reloadDevicePlaylists() =
+        ui.value.opened.releases.filter { it.isDevicePlaylist }.forEach(::reload)
 
     /** The page shows the songs that it has until the answer, so that its place stays. */
     private fun start(release: Release, keepOnFailure: Boolean) {
