@@ -372,6 +372,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val work = AccountWork(scope)
     private val pages = PageOpener(app, work, ui)
     private val copies = LibraryCopies(app, work)
+    private val credits = CreditsLoader(app, work, ui)
 
     /** The page of the last link that was tapped. */
     internal val linkPage = LinkPage(ui) {
@@ -1944,29 +1945,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         loadLyrics()
     }
 
-    fun showCredits(kind: String, id: String, title: String) {
-        ui.update { it.copy(credits = CreditsUi(title)) }
-        work.launch {
-            try {
-                val credits = app.tidal.credits(kind, id)
-                ui.update { state ->
-                    state.credits?.let {
-                        state.copy(credits = it.copy(loading = false, credits = credits))
-                    }
-                        ?: state
-                }
-            } catch (error: Exception) {
-                logged(error, Fault.DETAIL_LOAD_FAILED, "credits of a $kind")
-                ui.update { state ->
-                    state.credits?.let {
-                        state.copy(credits = it.copy(loading = false, error = userMessage(error)))
-                    }
-                        ?: state
-                }
-            }
-        }
-    }
+    fun showCredits(kind: String, id: String, title: String) = credits.show(kind, id, title)
+
     fun dismissCredits() {
+        credits.end()
         ui.update { it.copy(credits = null) }
     }
 

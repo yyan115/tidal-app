@@ -274,6 +274,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Title of a played song weaker than its artist in the queue
 - Sleep timer showing 0 minutes and stopping the music much later after the phone had slept
 - Memory of the player kept after playback had ended
+- Credits of one song shown under another after a slow answer
 
 ## [0.8.5] - 2026-12-20
 
