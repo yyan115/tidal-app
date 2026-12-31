@@ -221,6 +221,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Shuffle starting with a song that played lately with Avoid repeats on
 - Another song removed, moved or played when the queue was touched right after Shuffle
 - App closing at a scan or a download when the library is unreadable
+- Playlist left with a part of its songs when the storage is full
 
 ## [0.8.5] - 2026-12-20
 

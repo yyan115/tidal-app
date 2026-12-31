@@ -66,6 +66,7 @@ import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.PickedAccess
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
+import io.github.yyan115.opentune.data.addAllToPlaylist
 import io.github.yyan115.opentune.data.libraryGuard
 import io.github.yyan115.opentune.playback.Lately
 import io.github.yyan115.opentune.playback.PlaybackCommands
@@ -1545,8 +1546,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun createPlaylist(title: String, initialTrack: Track? = null) = scope.launch(Dispatchers.IO) {
         try {
             if (title.isNotBlank()) {
-                val playlist = app.library.createPlaylist(title)
-                initialTrack?.let { app.library.addToPlaylist(playlist.id, it) }
+                // The playlist and its first song are stored together, or neither.
+                app.library.atomically {
+                    val playlist = app.library.createPlaylist(title)
+                    initialTrack?.let { app.library.addToPlaylist(playlist.id, it) }
+                }
                 notify(app.getString(R.string.notify_playlist_created))
             }
         } catch (error: Exception) {
@@ -2106,9 +2110,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     playlist.title
                 } else {
-                    val playlist = app.library.createPlaylist(title)
-                    queue.forEach { app.library.addToPlaylist(playlist.id, it) }
-                    playlist.title
+                    // All of the queue is stored, or nothing: a message that says the playlist
+                    // was not saved leaves none behind.
+                    app.library.addAllToPlaylist(queue) {
+                        app.library.createPlaylist(title)
+                    }.title
                 }
                 notify(
                     app.resources.getQuantityString(

@@ -486,7 +486,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
      * an old address back, and a file that has left the library stays out. A song of the listener
      * is described by its file, so its copy changes nothing.
      */
-    private fun saveCopy(track: Track) {
+    internal fun saveCopy(track: Track) {
         val stored = get(track.id)
         when {
             stored == null && track.isFile && track.onDevice -> Unit
