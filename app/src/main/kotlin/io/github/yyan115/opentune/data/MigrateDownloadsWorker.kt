@@ -5,9 +5,14 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.net.ConnectivityManager
 import androidx.media3.common.util.UnstableApi
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
@@ -20,13 +25,28 @@ import kotlinx.coroutines.withContext
 /**
  * Moves downloads that an earlier version kept as segments in the private storage of the app into
  * the download folder, one tagged file for each track. The segments stay until the file is written
- * and can be read, so a track that fails to move keeps playing as before.
+ * and can be read, so a track that fails to move keeps playing as before. The cover for the tags of
+ * a file comes over the network, so a move follows the rules of downloads.
  */
 @UnstableApi
 class DownloadMigration(private val app: OpenTuneApp) {
     /** The downloads that are still kept as segments. */
     fun pending(): List<Track> = app.library.localTracks().filter {
         it.localUri?.startsWith("opentune-offline:") == true
+    }
+
+    /**
+     * Whether [track] can move now. Its cover may be fetched only over a network that a download
+     * may use, and not in offline mode. A song without a cover to fetch moves at any time.
+     */
+    fun mayMove(track: Track): Boolean {
+        if (track.artwork?.startsWith("https://") != true) return true
+        val settings = app.settings.state.value
+        val network = app.getSystemService(ConnectivityManager::class.java)
+        return !settings.offline && DownloadRequests.allows(
+            network.getNetworkCapabilities(network.activeNetwork),
+            settings.downloadOnWifi
+        )
     }
 
     /**
@@ -56,7 +76,7 @@ class DownloadMigration(private val app: OpenTuneApp) {
     private suspend fun write(track: Track) {
         val stream = app.sources.readOffline(track.id)
         val spec = app.exporter.spec(track, stream)
-        val cover = if (spec.mimeType == "audio/flac") app.exporter.cover(track) else null
+        val cover = app.exporter.cover(track)
         val stored = app.downloadFiles.create(track.id, spec.fileName, spec.mimeType) { output ->
             app.exporter.writeDash(track, output, cover)
         }
@@ -78,13 +98,14 @@ class DownloadMigration(private val app: OpenTuneApp) {
     }
 
     /**
-     * Moves every pending download and returns how many moved. [onProgress] gets the number of the
-     * download in work and the total.
+     * Moves every pending download that may move now and returns how many moved. [onProgress] gets
+     * the number of the download in work and the total.
      */
     suspend fun moveAll(onProgress: suspend (Int, Int) -> Unit = { _, _ -> }): Int {
         val pending = pending()
         var moved = 0
         pending.forEachIndexed { index, track ->
+            if (!mayMove(track)) return@forEachIndexed
             onProgress(index + 1, pending.size)
             try {
                 move(track)
@@ -105,10 +126,12 @@ class MigrateDownloadsWorker(context: Context, parameters: WorkerParameters) :
     private val app get() = applicationContext as OpenTuneApp
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val _ = DownloadMigration(app).moveAll { position, total ->
+        val migration = DownloadMigration(app)
+        val _ = migration.moveAll { position, total ->
             setForeground(notification(position, total))
         }
-        Result.success()
+        // A song that waits for a network of the rules of downloads is moved later.
+        if (migration.pending().all(migration::mayMove)) Result.success() else Result.retry()
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(0, 0)
@@ -137,5 +160,22 @@ class MigrateDownloadsWorker(context: Context, parameters: WorkerParameters) :
                 true
             ).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_PROGRESS).build()
         return ForegroundInfo(2090, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+    }
+
+    companion object {
+        /**
+         * Queues the job for a network that downloads may use. It takes the place of an earlier
+         * job, which can wait for the network of another setting.
+         */
+        fun queue(app: OpenTuneApp) {
+            val network = DownloadRequests.networkTypeFor(app.settings.state.value.downloadOnWifi)
+            WorkManager.getInstance(app).enqueueUniqueWork(
+                "migrate-downloads",
+                ExistingWorkPolicy.REPLACE,
+                OneTimeWorkRequestBuilder<MigrateDownloadsWorker>()
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(network).build())
+                    .build()
+            )
+        }
     }
 }

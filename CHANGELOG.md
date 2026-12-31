@@ -298,6 +298,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Play and Shuffle of a long album lost when its page was left while it loaded
 - Wrong order of downloads under Recently added
 - Format missing for a download that TIDAL sends as one file
+- Cover of an older download fetched over mobile data with downloads set to Wi-Fi only
+- Downloads in High and Low quality without title, artist, album and cover
 
 ## [0.8.5] - 2026-12-20
 

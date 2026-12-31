@@ -20,9 +20,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.AiContent
@@ -557,11 +554,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         it.localUri?.startsWith("opentune-offline:") == true
                     }
                 ) {
-                    WorkManager.getInstance(app).enqueueUniqueWork(
-                        "migrate-downloads",
-                        ExistingWorkPolicy.KEEP,
-                        OneTimeWorkRequestBuilder<MigrateDownloadsWorker>().build()
-                    )
+                    MigrateDownloadsWorker.queue(app)
                 }
             }
         }

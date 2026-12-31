@@ -264,12 +264,8 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
         val track = turn.track
         val stream = app.sources.readOffline(track.id)
         val spec = app.exporter.spec(track, stream)
-        val cover = if (spec.mimeType == "audio/flac") {
-            goOn(turn)
-            app.exporter.cover(track)
-        } else {
-            null
-        }
+        goOn(turn)
+        val cover = app.exporter.cover(track)
         val made = app.downloadFiles.create(track.id, spec.fileName, spec.mimeType) { file ->
             val output = WatchedOutput(file)
             try {
