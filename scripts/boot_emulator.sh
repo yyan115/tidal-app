@@ -31,8 +31,12 @@ clock=()
 printf '%s\n' "hw.cpu.ncore=${EMULATOR_CORES:-2}" hw.ramSize=2048M disk.dataPartition.size=6G >> "$ANDROID_AVD_HOME/test.avd/config.ini"
 "$(dirname "$0")/fix_avd_target.sh" "$api"
 
+# A phone puts its windows together with a part of its display chip. The emulator does it on the host, for each frame and for the whole display, and without a graphics
+# card that is work for the processor. Android waits for it by asking again and again, so up to half a processor of the device did nothing else, and the main thread
+# of the app waited up to three times as long for a processor as it ran. Without that feature Android puts the windows together itself with OpenGL and waits without
+# asking. The tests take a fifth less time, and their pictures do not change, because Android always draws a picture of the screen for a test itself.
 adb start-server > /dev/null 2>&1
-nohup "$sdk/emulator/emulator" -avd test -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -no-metrics "${clock[@]}" \
+nohup "$sdk/emulator/emulator" -avd test -port 5554 -no-window -gpu swiftshader_indirect -feature -HostComposition -no-snapshot -noaudio -no-boot-anim -camera-back none -no-metrics "${clock[@]}" \
   >> "$log" 2>&1 < /dev/null &
 emulator=$!
 began=$SECONDS
