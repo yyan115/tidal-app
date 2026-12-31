@@ -148,10 +148,7 @@ class ResolvingSource(
                 back.post {
                     if (scope === owner) {
                         resolving = false
-                        failure = IOException(
-                            error.message ?: "The audio could not be loaded.",
-                            error
-                        )
+                        failure = UnresolvedSongException(error)
                     }
                 }
             }

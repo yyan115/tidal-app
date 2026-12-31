@@ -16,6 +16,13 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 
+/**
+ * No address of a song could be found, for [cause]. The player library takes a failure of a source
+ * as one of input and output only, so the cause says what failed.
+ */
+class UnresolvedSongException(cause: Exception) :
+    IOException(cause.message ?: "The audio could not be loaded.", cause)
+
 /** What kind of failure stopped the player. */
 @OptIn(UnstableApi::class)
 object PlaybackFailures {
@@ -84,10 +91,23 @@ object PlaybackFailures {
 
         onDevice && isOfTheFile(causes) -> Kind.SONG
 
+        // One more try tells a fault of the song from a database that was busy.
+        isOfTheSong(causes) -> Kind.UNCLEAR
+
         passes(errorCode, causes) -> Kind.PASSING
 
         else -> Kind.SONG
     }
+
+    /**
+     * Whether no address of the song could be found, and neither the network nor TIDAL is the
+     * reason, as for a stream with a content protection or a damaged record of a download.
+     */
+    private fun isOfTheSong(causes: List<Throwable>) =
+        causes.any { it is UnresolvedSongException } &&
+            causes.none {
+                it is ServiceException || (it is IOException && it !is UnresolvedSongException)
+            }
 
     /**
      * A lost connection or an overloaded server passes by, and an expired stream address is
