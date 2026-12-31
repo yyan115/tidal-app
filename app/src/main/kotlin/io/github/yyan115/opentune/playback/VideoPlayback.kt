@@ -97,6 +97,8 @@ class VideoPlayback(
         }
     }
 
+    private fun waitsForASong() = app.songPlays && bitPerfect?.on() == true
+
     private val outputs = PlatformOutputs(
         { bitPerfect },
         {
@@ -105,6 +107,9 @@ class VideoPlayback(
         },
         events,
         { app.audioOutputs(it) },
+        // A move of the position opens an output also for a paused video, which would take the
+        // connection of a song that plays.
+        waits = ::waitsForASong,
         routed = { app.routedDac(it) }
     )
 

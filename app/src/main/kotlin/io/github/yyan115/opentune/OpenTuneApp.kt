@@ -77,6 +77,9 @@ open class OpenTuneApp :
      * or of the sound output. The screen has nothing to tell then. It is used on the main thread.
      */
     var triesSongAgain = false
+
+    /** Whether a song plays now. The player of a music video is paused then. */
+    @Volatile var songPlays = false
     val library by lazy { LibraryStore(this) }
 
     /**
