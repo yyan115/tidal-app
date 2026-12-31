@@ -1260,10 +1260,8 @@ class PlaybackService : MediaLibraryService() {
             app.debugLog.add(Category.AUDIO, "output device unreadable: ${DebugLog.describe(it)}")
         }
         val kind = device?.let { PlaybackPath.kind(it.type) }
-        val formats = if (Build.VERSION.SDK_INT >= 34 && device != null &&
-            kind == OutputDevice.USB
-        ) {
-            AndroidMixerPort(audioManager) { mediaAttributes }.offered(Dac(device.id, ""))
+        val formats = if (device != null && kind == OutputDevice.USB) {
+            bitPerfect?.formats(Dac(device.id, device.productName.toString())).orEmpty()
         } else {
             emptyList()
         }

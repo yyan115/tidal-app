@@ -15,6 +15,7 @@ import com.google.common.collect.ImmutableList
 import io.github.yyan115.opentune.playback.AndroidMixerPort
 import io.github.yyan115.opentune.playback.BitPerfectControl
 import io.github.yyan115.opentune.playback.BitPerfectOutputProvider
+import io.github.yyan115.opentune.playback.Dac
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +73,18 @@ class BitPerfectWithoutAnswersTest {
             assertEquals("Outputs that opened for a song that stopped: $stopped", 0, opened)
         }
         return opened
+    }
+
+    // Fixes the kind (table): Song stopped as unavailable on Bit-perfect USB output when Android gave no list of formats
+    // Fixes the kind (table): Gap or stop on Bit-perfect USB output after one missing answer of Android
+    @Test fun anEmptyListOfFormatsIsNoAnswerWhileAndroidNamesNoDevice() {
+        // Robolectric has no audio service that lists formats, so every list of them is empty. A
+        // named device says that the service answers, and none that it does not.
+        val answers = listOf(listOf(dac), emptyList(), listOf(dac)).map { named ->
+            android(listed = listOf(speaker, dac), named = named)
+            control().request(48_000, 12, 16)::class.simpleName
+        }
+        assertEquals(listOf("Unavailable", "Refused", "Unavailable"), answers)
     }
 
     // Fixes: Bit-perfect USB output skipped when Android does not report the DAC

@@ -220,14 +220,17 @@ class PlatformOutputs(
         val track = OutputReads.track(output.output) ?: return
         val control = control()?.takeIf { it.on() }
         val dac = routed(track)
-        val held = dac?.let { control?.holds(it, output.bitPerfect) } == true
-        // Before a track starts it has no device, which says nothing about its sound.
-        val known = dac != null || OutputReads.hasDevice(track)
+        val answer = dac?.let { control?.carries(it, output.bitPerfect) }
+        val held = answer == true
+        // Before a track starts it has no device, which says nothing about its sound, and neither
+        // does a question that Android did not answer. It is asked again in a second.
+        val known = if (dac == null) OutputReads.hasDevice(track) else answer != null
         if (moved || (known && held != unchanged)) {
             if (known) unchanged = held
             events.soundGoes(output, unchanged)
         }
-        if (dac == null || control == null || held || !playing || output === reported) return
+        if (dac == null || control == null || answer != false) return
+        if (!playing || output === reported) return
         reported = output
         events.playsThroughMixer(dac, output)
     }

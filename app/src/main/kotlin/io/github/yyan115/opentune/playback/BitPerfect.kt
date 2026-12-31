@@ -15,8 +15,8 @@ data class Dac(val id: Int, val name: String)
 
 /**
  * What Android offers for a bit-perfect connection. Tests put their own devices in its place.
- * [connected] and [playing] fail when Android gives no answer, so that no answer is never taken for
- * the answer that no USB device is there.
+ * [connected], [playing] and [offered] fail when Android gives no answer, so that no answer is
+ * never taken for the answer that no USB device or no format is there.
  */
 interface MixerPort {
     /** Every USB audio device that is connected. */
@@ -162,14 +162,9 @@ class BitPerfectControl(
             "Android gives no answer about its devices"
         )
         if (playing != null && !playing.answered) return unanswered(playing.dac)
-        val format = dac?.let {
-            DacChoice.choose(
-                ask("list the formats of ${it.name}", emptyList()) { port.offered(it) },
-                sampleRate,
-                channelMask,
-                songBits
-            )
-        }
+        val offered = dac?.let(::offered)
+        if (dac != null && offered == null) return unanswered(dac)
+        val format = offered?.let { DacChoice.choose(it, sampleRate, channelMask, songBits) }
         val connected = usbDevices()
         connected.orEmpty().filter { it.id != dac?.id || format == null }.forEach(::clearIfHeld)
         if (dac == null) {
@@ -190,6 +185,22 @@ class BitPerfectControl(
         }
         return hold(dac, format)
     }
+
+    /**
+     * The bit-perfect formats of [dac], or null when Android gives no answer. Android hands over no
+     * list of formats also for a device that has none. So when it names the device that plays after
+     * that and still lists no format, the device has none.
+     */
+    private fun offered(dac: Dac): List<DacFormat>? {
+        formats(dac)?.let { return it }
+        val named = ask("name the playing device", null) { listOfNotNull(port.playing()) }
+        if (named.isNullOrEmpty()) return null
+        return formats(dac).orEmpty()
+    }
+
+    /** The bit-perfect formats of [dac], or null when Android gives no list of its formats. */
+    fun formats(dac: Dac): List<DacFormat>? =
+        ask("list the formats of ${dac.name}", null) { port.offered(dac) }
 
     /** Asks Android to send media to [dac] in [format], and reads back what it holds. */
     private fun hold(dac: Dac, format: DacFormat): BitPerfectRequest {
@@ -240,16 +251,26 @@ class BitPerfectControl(
      */
     @Synchronized fun stands(format: DacFormat?): Boolean {
         val dac = playing() ?: return true
-        return format != null && holds(dac, format) &&
+        return format != null && carries(dac, format) == true &&
             ask("set ${format.label()}", false) { port.prefer(dac, format) }
     }
 
     /**
-     * Whether Android holds [format] for [dac]. Null is the format of an output that opened through
-     * the mixer, which Android never holds.
+     * Whether Android sends [dac] the samples of an output that opened in [format] unchanged, or
+     * null when it gives no answer. Null as [format] is an output that opened through the mixer.
+     *
+     * Android says that it holds no format also when it fails to answer. So nothing held counts
+     * only when Android lists the formats of the device after it and then still holds none.
      */
-    @Synchronized fun holds(dac: Dac, format: DacFormat?): Boolean = format != null &&
-        ask("read the held format", null) { port.preferred(dac) } == format
+    @Synchronized fun carries(dac: Dac, format: DacFormat?): Boolean? {
+        if (format == null) return false
+        fun held() = ask("read the held format", null) { port.preferred(dac) }
+        held()?.let { return it == format }
+        val listed = offered(dac) ?: return null
+        // Android has no formats for a device that it does not list either.
+        if (listed.isEmpty() && usbDevices()?.any { it.id == dac.id } != true) return null
+        return held() == format
+    }
 
     private fun clearIfHeld(dac: Dac) {
         if (ask("read the held format", null) { port.preferred(dac) } == null) return
@@ -281,7 +302,7 @@ class AndroidMixerPort(
      * Android hands over an empty list, and no error, when its audio service does not answer. A
      * phone always has an output, so an empty list is no answer.
      */
-    private fun answered(devices: List<AudioDeviceInfo>) = devices.also {
+    private fun <T> answered(list: List<T>) = list.also {
         check(it.isNotEmpty()) { "an empty list" }
     }
 
@@ -300,15 +321,21 @@ class AndroidMixerPort(
 
     private fun bitPerfect(dac: Dac): List<AudioMixerAttributes> {
         val device = device(dac) ?: return emptyList()
-        return audio.getSupportedMixerAttributes(device).filter {
-            it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
+        return bitPerfect(audio.getSupportedMixerAttributes(device))
+    }
+
+    // An empty list comes also from an audio service that does not answer.
+    override fun offered(dac: Dac): List<DacFormat> {
+        val device = device(dac) ?: return emptyList()
+        return bitPerfect(answered(audio.getSupportedMixerAttributes(device))).mapNotNull { mixer ->
+            bitsOf(mixer.format.encoding)?.let {
+                DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask)
+            }
         }
     }
 
-    override fun offered(dac: Dac): List<DacFormat> = bitPerfect(dac).mapNotNull { mixer ->
-        bitsOf(mixer.format.encoding)?.let {
-            DacFormat(mixer.format.sampleRate, it, mixer.format.channelMask)
-        }
+    private fun bitPerfect(listed: List<AudioMixerAttributes>) = listed.filter {
+        it.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT
     }
 
     /**

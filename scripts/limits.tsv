@@ -18,7 +18,7 @@
 # of its own in .github/limits.json, where it may only go down. A new limit of such a place gets a test or moves to a function that a test can call.
 # rows	version	19
 # rows	timeout	3
-# rows	service	54
+# rows	service	53
 # rows	screen	100
 # rows	viewmodel	15
 file	form	expression	position	status	evidence
@@ -365,7 +365,6 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	i
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	private fun bitPerfectOn() = Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	time	delay(1_000)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	time	delay(10_000)	1	exempt	service
-app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	val formats = if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compare	if (playedFrames.size >= 2	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compare	while (playedFrames.size > 6	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerce	coerceIn(range[0].toInt(), range[1].toInt())	1	exempt	service
