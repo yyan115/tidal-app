@@ -738,6 +738,12 @@ class LibraryStore internal constructor(
         revision.value++
     }
 
+    /** Marks the songs of [account] whose save still waits for TIDAL. */
+    @Synchronized fun markWaiting(account: String) = atomically {
+        pendingFavorites(account).filterValues { it }.keys
+            .forEach { id -> get(id)?.let { setFavorite(it, true) } }
+    }
+
     /** Marks the tracks as not saved. The tracks stay in the library. */
     @Synchronized fun clearFavorites(ids: Collection<String>) {
         val db = writableDatabase
