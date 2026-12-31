@@ -229,6 +229,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Equalizer unavailable while another app uses it for all sound
 - Buttons under the camera at the top when the status bar ends above it
 - Changes to a playlist or to the files of the phone shown seconds late
+- Streamed songs not playing when the storage of the phone is full
 
 ## [0.8.5] - 2026-12-20
 
