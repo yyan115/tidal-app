@@ -285,6 +285,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Library read again and again while the app is in the background
 - Saved album or followed artist gone for a minute when saved while the library loaded
 - Changes made after reopening the app loading the whole library
+- Follow and Save shown as not set while the library loads
+- Read more missing on some artist and album texts
+- Results of an earlier search left under new words after a failed search
+- Artists and playlists sorted again at every step of a download
 
 ## [0.8.5] - 2026-12-20
 

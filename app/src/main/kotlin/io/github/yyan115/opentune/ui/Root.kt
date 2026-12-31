@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,6 +73,7 @@ import androidx.lifecycle.compose.currentStateAsState
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OutputStop
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
@@ -435,38 +437,20 @@ fun OpenTuneRoot(
                                     if (release.type == ReleaseType.PLAYLIST && state.signedIn &&
                                         !release.isDevicePlaylist && !vm.canEdit(release)
                                     ) {
-                                        IconButton(onClick = { vm.favoritePlaylist(release) }) {
-                                            val saved = state.playlists.any { it.id == release.id }
-                                            Icon(
-                                                if (saved) {
-                                                    OpenTuneIcons.Favorite
-                                                } else {
-                                                    OpenTuneIcons.FavoriteBorder
-                                                },
-                                                if (saved) {
-                                                    stringResource(R.string.playlist_unsave)
-                                                } else {
-                                                    stringResource(R.string.playlist_save)
-                                                }
-                                            )
-                                        }
+                                        SaveHeart(
+                                            saved = state.playlists.any { it.id == release.id },
+                                            known = LibraryList.Playlists in state.library.known,
+                                            save = R.string.playlist_save,
+                                            unsave = R.string.playlist_unsave
+                                        ) { vm.favoritePlaylist(release) }
                                     }
                                     if (release.type == ReleaseType.ALBUM && state.signedIn) {
-                                        IconButton(onClick = { vm.favoriteAlbum(release) }) {
-                                            val saved = state.albums.any { it.id == release.id }
-                                            Icon(
-                                                if (saved) {
-                                                    OpenTuneIcons.Favorite
-                                                } else {
-                                                    OpenTuneIcons.FavoriteBorder
-                                                },
-                                                if (saved) {
-                                                    stringResource(R.string.album_unsave)
-                                                } else {
-                                                    stringResource(R.string.album_save)
-                                                }
-                                            )
-                                        }
+                                        SaveHeart(
+                                            saved = state.albums.any { it.id == release.id },
+                                            known = LibraryList.Albums in state.library.known,
+                                            save = R.string.album_save,
+                                            unsave = R.string.album_unsave
+                                        ) { vm.favoriteAlbum(release) }
                                     }
                                 }
                                 if (state.settings.offline) {
@@ -1228,6 +1212,23 @@ fun OpenTuneRoot(
                     removeTrack = null
                 }) { Text(stringResource(R.string.action_cancel)) }
             }
+        )
+    }
+}
+
+/** The heart of the open playlist or album. It is dimmed until the app has the list. */
+@Composable
+private fun SaveHeart(
+    saved: Boolean,
+    known: Boolean,
+    @StringRes save: Int,
+    @StringRes unsave: Int,
+    onClick: () -> Unit
+) {
+    IconButton(onClick = onClick, enabled = known) {
+        Icon(
+            if (saved) OpenTuneIcons.Favorite else OpenTuneIcons.FavoriteBorder,
+            stringResource(if (saved) unsave else save)
         )
     }
 }

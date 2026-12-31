@@ -88,6 +88,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.label
 import io.github.yyan115.opentune.core.matchesSearch
+import io.github.yyan115.opentune.data.BulkDownload
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.downloadErrorText
 
@@ -659,6 +660,35 @@ fun LibraryContent(
     } else {
         emptyList()
     }
+    val artists = if (filter == 2) {
+        remember(state.artists, text) {
+            state.artists.filter { matches(it.title) }.sortedBy { it.title.lowercase() }
+        }
+    } else {
+        emptyList()
+    }
+    // Playlists made on the device sit among the playlists of the account, in one list. They carry
+    // the Local mark.
+    val listing = state.folders[folderId]
+        ?: if (openFolder == null) state.playlists else emptyList()
+    val listed = if (filter == 3) {
+        remember(listing, state.localPlaylists, openFolder == null) {
+            val ofTheDevice = if (openFolder == null) {
+                state.localPlaylists.map(::deviceRelease)
+            } else {
+                emptyList()
+            }
+            (listing + ofTheDevice).sortedWith(
+                compareBy({ it.type != ReleaseType.FOLDER }, { it.title.lowercase() })
+            )
+        }
+    } else {
+        emptyList()
+    }
+    // The Download button of the saved songs asks about every one of them.
+    val hasPending = remember(tracks, state.settings.allowAiContent) {
+        BulkDownload.pending(tracks, state.settings.allowAiContent).isNotEmpty()
+    }
     // A pull down refreshes the library, as it does on Home. The same sync runs when the app starts
     // and when the network returns. The refresh is also an action of the list for screen readers
     // and switch access, which cannot pull.
@@ -811,10 +841,7 @@ fun LibraryContent(
                                     tracks = { tracks },
                                     onDownload = vm::downloadAll,
                                     onTitle = true,
-                                    enabled = io.github.yyan115.opentune.data.BulkDownload.pending(
-                                        tracks,
-                                        state.settings.allowAiContent
-                                    ).isNotEmpty()
+                                    enabled = hasPending
                                 )
                             }
                         }
@@ -880,9 +907,6 @@ fun LibraryContent(
                 }
 
                 2 -> {
-                    val artists = state.artists.filter {
-                        matches(it.title)
-                    }.sortedBy { it.title.lowercase() }
                     items(artists, key = { "artist:${it.id}" }) { ReleaseRow(it) { vm.open(it) } }
                     if (artists.isEmpty()) {
                         insteadOfRows(status, vm::sync) {
@@ -910,20 +934,6 @@ fun LibraryContent(
                 }
 
                 3 -> {
-                    val listing = state.folders[folderId]
-                        ?: if (openFolder == null) state.playlists else emptyList()
-                    // Playlists made on the device sit among the playlists of the account, in one
-                    // list. They carry the Local mark.
-                    val listed = (
-                        listing + if (openFolder == null) {
-                            state.localPlaylists.map(::deviceRelease)
-                        } else {
-                            emptyList()
-                        }
-                        )
-                        .sortedWith(
-                            compareBy({ it.type != ReleaseType.FOLDER }, { it.title.lowercase() })
-                        )
                     item(key = "playlist-actions") {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
@@ -1059,6 +1069,9 @@ fun DetailScreen(
     val release = state.detail ?: return
     val largeText = LocalDensity.current.fontScale > 1.3f
     val editable = vm.canEdit(release)
+    val hasPending = remember(state.detailTracks, state.settings.allowAiContent) {
+        BulkDownload.pending(state.detailTracks, state.settings.allowAiContent).isNotEmpty()
+    }
     val list = rememberLazyListState()
     // A playlist keeps the order that its owner gave it, so the bubble of the scrollbar names the
     // place of a song in it.
@@ -1152,10 +1165,7 @@ fun DetailScreen(
                         DownloadAllButton(
                             tracks = { state.detailTracks },
                             onDownload = vm::downloadAll,
-                            enabled = io.github.yyan115.opentune.data.BulkDownload.pending(
-                                state.detailTracks,
-                                state.settings.allowAiContent
-                            ).isNotEmpty()
+                            enabled = hasPending
                         )
                     }
                     if (editable) {

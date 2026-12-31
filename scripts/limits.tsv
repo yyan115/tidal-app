@@ -19,7 +19,7 @@
 # rows	version	19
 # rows	timeout	3
 # rows	service	53
-# rows	screen	100
+# rows	screen	99
 # rows	viewmodel	15
 file	form	expression	position	status	evidence
 app/src/main/kotlin/io/github/yyan115/opentune/data/CoverFiles.kt	cut	take(24)	1	exempt	service
@@ -489,7 +489,6 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	cut	chunked(5
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	coerce	coerceAtLeast(0)	3	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/MainViewModel.kt	const	MISSING_LYRICS_MS = 7 * 24 * 3600_000L	1	exempt	viewmodel
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PageScreens.kt	cut	take(PREVIEW_TRACKS)	1	exempt	screen
-app/src/main/kotlin/io/github/yyan115/opentune/ui/PageScreens.kt	compare	if (text.length > 220	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PageScreens.kt	coerce	coerceAtLeast(1)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PageScreens.kt	const	PREVIEW_TRACKS = 5	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/PagesViewModel.kt	const	FRESH_MS = 5 * 60_000L	1	exempt	viewmodel
@@ -528,6 +527,8 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	compare	if (filter 
 app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	compare	val largeText = LocalDensity.current.fontScale > 1.3f	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	const	VISUALIZER_API = 30	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	sdk	if (android.os.Build.VERSION.SDK_INT >= 34	1	exempt	version
+app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	compare	val artists = if (filter == 2	1	exempt	code
+app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	compare	val listed = if (filter == 3	1	exempt	code
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	coerce	coerceAtLeast(0)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	coerce	coerceAtLeast(1)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	compare	minutes >= 24	1	exempt	screen
