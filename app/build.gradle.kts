@@ -260,7 +260,9 @@ android {
                     "PLAYER_WALK_PART",
                     "ACCOUNT_SEED",
                     "ACCOUNT_SEEDS",
-                    "ACCOUNT_STEPS"
+                    "ACCOUNT_STEPS",
+                    "LIBRARY_SEED",
+                    "LIBRARY_SEEDS"
                 ).map {
                     System.getenv(it).orEmpty()
                 }

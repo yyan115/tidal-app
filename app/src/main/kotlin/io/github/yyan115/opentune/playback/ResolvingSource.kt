@@ -24,6 +24,7 @@ import io.github.yyan115.opentune.core.Problem
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.libraryGuard
+import io.github.yyan115.opentune.data.stored
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +124,7 @@ class ResolvingSource(
                     if (encoded != null) setSongRecord(encoded)
                 }.build()
                 // The copy of the queue can name a download that was removed or written anew.
-                val stored = app.library.get(track.id) ?: track
+                val stored = app.stored(track)
                 val download = stored.localUri?.startsWith("opentune-offline:") == true
                 val streamed = !download && !SongDataSource.isFile(resolved)
                 val manifest = app.sources.manifest(resolved)
