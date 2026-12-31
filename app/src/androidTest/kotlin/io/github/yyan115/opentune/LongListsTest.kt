@@ -71,13 +71,13 @@ class LongListsTest(private val size: Int) {
     }
 
     @get:Rule(order = -4)
-    val newPlayer = NewPlayer()
-
-    @get:Rule(order = -3)
     val emptyPlayer = EmptyPlayer()
 
-    @get:Rule(order = -2)
+    @get:Rule(order = -3)
     val cleanup = LibraryCleanup()
+
+    @get:Rule(order = -2)
+    val newPlayer = NewPlayer()
 
     @get:Rule(order = -1)
     val tidal = FakeTidal()

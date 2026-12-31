@@ -111,6 +111,26 @@ class DeviceTestRulesTest {
     }
 
     /**
+     * NewPlayer gives the player a song, which the player writes into the library. Before the
+     * cleanup had looked at the library, the song stayed for the tests after it, and a list of a
+     * car had one song less than the list of the app.
+     */
+    @Test fun theSongOfTheNewPlayerIsTakenOutOfTheLibraryAgain() {
+        fun order(source: String, rule: String) = checkNotNull(
+            Regex("""order = (-?\d+)\)\s+val \w+ = $rule\(\)""").find(source)
+        ) { "The order of $rule is not found" }.groupValues[1].toInt()
+        val using = tests.map { it.name to it.readText() }.filter { "= NewPlayer()" in it.second }
+        assertTrue("No test with a new player is found", using.isNotEmpty())
+        assertEquals(
+            "In these tests NewPlayer runs before LibraryCleanup",
+            emptyList<String>(),
+            using.filter { (_, source) ->
+                order(source, "NewPlayer") < order(source, "LibraryCleanup")
+            }.map { it.first }
+        )
+    }
+
+    /**
      * The tests share one phone. A setting that stays decides what the tests after it see: a phone
      * that was left at night drew their pages dark, and one that was left on a small screen ran
      * them on that. A rule puts a setting back also when the test or its preparation fails, so the
