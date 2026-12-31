@@ -524,7 +524,7 @@ class LocalPlaybackTest {
             compose.onNodeWithText("AVOIDED TRACKS").assertIsDisplayed()
             compose.onNodeWithTag("repeats-list").performScrollToNode(hasText("Night Walk"))
             compose.onNodeWithText("Night Walk").assertIsDisplayed()
-            compose.onNodeWithText("Allow").performClick()
+            compose.onNodeWithText("Allow").performScrollTo().performClick()
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithText("No avoided tracks").fetchSemanticsNodes().isNotEmpty()
             }

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -107,7 +108,7 @@ class OwnSongsBackupTest {
         }
         screen.runOnIdle { model.open(page) }
         screen.waitUntil(20_000) { missingRows() == 1 }
-        screen.onNodeWithTag("file-missing").performClick()
+        screen.onNodeWithTag("file-missing").performScrollTo().performClick()
         val why = app.getString(R.string.error_file_unreadable)
         screen.waitUntil(20_000) {
             screen.onAllNodesWithText(why).fetchSemanticsNodes().isNotEmpty()
