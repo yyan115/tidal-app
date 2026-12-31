@@ -46,6 +46,7 @@ import io.github.yyan115.opentune.core.DeviceOrder
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.core.matchesSearch
 import io.github.yyan115.opentune.data.LocalFolder
 
 private enum class DeviceSort(@androidx.annotation.StringRes val label: Int) {
@@ -84,8 +85,7 @@ fun OnDeviceScreen(
             else -> state.local
         }
         val matching = source.filter {
-            text.isBlank() || it.title.contains(text.trim(), true) ||
-                it.artist.contains(text.trim(), true) || it.album.contains(text.trim(), true)
+            text.isBlank() || matchesSearch(text, it.title, it.artist, it.album)
         }
         when (sort) {
             DeviceSort.Recent -> matching

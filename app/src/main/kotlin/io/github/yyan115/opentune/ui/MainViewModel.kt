@@ -51,6 +51,7 @@ import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.core.matchesSearch
 import io.github.yyan115.opentune.core.startingAt
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
@@ -1665,8 +1666,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (text.isEmpty()) return@launch
         val local = withContext(Dispatchers.IO) {
             (app.library.localTracks() + app.library.favorites() + app.library.recent()).filter {
-                it.title.contains(text, true) || it.artist.contains(text, true) ||
-                    it.album.contains(text, true)
+                matchesSearch(text, it.title, it.artist, it.album)
             }
         }
         val remote = if (app.tidal.signedIn && !ui.value.settings.offline) {

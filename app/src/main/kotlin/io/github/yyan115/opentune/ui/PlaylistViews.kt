@@ -45,6 +45,7 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.core.matchesSearch
 import kotlinx.coroutines.delay
 
 /**
@@ -297,10 +298,7 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
         if (text.isBlank()) {
             emptyList()
         } else {
-            state.local.filter {
-                it.title.contains(text, true) || it.artist.contains(text, true) ||
-                    it.album.contains(text, true)
-            }
+            state.local.filter { matchesSearch(text, it.title, it.artist, it.album) }
         }
     }
     val results = (
