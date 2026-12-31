@@ -419,6 +419,8 @@ class LibraryStore internal constructor(
         // A song of the listener stays saved, also while its file is missing.
         clearFavorites(favorites().filterNot { it.onDevice || it.isFile }.map(Track::id))
         clearCache(account)
+        // No request is on its way after a sign-out, and the numbers name the account.
+        heartChanges.clear()
     }
 
     /**
@@ -486,8 +488,24 @@ class LibraryStore internal constructor(
         writableDatabase.delete("pending_scrobbles", null, null)
     }
 
+    // The number of the last change of each saved song that waits. An answer of TIDAL ends the
+    // change that it was sent for, and not one that was made while it was on its way.
+    private val heartChanges = HashMap<Pair<String, String>, Long>()
+    private var lastHeartChange = 0L
+
+    @Synchronized fun changeOfHeart(account: String, trackId: String): Long =
+        heartChanges[account to trackId] ?: 0
+
+    /** The saved songs of [account] that wait for TIDAL, and the number of the change of each. */
+    @Synchronized
+    fun waitingHearts(account: String): Pair<Map<String, Boolean>, Map<String, Long>> {
+        val waiting = pendingFavorites(account)
+        return waiting to waiting.keys.associateWith { changeOfHeart(account, it) }
+    }
+
     @Synchronized fun queueFavorite(account: String, trackId: String, favorite: Boolean) {
         if (account.isBlank()) return
+        heartChanges[account to trackId] = ++lastHeartChange
         writableDatabase.insertWithOnConflict(
             "pending_favorites",
             null,
@@ -508,7 +526,25 @@ class LibraryStore internal constructor(
         buildMap { while (cursor.moveToNext()) put(cursor.getString(0), cursor.getInt(1) == 1) }
     }
 
-    @Synchronized fun favoriteSynced(account: String, trackId: String, favorite: Boolean) {
+    /**
+     * Ends the waiting [change] that TIDAL refused for good. A song that could not be saved is not
+     * shown as saved, unless a newer change of it waits now.
+     */
+    @Synchronized
+    fun favoriteRefused(account: String, trackId: String, favorite: Boolean, change: Long) {
+        if (change != changeOfHeart(account, trackId)) return
+        favoriteSynced(account, trackId, favorite, change)
+        if (favorite) get(trackId)?.let { setFavorite(it, false) }
+    }
+
+    /** Ends the waiting [change] that TIDAL answered, unless a newer one of the song waits now. */
+    @Synchronized fun favoriteSynced(
+        account: String,
+        trackId: String,
+        favorite: Boolean,
+        change: Long = changeOfHeart(account, trackId)
+    ) {
+        if (change != changeOfHeart(account, trackId)) return
         writableDatabase.delete(
             "pending_favorites",
             "account=? AND track_id=? AND favorite=?",
