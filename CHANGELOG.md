@@ -234,6 +234,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Wi-Fi audio quality used on a phone hotspot, and mobile quality on a network cable
 - Playback waiting and stopping at a protected or damaged song in place of skipping it
 - Audio details saying Bit-perfect after the sound moved from the USB DAC to Bluetooth
+- Song stopped as unavailable on Bit-perfect USB output when Android gave no list of formats
+- Gap or stop on Bit-perfect USB output after one missing answer of Android
 
 ## [0.8.5] - 2026-12-20
 
