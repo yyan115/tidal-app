@@ -302,6 +302,16 @@ private suspend fun <T> OpenTuneApp.screenRead(
     debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, what, read) ?: otherwise.also { failed() }
 }
 
+/** The album of [track], as far as the track names it. */
+private fun albumOf(track: Track) = Release(
+    track.albumId,
+    track.album,
+    track.artist,
+    track.artwork,
+    type = ReleaseType.ALBUM,
+    artistId = track.artistId
+)
+
 /** Stores the recent searches. A pasted search can end in the first half of an emoji. */
 private fun android.content.SharedPreferences.putRecentSearches(next: List<String>) =
     edit().putString("recent", org.json.JSONArray(next).toString().wellFormed()).apply()
@@ -977,22 +987,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         try {
             when (link.type) {
                 TidalLink.Type.TRACK -> {
+                    // After a newer choice of what to play, only the page of the song opens.
+                    val newest = listOnItsWay.chosen()
                     val track = app.tidal.track(link.id)
-                    val album = Release(
-                        track.albumId,
-                        track.album,
-                        track.artist,
-                        track.artwork,
-                        type = ReleaseType.ALBUM,
-                        artistId = track.artistId
-                    )
+                    val album = albumOf(track)
                     val songs = if (album.id.isBlank()) emptyList() else app.tidal.allTracks(album)
                     awaitPlayer()
                     linkPage.arrive(album.takeIf { it.id.isNotBlank() })
                     val index = songs.indexOfFirst { it.id == track.id }
-                    if (index >= 0) {
+                    if (newest() && index >= 0) {
                         play(songs, index, album.title)
-                    } else {
+                    } else if (newest()) {
                         play(listOf(track), 0, track.title)
                     }
                 }
@@ -1140,6 +1145,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         steps.now { step(player) }
     }
     fun togglePlay() {
+        listOnItsWay.forget()
         withPlayer { player ->
             if (player.pausesAtThePress) {
                 player.pause()
@@ -1253,12 +1259,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun jumpTo(index: Int) {
+        listOnItsWay.forget()
         steps.onSong(controller ?: return, index) {
             seekToDefaultPosition(it)
             play()
         }
     }
     fun clearQueue() {
+        listOnItsWay.forget()
         app.debugLog.add(Category.QUEUE, "queue cleared")
         withPlayer { it.clearMediaItems() }
     }
@@ -1769,6 +1777,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @IgnorableReturnValue fun playFromSearch(query: String) = work.launch {
         val text = query.trim()
         if (text.isEmpty()) return@launch
+        val newest = listOnItsWay.chosen()
         val local = withContext(Dispatchers.IO) {
             (app.library.localTracks() + app.library.favorites() + app.library.recent()).filter {
                 matchesSearch(text, it.title, it.artist, it.album)
@@ -1793,7 +1802,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return@launch
         }
         awaitPlayer()
-        play(tracks, 0, app.getString(R.string.nav_search))
+        if (newest()) play(tracks, 0, app.getString(R.string.nav_search))
     }
 
     fun scrobbleToken(): String = app.sessions.scrobbleToken().orEmpty()
@@ -2034,10 +2043,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         freshSongs.of(tracks, source)
 
     @IgnorableReturnValue fun playTrackRadio(track: Track) = accountAction {
+        val newest = listOnItsWay.chosen()
         val radio = fresh(
             playable(app.tidal.trackRadio(track.id)).filterNot { it.id == track.id },
             "track radio"
         )
+        if (!newest()) return@accountAction
         if (radio.isEmpty()) {
             notify(app.getString(R.string.notify_no_radio_track))
         } else {
@@ -2046,13 +2057,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     @IgnorableReturnValue fun playArtistRadio(artistId: String) = accountAction {
+        val newest = listOnItsWay.chosen()
         val radio = fresh(playable(app.tidal.artistRadio(artistId)), "artist radio")
+        if (!newest()) return@accountAction
         if (radio.isEmpty()) notify(app.getString(R.string.notify_no_radio_artist)) else play(radio)
     }
 
     @IgnorableReturnValue
     fun playArtistTopTracks(artistId: String, shuffle: Boolean = false) = accountAction {
+        val newest = listOnItsWay.chosen()
         val tracks = playable(app.tidal.artistTopTracks(artistId))
+        if (!newest()) return@accountAction
         if (tracks.isEmpty()) {
             notify(app.getString(R.string.notify_artist_empty))
         } else {
@@ -2061,7 +2076,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     @IgnorableReturnValue fun playMix(mixId: String, shuffle: Boolean = false) = accountAction {
+        val newest = listOnItsWay.chosen()
         val tracks = playable(app.tidal.mixTracks(mixId))
+        if (!newest()) return@accountAction
         if (tracks.isEmpty()) {
             notify(app.getString(R.string.notify_mix_empty))
         } else {
