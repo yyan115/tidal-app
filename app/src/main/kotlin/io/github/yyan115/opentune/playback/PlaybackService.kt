@@ -1041,6 +1041,19 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun watchForAStall() {
+        // A move to a place close by is no step of the output, so several of them would read as
+        // an output that stands still.
+        player.addListener(object : Player.Listener {
+            override fun onPositionDiscontinuity(
+                oldPosition: Player.PositionInfo,
+                newPosition: Player.PositionInfo,
+                reason: Int
+            ) {
+                if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+                    stall.reset(SystemClock.elapsedRealtime())
+                }
+            }
+        })
         scope.launch {
             while (true) {
                 delay(1_000)
