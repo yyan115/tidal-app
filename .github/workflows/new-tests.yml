@@ -125,7 +125,7 @@ jobs:
       # Every part runs to its end, also when another one fails, so that one run shows every test that fails now and then and not only the first of them.
       fail-fast: false
       # A change of a helper that many tests use lists all of them, and their parts are more than the account has runners. They run sixteen at a time, so
-      # that the other checks get runners too (PARTS_AT_A_TIME of scripts/changed_tests.py).
+      # that the parts with an emulator and the other checks get runners too (PARTS_AT_A_TIME of scripts/changed_tests.py).
       max-parallel: 16
       matrix:
         part: ${{ fromJSON(needs.list.outputs.unit_parts) }}
@@ -207,8 +207,8 @@ jobs:
       actions: read
     strategy:
       fail-fast: false
-      # Sixteen parts at a time, as for the unit tests.
-      max-parallel: 16
+      # These parts take the longest, so they get nearly all of the 40 runners of the account (PARTS_AT_A_TIME of scripts/changed_tests.py).
+      max-parallel: 36
       matrix:
         part: ${{ fromJSON(needs.list.outputs.device_parts) }}
     steps:

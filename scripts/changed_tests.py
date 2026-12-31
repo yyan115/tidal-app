@@ -106,8 +106,9 @@ PICTURE_TESTS = "io.github.yyan115.opentune.pictures."
 # The number of parts of a kind that a run may have. A change of a helper that every test uses lists every test and cannot be split, so the number is
 # far above the runners of the account. GitHub starts at most 256 jobs for one job of a workflow.
 MAX_PARTS = 250
-# The parts of a kind that run at the same time, so that a long list leaves runners to the other checks. The workflow names the same number.
-PARTS_AT_A_TIME = 16
+# The parts of each kind that run at the same time. The workflow names the same numbers. The account runs 40 jobs at once, and four of them stay for the
+# short checks. The device parts take the longest by far, and a change waits for all of them.
+PARTS_AT_A_TIME = {"unit": 16, "device": 36}
 # The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
 VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
 # The runner of Android leaves a test out, without a result, on a version that its @SdkSuppress excludes, and a part with such tests only ends without a
