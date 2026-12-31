@@ -7,6 +7,7 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.core.withKept
 import io.github.yyan115.opentune.data.Fault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -26,12 +27,7 @@ internal suspend fun OpenTuneApp.songsOf(release: Release, offline: Boolean): Li
         }
 
         offline -> withContext(Dispatchers.IO) {
-            val cached = library.cache(account, copy)?.let {
-                debugLog.readOrNull(
-                    Fault.CACHE_UNREADABLE,
-                    "${release.type.name.lowercase()} songs"
-                ) { JsonCodec.decodeTracks(it) }
-            }
+            val cached = storedSongs(account, copy, release)
             val saved = library.localTracks()
             val byId = saved.associateBy(Track::id)
             val songs = cached?.mapNotNull { byId[it.id] }
@@ -40,10 +36,30 @@ internal suspend fun OpenTuneApp.songsOf(release: Release, offline: Boolean): Li
             songs.takeIf { it.isNotEmpty() || cached?.isEmpty() == true }
         }
 
-        else -> tidal.allTracks(release).also { tracks ->
+        else -> {
+            var whole = true
+            val tracks = tidal.allTracks(release) { whole = false }
             withContext(Dispatchers.IO) {
-                library.cache(account, copy, JsonCodec.encodeTracks(tracks))
+                // The copy that offline mode reads loses no song on the word of a list with an
+                // entry left out. A mix is new every day, so its copy is what TIDAL sends.
+                val kept = if (whole || release.type == ReleaseType.MIX) {
+                    tracks
+                } else {
+                    withKept(tracks, storedSongs(account, copy, release).orEmpty(), Track::id)
+                }
+                library.cache(account, copy, JsonCodec.encodeTracks(kept))
             }
+            tracks
         }
     }
 }
+
+/** The stored copy of the songs of [release], or null without one that can be read. */
+@UnstableApi
+private fun OpenTuneApp.storedSongs(account: String, copy: String, release: Release) =
+    library.cache(account, copy)?.let {
+        debugLog.readOrNull(
+            Fault.CACHE_UNREADABLE,
+            "${release.type.name.lowercase()} songs"
+        ) { JsonCodec.decodeTracks(it) }
+    }

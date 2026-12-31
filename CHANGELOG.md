@@ -222,6 +222,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Another song removed, moved or played when the queue was touched right after Shuffle
 - App closing at a scan or a download when the library is unreadable
 - Playlist left with a part of its songs when the storage is full
+- Whole list lost when TIDAL sends one song without a number
+- App closing when TIDAL sends an entry twice in a search or the credits
 
 ## [0.8.5] - 2026-12-20
 

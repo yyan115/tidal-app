@@ -99,6 +99,9 @@ object CreditsParser {
             entry.optString("type").takeIf {
                 it.isNotBlank() && people.isNotEmpty()
             }?.let { Credit(it, people) }
+        }.groupBy(Credit::role).map { (role, same) ->
+            // The credits on the screen are keyed by their role, so a role that comes twice is one.
+            Credit(role, same.flatMap(Credit::people).distinct())
         }
     }
 }

@@ -116,6 +116,9 @@ open class OpenTuneApp :
     private fun followSignIns(client: TidalClient) {
         client.beforeSignIn = account::enter
         client.afterSignIn = downloads::goOn
+        client.onLeftOut = {
+            debugLog.fault(io.github.yyan115.opentune.data.Fault.LIST_ENTRY_LEFT_OUT, it)
+        }
     }
     val importer by lazy { LocalImporter(this, library) }
     val scrobbler by lazy { io.github.yyan115.opentune.data.Scrobbler(this) }
