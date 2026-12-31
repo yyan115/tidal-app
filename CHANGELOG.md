@@ -242,6 +242,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Fade-in at the start of some MP3 and AAC songs on Bit-perfect USB output
 - Battery used by the visualizer while its bars are not on the screen
 - Full Wi-Fi power held while songs on the phone play
+- Spoken request starting again after a change of the theme or from recent apps
+- Message about an expired sign-in on every return from recent apps
+- Crash when another app opens OpenTune with data that cannot be read
 
 ## [0.8.5] - 2026-12-20
 

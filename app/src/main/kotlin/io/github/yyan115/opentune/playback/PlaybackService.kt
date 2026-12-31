@@ -54,6 +54,7 @@ import io.github.yyan115.opentune.data.DebugReport
 import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.libraryGuard
+import io.github.yyan115.opentune.dropUnreadableExtras
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -1606,6 +1607,13 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? =
         session
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Another app can start the player, and Media3 reads the extras of a media button at once.
+        intent?.dropUnreadableExtras()
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (player.mediaItemCount > 0) queueSaver.saveNow()
         val current = session?.player
