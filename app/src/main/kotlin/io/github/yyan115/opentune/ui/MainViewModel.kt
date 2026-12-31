@@ -831,6 +831,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         unconfirmed = false
         syncFailedAt = null
         switches = Switches()
+        playlistLocks.clear()
         query.value = ""
         pages.closeAll()
         ui.update { it.signedOut() }
@@ -2391,7 +2392,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         FoundSongs(text, error = userMessage(error))
     }
 
-    private val playlistLock = kotlinx.coroutines.sync.Mutex()
+    // One add at a time for each playlist. A change of a playlist of TIDAL carries the version that
+    // was read, and the songs of the phone keep the order of their taps. No playlist waits for
+    // another one, so that a slow answer of TIDAL holds up no playlist of the phone.
+    private val playlistLocks = HashMap<String, kotlinx.coroutines.sync.Mutex>()
 
     /**
      * Adds a track to a playlist of the account or to a playlist made on the device. A page of the
@@ -2401,7 +2405,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun addToPlaylist(playlist: Release, track: Track, quiet: Boolean = false) = work.launch {
         if (!canEdit(playlist)) return@launch
         try {
-            playlistLock.withLock {
+            playlistLocks.getOrPut(playlist.id) { kotlinx.coroutines.sync.Mutex() }.withLock {
                 if (playlist.isDevicePlaylist) {
                     withContext(Dispatchers.IO) {
                         app.library.addToPlaylist(playlist.id, track)
