@@ -69,7 +69,11 @@ case "$*" in
   install*) if [ -f "$folder/refused" ]; then cat "$folder/refused" >&2; exit 1; fi; echo Success ;;
   "shell am instrument"*) cat "$folder/output"; touch "$folder/ended"; [ ! -f "$folder/slow" ] || sleep 1.5; [ ! -f "$folder/still" ] && [ ! -f "$folder/crashing" ] || exec sleep 30; [ ! -f "$folder/hang" ] || { touch "$folder/hanging"; sleep 30; } ;;
   "shell ls "*) cat "$folder/pictures" 2> /dev/null ;;
-  pull*) echo picture > "${@: -1}/home.png"; echo "1 file pulled" ;;
+  "shell wm size") echo "Physical size: 1080x2400" ;;
+  "shell wm density") echo "Physical density: 420" ;;
+  pull*) if [ -f "$folder/nopull" ]; then echo "adb: device offline"; exit 1; fi
+    if [ -f "$folder/nopull-once" ]; then rm "$folder/nopull-once"; echo "adb: device offline"; exit 1; fi
+    echo picture > "${@: -1}/home.png"; echo "1 file pulled" ;;
 esac
 """
 
@@ -509,6 +513,41 @@ class LostEmulator(WithAdb):
         self.assertEqual(1, self.start(1, "").returncode)
         self.assertTrue(self.marker.exists())
         self.assertEqual([], self.losses())
+
+    def test_a_device_that_is_lost_while_the_files_are_copied_fails_nothing(self):
+        (self.root / "pictures").write_text("home.png\n")
+        (self.root / "nopull").touch()
+        done = self.start(1, THREE + THE_END)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        line = "Every test has a result. Files that the tests wrote, such as pictures, are missing, because the emulator did not give them."
+        self.assertIn(f"::warning title=Missing files::{line}\n", done.stdout)
+        self.assertEqual(f"### Missing files\n\n{line}\n\n", self.summary.read_text())
+        self.assertTrue(self.marker.exists())
+        self.assertEqual(self.ALL, set(self.cases()))
+        self.assertEqual([("the copy of the files", 3, 3)], [(one["test"], one["announced"], len(one["results"])) for one in self.losses()])
+
+    def test_a_failed_test_stays_failed_when_the_files_cannot_be_copied(self):
+        (self.root / "pictures").write_text("home.png\n")
+        (self.root / "nopull").touch()
+        done = self.start(1, tests(("HomeTest#one", FAILED, STACK), ("HomeTest#two", PASSED, "")) + THE_END)
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertTrue(self.marker.exists())
+
+    def test_files_that_arrive_at_the_second_try_are_no_loss(self):
+        (self.root / "pictures").write_text("home.png\n")
+        (self.root / "nopull-once").touch()
+        done = self.start(1, THREE + THE_END)
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertNotIn("Missing files", done.stdout)
+        self.assertEqual([], self.losses())
+        self.assertTrue((self.root / "app/build/outputs/connected_android_test_additional_output/debugAndroidTest/connected/emulator-5554/home.png").exists())
+
+    def test_the_screen_after_the_last_test_is_written_down_before_the_files_are_copied(self):
+        (self.root / "pictures").write_text("home.png\n")
+        self.start(1, THREE + THE_END, SCREEN_AFTER="screen")
+        self.assertEqual("1080x2400@420", (self.root / "screen").read_text())
+        calls = self.calls()
+        self.assertLess(calls.index("shell wm density"), next(number for number, call in enumerate(calls) if call.startswith("pull")))
 
     def test_a_loss_after_the_last_test_runs_no_test_again(self):
         self.start(1, THREE, loss="gone")

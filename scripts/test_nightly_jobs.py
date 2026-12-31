@@ -110,9 +110,10 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
     # The commands from the device tests on, and the three that they start.
     TESTS, EVENTS, PRESS = "run_device_tests.sh", "check_outside_events.sh", "check_first_press.sh"
 
-    def run_commands(self, part: str | None = None, **codes: int) -> tuple[int, list[str]]:
+    def run_commands(self, part: str | None = None, gone: bool = False, **codes: int) -> tuple[int, list[str]]:
         """Runs the commands of a job of the given part as scripts/run_on_emulator.sh does, with a stand-in for each script that ends with the code it is
-        given. Three is a lost emulator. Without a part the commands run as on a machine that runs both at once. The arguments of the tests are kept."""
+        given. Three is a lost emulator. With gone, the emulator gives no answer once the tests have ended. Without a part the commands run as on a machine that
+        runs both at once. The arguments of the tests are kept."""
         script = emulator_step(nightly()["jobs"]["device"])["with"]["script"].replace("${{ matrix.api }}", "36")
         lines = script.splitlines()
         commands = lines[lines.index("scripts/emulator_alive.sh") + 1:]
@@ -121,7 +122,8 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
             for name_of in ("scripts", "build-log"):
                 (folder / name_of).mkdir()
             (folder / "build-log" / "emulator-ready").touch()
-            shutil.copy(ROOT / "scripts" / "limit.sh", folder / "scripts")
+            for name_of in ("limit.sh", "emulator_alive.sh"):
+                shutil.copy(ROOT / "scripts" / name_of, folder / "scripts")
             for script in (self.TESTS, self.EVENTS, self.PRESS):
                 code = codes.get(script.split("_")[1].removesuffix(".sh"), 0)
                 stand_in = folder / "scripts" / script
@@ -131,7 +133,8 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
             # The script of the limits asks adb for its devices when a step ran out of its time.
             adb = folder / "bin" / "adb"
             adb.parent.mkdir()
-            adb.write_text("#!/usr/bin/env bash\necho 'List of devices attached'\n", encoding="utf-8")
+            answer = "echo 'error: device offline'; exit 1" if gone else "echo alive"
+            adb.write_text(f"#!/usr/bin/env bash\nif [ \"$*\" = 'shell echo alive' ]; then {answer}; else echo 'List of devices attached'; fi\n", encoding="utf-8")
             adb.chmod(0o755)
             environment = {**os.environ, "PATH": f"{adb.parent}{os.pathsep}{os.environ['PATH']}"}
             environment.pop("PART", None)
@@ -139,6 +142,7 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
                 environment["PART"] = part
             done = subprocess.run(["bash", "-exo", "pipefail", "commands.sh"], cwd=folder, capture_output=True, text=True, timeout=60, env=environment)
             self.arguments = (folder / "arguments").read_text(encoding="utf-8").splitlines()
+            self.marker_left = (folder / "build-log" / "emulator-ready").exists()
             return done.returncode, (folder / "started").read_text(encoding="utf-8").splitlines()
 
     def test_a_job_where_everything_passes_passes(self):
@@ -149,6 +153,12 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
             code, started = self.run_commands(**failure)
             self.assertNotEqual(0, code, failure)
             self.assertEqual([self.TESTS, self.EVENTS, self.PRESS], started, failure)
+
+    def test_an_emulator_that_is_lost_after_passed_tests_is_started_again_for_the_checks(self):
+        code, started = self.run_commands(gone=True)
+        self.assertEqual((1, [self.TESTS], False), (code, started, self.marker_left))
+        # The first half of a pair has no check after its tests, so it ends green.
+        self.assertEqual((0, [self.TESTS]), self.run_commands(part="1", gone=True))
 
     def test_a_lost_emulator_ends_the_job_at_once_with_its_own_code(self):
         self.assertEqual((3, [self.TESTS]), self.run_commands(device=3))

@@ -78,6 +78,9 @@ lost=3
 # An emulator that is lost between two shards has no screen. The check takes the marker back when it does not answer, unless a test has failed.
 stop_when_lost() { [ "$status" -ne 0 ] || [ "$code" -ne 0 ] || "$(dirname "$0")/emulator_alive.sh" || exit 1; }
 
+# The runner notes here which screen the tests left behind, before it copies their files.
+export SCREEN_AFTER=build-log/screen-after-tests
+
 first=0; last=$((shards - 1))
 if [ -n "$part" ]; then first=$((part - 1)); last=$first; fi
 status=0; code=0
@@ -101,6 +104,7 @@ for ((shard = first; shard <= last; shard++)); do
     selection+=(numShards="$shards" shardIndex="$shard")
   fi
   mkdir -p build-log
+  rm -f "$SCREEN_AFTER"
   log="build-log/device-tests-$shard.log"
   EARLIER_FAILURE="$status" python3 "$(dirname "$0")/run_tests_with_adb.py" "${extra[@]}" matrixStride="$stride" matrixOffset="$offset" "${selection[@]}" 2>&1 | tee "$log"
   code="${PIPESTATUS[0]}"
@@ -116,10 +120,15 @@ for ((shard = first; shard <= last; shard++)); do
   [ "$first" = "$last" ] || cp -r app/build/outputs/connected_android_test_additional_output "shard-results/$shard/" 2>/dev/null || true
   [ "$code" -ne "$lost" ] || exit "$lost"
   # A test that changes the screen puts back the screen of the run. One that does not would let the tests after it run on another screen.
-  if [ -n "${SCREEN:-}" ] && [ "$(screen_now)" != "$SCREEN" ]; then
-    stop_when_lost
-    echo "A test of shard $shard left the screen at $(screen_now). The run asked for $SCREEN."
-    code=1
+  if [ -n "${SCREEN:-}" ]; then
+    left="$(cat "$SCREEN_AFTER" 2>/dev/null)"
+    [ -n "$left" ] || left="$(screen_now)"
+    # An emulator that is lost gives "@" and no screen. A shard that has passed stays passed then, and does not run again on a new emulator.
+    if [ "$left" != "@" ] && [ "$left" != "$SCREEN" ]; then
+      stop_when_lost
+      echo "A test of shard $shard left the screen at $left. The run asked for $SCREEN."
+      code=1
+    fi
   fi
   if [ "$code" -eq 0 ]; then touch "shard-results/$shard/passed"; else status=1; fi
 done

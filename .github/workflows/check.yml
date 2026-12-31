@@ -680,6 +680,7 @@ jobs:
             scripts/emulator_alive.sh
             scripts/limit.sh 1200 "The device tests of part ${{ matrix.part }}" scripts/run_device_tests.sh ${{ matrix.api }} 8 ${{ matrix.part }}
             python3 scripts/check_test_times.py shard-results
+            if [ "${{ matrix.part }}" = 1 ] || [ "${{ matrix.part }}" = 5 ]; then scripts/emulator_alive.sh; fi
             if [ "${{ matrix.part }}" = 1 ]; then scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh; fi
             if [ "${{ matrix.part }}" = 5 ]; then scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh; fi
       - name: Upload device reports and screenshots

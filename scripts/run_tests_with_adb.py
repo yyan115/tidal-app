@@ -26,6 +26,10 @@ Each loss is written down with the test that ran (scripts/lost_emulators.py).
 Usage: scripts/run_tests_with_adb.py [NAME=VALUE...]
 Each NAME=VALUE is an argument of the test runner, such as class=io.github.yyan115.opentune.HomeTopTest, and takes the place of the one in app/device-tests.properties.
 The app and the test app are built before, with ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest. The data of the debug app on the device are lost.
+A device that is lost after every test has a result, while the files of the tests are copied, fails nothing and runs no test again. The script says which files are
+missing and writes the loss down as well.
+
+SCREEN_AFTER names a file for the size and the density of the display, as they are after the last test.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
 STORAGE_SECONDS limits the wait for the end of the reading of the storage, 90 when it is not set.
 REST_SECONDS limits the wait for a device at rest, 45 when it is not set.
@@ -392,10 +396,24 @@ class Device:
         return subprocess.Popen(["adb", "shell", f"am instrument -r -w {given} {self.tests}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 stdin=subprocess.DEVNULL, text=True, errors="replace")
 
-    def fetch(self, target: pathlib.Path, seconds: float | None = None) -> None:
-        if self.ask("shell", f"ls {self.folder} 2> /dev/null", seconds=seconds).stdout.strip():
-            target.mkdir(parents=True, exist_ok=True)
-            say(self.ask("pull", f"{self.folder}/.", str(target), seconds=seconds).stdout.strip())
+    def fetch(self, target: pathlib.Path, seconds: float | None = None) -> bool:
+        """Copies the files that the tests wrote. False when they did not all arrive."""
+        listed = self.ask("shell", f"ls {self.folder} 2> /dev/null", seconds=seconds)
+        if listed.returncode == 124 or GONE.search(listed.stdout):
+            return False
+        if not listed.stdout.strip():
+            return True
+        target.mkdir(parents=True, exist_ok=True)
+        pulled = self.ask("pull", f"{self.folder}/.", str(target), seconds=seconds)
+        say(pulled.stdout.strip())
+        return pulled.returncode == 0
+
+    def screen(self) -> str:
+        """The size and the density of the display, as "1080x2400@420". Empty when the device gives no answer."""
+        answers = [self.ask("shell", f"wm {what}", seconds=30) for what in ("size", "density")]
+        if any(answer.returncode != 0 or not answer.stdout.split() for answer in answers):
+            return ""
+        return "@".join(answer.stdout.split()[-1] for answer in answers)
 
 
 class Connection:
@@ -470,6 +488,35 @@ def moment_of_loss(test: str | None, before: list[Case], again: bool = False) ->
     return f"The emulator was lost {'again ' if again else ''}{when}.".replace(PACKAGE, "")
 
 
+def record(device: Device, cases: list[Case], test: str | None, announced: int | None, arguments: list[str], words: str, back: tuple[float, float] | None) -> None:
+    """Writes a loss of the device down in the record of the job."""
+    lost_emulators.add({
+        "run": os.environ.get("GITHUB_RUN_ID", ""), "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""), "android": os.environ.get("API", ""),
+        "start": os.environ.get("EMULATOR_ATTEMPT", ""), "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "test": test,
+        "announced": announced, "adb": words, "back_after": back[0] if back else None, "uptime": back[1] if back else None, "arguments": arguments,
+        "results": [case.record() for case in cases]})
+
+
+def fetch_after_the_tests(device: Device, cases: list[Case], announced: int | None, arguments: list[str]) -> bool:
+    """Fetches the files that the tests wrote, and returns whether the device still answers. Every test has its result by now, so a device that is lost here takes
+    only the files with it. No test runs again for them, and the loss fails nothing."""
+    target = FILES / device.serial
+    if device.fetch(target, seconds=180):
+        return True
+    ended = time.monotonic()
+    words = device.ask("get-state", seconds=LOSS_SECONDS).stdout.strip()
+    back = device.comes_back(ended)
+    if back and device.fetch(target, seconds=180):
+        return True
+    record(device, cases, "the copy of the files", announced, arguments, words, back)
+    line = "Every test has a result. Files that the tests wrote, such as pictures, are missing, because the emulator did not give them."
+    say(f"::warning title=Missing files::{line}")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            summary.write(f"### Missing files\n\n{line}\n\n")
+    return False
+
+
 def report_loss(device: Device, kept: list[Case], run: Run, announced: int | None, arguments: list[str]) -> int:
     """Writes down that the device was lost, in the record of the job, its summary and its log, and returns the code of the script. The tests of kept had their result on
     an earlier emulator, and those of the run on this one."""
@@ -480,10 +527,7 @@ def report_loss(device: Device, kept: list[Case], run: Run, announced: int | Non
     back = device.comes_back(ended)
     failed = any(case.outcome == "failed" for case in cases) or os.environ.get("EARLIER_FAILURE") == "1"
     again = attempt == "1" and not failed
-    lost_emulators.add({
-        "run": os.environ.get("GITHUB_RUN_ID", ""), "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""), "android": os.environ.get("API", ""), "start": attempt,
-        "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "test": ran.full_name if ran else None, "announced": announced, "adb": words,
-        "back_after": back[0] if back else None, "uptime": back[1] if back else None, "arguments": arguments, "results": [case.record() for case in cases]})
+    record(device, cases, ran.full_name if ran else None, announced, arguments, words, back)
     line = moment_of_loss(ran.full_name if ran else None, done, again=attempt == "2")
     whole = repeated or announced is None
     line += (f" {number_of_tests(len(cases))} had a result." if whole else f" {len(cases)} of {announced} tests had a result.") if cases else " No test had a result."
@@ -592,8 +636,11 @@ def main(arguments: list[str]) -> int:
     cases = [*kept, *run.cases]
     skipped = sum(1 for case in cases if case.outcome == "skipped")
     say(f"{len(cases)} tests, {len(failed)} failed, {skipped} skipped")
-    device.fetch(FILES / device.serial)
-    device.uninstall()
+    if os.environ.get("SCREEN_AFTER"):
+        # The job compares it with the screen of the run, also when the device is lost while the files are copied.
+        pathlib.Path(os.environ["SCREEN_AFTER"]).write_text(device.screen(), encoding="utf-8")
+    if fetch_after_the_tests(device, cases, loss["announced"] if loss else run.announced, arguments):
+        device.uninstall()
     fault = " ".join(words for words in (run.fault() if left != 0 else "", ended) if words)
     if loss:
         say(notes["lost emulator"])

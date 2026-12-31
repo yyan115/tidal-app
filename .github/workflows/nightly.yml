@@ -189,6 +189,7 @@ jobs:
             scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh ${{ matrix.api }} 2 $PART || code=$?
             [ -f build-log/emulator-ready ] || exit "$code"
             [ "${PART:-2}" = 2 ] || exit "$code"
+            [ "$code" -ne 0 ] || scripts/emulator_alive.sh
             scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh || code=1
             scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh || code=1
             exit "$code"
