@@ -30,6 +30,9 @@ class LeadInSinkTest {
     private class Library(private val opened: OpenedOutputs) : InvocationHandler {
         val got = mutableListOf<Got>()
 
+        /** The samples to cut from the start of each stream that was set up. */
+        val cuts = mutableListOf<Int>()
+
         /** What the next empty buffer opens: a bit-perfect output, another output, or nothing. */
         var opens: Boolean? = null
         var ready = true
@@ -39,6 +42,9 @@ class LeadInSinkTest {
 
         override fun invoke(proxy: Any, method: Method, args: Array<out Any?>?): Any? {
             when (method.name) {
+                "configure" ->
+                    cuts += (args!![0] as AudioSink.AudioSinkConfig).format.encoderDelay
+
                 "handleDiscontinuity", "flush", "reset" ->
                     got +=
                         Got(method.name, ByteArray(0), 0, null)
@@ -228,12 +234,14 @@ class LeadInSinkTest {
         assertEquals(listOf("empty", "audio"), f.what())
     }
 
-    @Test fun aSongWithSamplesToCutGetsNoSilence() {
+    @Test fun aSongWithSamplesToCutIsSetUpWithoutTheCutForItsSilence() {
         val f = Fixture()
         f.song(delay = 576)
         f.library.opens = true
         assertTrue(f.sink.handleBuffer(audio(), START_US, 1))
-        assertEquals(listOf("empty", "audio"), f.what())
+        assertEquals(listOf("empty", "handleDiscontinuity", "audio", "audio"), f.what())
+        // The stream with its cut, without it for the silence, and with it for the song.
+        assertEquals(listOf(576, 0, 576), f.library.cuts)
     }
 
     @Test fun anOutputThatOpenedForEarlierAudioGetsNoSilenceLater() {

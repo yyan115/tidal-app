@@ -193,7 +193,7 @@ class PlatformOutputs(
         } else {
             sink
         }
-        return TurnSink(LeadInSink(whole, waiting))
+        return TurnSink(LeadInSink(whole, waiting) { control()?.on() == true })
     }
 
     /**
