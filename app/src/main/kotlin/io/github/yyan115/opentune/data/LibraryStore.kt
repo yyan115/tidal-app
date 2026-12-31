@@ -4,8 +4,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
+import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.JsonCodec
@@ -62,8 +64,14 @@ const val PLAY_PAGE = 500
  */
 const val LIBRARY_VERSION = 8
 
-class LibraryStore(context: Context, databaseName: String = "library.db") :
-    SQLiteOpenHelper(context, databaseName, null, LIBRARY_VERSION) {
+class LibraryStore internal constructor(
+    context: Context,
+    databaseName: String,
+    private val damage: LibraryDamage
+) : SQLiteOpenHelper(context, databaseName, null, LIBRARY_VERSION, damage) {
+    constructor(context: Context, databaseName: String = "library.db") :
+        this(context, databaseName, LibraryDamage.of(context, databaseName))
+
     private val appContext = context.applicationContext
     private val artworkDirectory = File(context.applicationContext.filesDir, "artwork")
     private val revision = MutableStateFlow(0L)
@@ -79,6 +87,53 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
     val filing = Any()
 
     private val waiting = WaitingSongs { readableDatabase }
+
+    /** Whether something may be missing after a damage, and the listener has not been told yet. */
+    val damaged: Boolean get() = damage.untold
+
+    /** Whether the library is damaged and closed until its repair, see [LibraryDamage]. */
+    val waits: Boolean get() = damage.waits
+
+    /** Called when a library that was damaged is in use again. */
+    internal var repaired: () -> Unit = {}
+
+    /** The database that was opened last. */
+    private var opened: SQLiteDatabase? = null
+
+    init {
+        damage.found = { revision.value++ }
+    }
+
+    fun damageTold() = damage.told()
+
+    /** Removes the damaged files that nothing came out of. */
+    fun forgetDamaged() = damage.forgetKept()
+
+    // Every read and every write gets its database here.
+    override fun getReadableDatabase(): SQLiteDatabase = usable { super.getReadableDatabase() }
+
+    override fun getWritableDatabase(): SQLiteDatabase = usable { super.getWritableDatabase() }
+
+    @Synchronized
+    private fun usable(open: () -> SQLiteDatabase): SQLiteDatabase {
+        repairIfDamaged()
+        return try {
+            open()
+        } catch (error: SQLiteDatabaseCorruptException) {
+            //noinspection SilentCatch: the damage was written when Android reported it
+            repairIfDamaged()
+            open()
+        }
+    }
+
+    private fun repairIfDamaged() {
+        // A change that runs ends in the file that it began in.
+        if (!damage.waits || opened?.let { it.isOpen && it.inTransaction() } == true) return
+        close()
+        damage.repair(appContext.getString(R.string.type_playlist), ::onCreate)
+        revision.value++
+        repaired()
+    }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE tracks (id TEXT PRIMARY KEY, payload TEXT NOT NULL, favorite INTEGER NOT NULL DEFAULT 0, played INTEGER NOT NULL DEFAULT 0)"
@@ -97,6 +152,7 @@ class LibraryStore(context: Context, databaseName: String = "library.db") :
         createDownloadQueueTables(db)
     }
     override fun onConfigure(db: SQLiteDatabase) {
+        opened = db
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
     }

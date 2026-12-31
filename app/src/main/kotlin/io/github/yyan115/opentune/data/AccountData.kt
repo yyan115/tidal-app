@@ -106,6 +106,15 @@ class AccountData(private val app: OpenTuneApp) {
     }
 
     /**
+     * Called when a damaged library is in use again. A sign-out that could not reach it goes on,
+     * and after that the downloads that wait.
+     */
+    fun libraryIsBack(): Job = scope.launch {
+        turn.withLock { goOn() }
+        app.downloads.goOn()
+    }
+
+    /**
      * Finishes the sign-outs that did not come to their end, except for the one of [signingIn]:
      * its listener is back, and keeps what is theirs.
      */
@@ -161,6 +170,8 @@ class AccountData(private val app: OpenTuneApp) {
         // A sign-out that could not be written to its end is tried again.
         goOn(signingIn = account)
         val last = last()
+        // What the listener before left is in a damaged library until it is repaired.
+        check(last != null || !app.library.waits) { "The damaged library is not repaired." }
         if (last != null) {
             val before = if (last.account == null) unknownBefore(account) else Before.ANOTHER
             check(change(account, last.account, before)) {
@@ -310,6 +321,7 @@ class AccountData(private val app: OpenTuneApp) {
             app.downloads.list.removeFailed()
         }
         steps.run("songs of the account not kept") { app.library.forgetAccount(account, saved) }
+        steps.run("damaged library not removed") { app.library.forgetDamaged() }
         // The files of parts and of streamed audio show nothing of the account to anybody, so a
         // failure to remove them keeps no sign-out and no sign-in waiting. Each start of the app
         // removes the parts that are left.

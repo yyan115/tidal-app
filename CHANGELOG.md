@@ -258,6 +258,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Settings showing Connected to TIDAL after TIDAL ended the session
 - Typed text and open dialogs lost when the theme changes or Android ends the app
 - TIDAL link lost when the screen is built again before the first sign-in ends
+- Library deleted without a message when its file is damaged
 
 ## [0.8.5] - 2026-12-20
 

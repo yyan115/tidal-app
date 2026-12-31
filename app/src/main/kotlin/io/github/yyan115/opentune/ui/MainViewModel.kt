@@ -608,6 +608,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refreshLocal() {
         // A library that cannot be read leaves the lists as they are, and the app stays open.
         val _ = app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lists") { readLocal() }
+        // A library that was damaged tells its watchers, so the lists are read again then.
+        if (withContext(Dispatchers.IO) { app.library.damaged }) {
+            notify(app.getString(R.string.notify_library_damaged), waits = true)
+            withContext(Dispatchers.IO) { app.library.damageTold() }
+        }
     }
 
     private suspend fun readLocal() {

@@ -80,7 +80,9 @@ open class OpenTuneApp :
 
     /** Whether a song plays now. The player of a music video is paused then. */
     @Volatile var songPlays = false
-    val library by lazy { LibraryStore(this) }
+    val library by lazy {
+        LibraryStore(this).also { it.repaired = { val _ = account.libraryIsBack() } }
+    }
 
     /**
      * Work that has to finish after the player service ended, such as the record of the last play
