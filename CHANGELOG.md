@@ -239,6 +239,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Song played with fewer bits on Bit-perfect USB output after a move of the position
 - Song losing Bit-perfect USB output when a paused music video is moved
 - FLAC files with very short blocks never starting
+- Fade-in at the start of some MP3 and AAC songs on Bit-perfect USB output
 
 ## [0.8.5] - 2026-12-20
 
