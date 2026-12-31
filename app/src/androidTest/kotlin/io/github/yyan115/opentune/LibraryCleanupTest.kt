@@ -79,6 +79,27 @@ class LibraryCleanupTest {
         assertEquals(settings, app.settings.state.value)
     }
 
+    /** A test that closes the library ends what the database keeps for its connection. */
+    @Test fun theRowsArePutBackAfterTheLibraryWasClosed() {
+        // The rule of this test loses its copy with the connection too.
+        cleanup.holdCopy()
+        val library = app.library
+        library.save(played)
+        library.addToPlaylist(library.createPlaylist("Kept").id, played)
+        library.recordPlay(played, 90_000)
+        val tables = listOf("tracks", "playlists", "playlist_tracks", "plays")
+        val before = tables.associateWith(::rows)
+        val rule = LibraryCleanup()
+        asATest(rule) {
+            rule.holdCopy()
+            library.close()
+            library.save(new)
+            library.addToPlaylist(library.createPlaylist("New").id, new)
+            library.clearHistory()
+        }
+        assertEquals(before, tables.associateWith(::rows))
+    }
+
     /**
      * The work of a screen goes on after the screen has closed, until it asks whether it may. Here
      * it writes when the rule has put the rows back. A rule that waits for the work puts them back
