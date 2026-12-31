@@ -2192,31 +2192,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 val onAccount = home == PlaylistHome.Account && app.tidal.signedIn &&
                     !ui.value.settings.offline && queue.none(Track::isFile)
-                val name = if (onAccount) {
+                // The message counts the songs of the playlist, which holds each song once.
+                val (name, count) = if (onAccount) {
                     val playlist = app.tidal.createPlaylist(title.trim())
                     val change = PlaylistChange(playlist, added = true)
                     ui.update {
                         it.copy(playlists = it.playlists + playlist).withPlaylistInFolders(change)
                     }
                     copies.keep(ui.value, LibraryList.Playlists, change)
-                    queue.map(Track::id).distinct().chunked(50).forEach {
-                        app.tidal.addToPlaylist(playlist.id, it)
-                    }
-                    playlist.title
+                    val ids = queue.map(Track::id).distinct()
+                    ids.chunked(50).forEach { app.tidal.addToPlaylist(playlist.id, it) }
+                    playlist.title to ids.size
                 } else {
                     // All of the queue is stored, or nothing: a message that says the playlist
                     // was not saved leaves none behind.
-                    val saved = app.library.addAllToPlaylist(queue) {
+                    val playlist = app.library.addAllToPlaylist(queue) {
                         app.library.createPlaylist(title)
                     }
                     val _ = tapped.trySend(Unit)
-                    saved.title
+                    playlist.title to app.library.playlistTracks(playlist.id).size
                 }
                 notify(
                     app.resources.getQuantityString(
                         R.plurals.notify_queue_saved,
-                        queue.size,
-                        queue.size,
+                        count,
+                        count,
                         name
                     )
                 )
