@@ -35,6 +35,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackFaultsTest {
+    @get:Rule(order = -4)
+    val widget = PlacedWidget()
+
     @get:Rule(order = -3)
     val emptyPlayer = EmptyPlayer()
 
@@ -42,6 +45,7 @@ class PlaybackFaultsTest {
     val cleanup = LibraryCleanup()
 
     @get:Rule val screen = createAndroidComposeRule<MainActivity>()
+
     private val app get() = screen.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
     private var since = 0L

@@ -12,8 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import okhttp3.Request
 
 /** The picture at [address], or null when it may not be loaded or cannot be read. */
@@ -48,7 +46,7 @@ internal class WidgetCover(
     private val worker: CoroutineDispatcher = Dispatchers.IO,
     private val save: (ByteArray?) -> Unit
 ) {
-    private val saving = Mutex()
+    private val saving = Any()
     private var running: Job? = null
 
     /** Shows the picture at [address], which is a file or an https address. */
@@ -58,10 +56,16 @@ internal class WidgetCover(
             val bytes = address?.takeIf { it.startsWith("https://") || it.startsWith("file:") }
                 ?.let(read)
             // One picture is written at a time, and only while its song is the last one.
-            saving.withLock {
+            synchronized(saving) {
                 ensureActive()
                 save(bytes)
             }
         }
+    }
+
+    /** Drops the picture on its way and the one that is kept, at once, before the player ends. */
+    fun end() {
+        running?.cancel()
+        synchronized(saving) { save(null) }
     }
 }

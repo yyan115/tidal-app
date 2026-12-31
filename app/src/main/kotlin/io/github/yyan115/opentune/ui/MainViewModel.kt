@@ -80,6 +80,7 @@ import io.github.yyan115.opentune.playback.asOfflineMode
 import io.github.yyan115.opentune.playback.manualMarks
 import io.github.yyan115.opentune.playback.newQueue
 import io.github.yyan115.opentune.playback.orderOfPlay
+import io.github.yyan115.opentune.playback.pausesAtThePress
 import io.github.yyan115.opentune.playback.playableNow
 import io.github.yyan115.opentune.playback.playedLately
 import io.github.yyan115.opentune.playback.removeSongsArgs

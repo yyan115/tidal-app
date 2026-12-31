@@ -20,6 +20,9 @@ import java.io.File
  */
 object WidgetState {
     private const val FILE = "widget"
+
+    // The cover is written in the background while the widget is drawn on the main thread.
+    private val cover = Any()
     private fun preferences(context: Context) =
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
     private fun artwork(context: Context) = File(context.filesDir, "widget-artwork.png")
@@ -68,7 +71,7 @@ object WidgetState {
         val target = artwork(context)
         if (bytes == null) {
             // There is no file when the song before had no cover either.
-            val _ = target.delete()
+            synchronized(cover) { val _ = target.delete() }
             return
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -82,17 +85,19 @@ object WidgetState {
             BitmapFactory.Options().apply { inSampleSize = sample }
         )
             ?: return
-        val whole = target.outputStream().use {
-            bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it)
-        }
-        if (!whole) {
-            val _ = target.delete()
+        synchronized(cover) {
+            val whole = target.outputStream().use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 90, it)
+            }
+            if (!whole) {
+                val _ = target.delete()
+            }
         }
         bitmap.recycle()
     }
 
-    fun artworkBitmap(context: Context) = artwork(context).takeIf(File::isFile)?.let {
-        BitmapFactory.decodeFile(it.path)
+    fun artworkBitmap(context: Context) = synchronized(cover) {
+        artwork(context).takeIf(File::isFile)?.let { BitmapFactory.decodeFile(it.path) }
     }
     private const val ARTWORK_SIZE = 192
 }
@@ -105,14 +110,25 @@ class NowPlayingWidget : AppWidgetProvider() {
         appWidgetIds: IntArray
     ) {
         appWidgetIds.forEach { appWidgetManager.updateAppWidget(it, views(context)) }
+        // A widget that was just put on the home screen has no cover yet.
+        onPlaced?.invoke()
     }
 
     companion object {
+        /** Set by the playback service while it runs, to load the cover for a new widget. */
+        @Volatile internal var onPlaced: (() -> Unit)? = null
+
+        /** Whether a widget is on the home screen. */
+        fun isPlaced(context: Context) = ids(context, AppWidgetManager.getInstance(context))
+            .isNotEmpty()
+
+        private fun ids(context: Context, manager: AppWidgetManager) =
+            manager.getAppWidgetIds(ComponentName(context, NowPlayingWidget::class.java))
+
         /** Redraws every widget on the home screen. */
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(ComponentName(context, NowPlayingWidget::class.java))
-            if (ids.isNotEmpty()) ids.forEach { manager.updateAppWidget(it, views(context)) }
+            ids(context, manager).forEach { manager.updateAppWidget(it, views(context)) }
         }
 
         private fun mediaButton(context: Context, code: Int): PendingIntent {
@@ -132,6 +148,9 @@ class NowPlayingWidget : AppWidgetProvider() {
 
         fun views(context: Context): RemoteViews {
             val snapshot = WidgetState.read(context)
+            // Android can end the app while a song plays, and nothing changes what was written
+            // then. So the sign of pause holds only while the player service runs.
+            val playing = snapshot?.playing == true && PlaybackService.openSession != null
             return RemoteViews(context.packageName, R.layout.widget_now_playing).apply {
                 setTextViewText(
                     R.id.widget_title,
@@ -152,7 +171,7 @@ class NowPlayingWidget : AppWidgetProvider() {
                     ?: setImageViewResource(R.id.widget_artwork, R.drawable.ic_launcher_foreground)
                 setImageViewResource(
                     R.id.widget_play,
-                    if (snapshot?.playing == true) {
+                    if (playing) {
                         R.drawable.ic_widget_pause
                     } else {
                         R.drawable.ic_widget_play

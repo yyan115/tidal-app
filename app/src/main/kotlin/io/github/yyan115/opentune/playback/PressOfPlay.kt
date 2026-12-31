@@ -1,4 +1,4 @@
-package io.github.yyan115.opentune.ui
+package io.github.yyan115.opentune.playback
 
 import androidx.annotation.OptIn
 import androidx.media3.common.Player

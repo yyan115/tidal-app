@@ -33,6 +33,7 @@ import androidx.media3.ui.compose.state.rememberPlayPauseButtonState
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.data.logLine
+import io.github.yyan115.opentune.playback.pausesAtThePress
 import kotlinx.coroutines.delay
 
 private tailrec fun Context.findActivity(): ComponentActivity? = when (this) {

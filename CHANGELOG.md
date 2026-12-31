@@ -263,6 +263,10 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - First press of Play after a finished queue staying silent
 - Saved queue lost after a sign-out in the moment in which the app was opened
 - First of two songs lost when they were added while a long list was prepared
+- Widget showing play while a song loads, although the press paused it
+- Widget showing pause after the app was ended while it played
+- Last cover staying on the widget beside "Nothing playing"
+- Cover of every song loaded for the widget while no widget was on the home screen
 
 ## [0.8.5] - 2026-12-20
 
