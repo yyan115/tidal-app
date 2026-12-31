@@ -133,7 +133,7 @@ class PlaybackFeaturesTest {
     }
 
     @Test fun equalizerCanBeSwitchedOnWhilePlaying() {
-        val info = EqualizerInfo.read {
+        val info = EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {
             throw AssertionError("The equalizer of the emulator could not be read", it)
         }
         assertNotNull("The emulator should provide the built-in equalizer", info)

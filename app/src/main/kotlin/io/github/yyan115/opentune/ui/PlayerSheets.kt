@@ -143,7 +143,7 @@ private const val VISIBLE_ENTRIES = 4.5f
 fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val info = remember {
-        EqualizerInfo.read {
+        EqualizerInfo.read(context) {
             context.logFault(
                 io.github.yyan115.opentune.data.Fault.EQUALIZER_FAILED,
                 "bands not read",
