@@ -192,7 +192,7 @@ exit 0""")
         create = next(call for call in self.calls() if call.startswith("avdmanager"))
         self.assertEqual("avdmanager create avd --force --name test --package system-images;android-37.0;google_apis;x86_64", create)
         start = next(call for call in self.calls() if call.startswith("emulator"))
-        for option in ("-avd test", "-port 5554", "-no-window", "-gpu swiftshader_indirect", "-no-snapshot", "-noaudio", "-no-boot-anim", "-camera-back none"):
+        for option in ("-avd test", "-port 5554", "-no-window", "-gpu swiftshader_indirect", "-feature -HostComposition", "-no-snapshot", "-noaudio", "-no-boot-anim", "-camera-back none"):
             self.assertIn(option, start)
         self.assertEqual(["hw.lcd.width=320", "hw.cpu.ncore=4", "hw.ramSize=2048M", "disk.dataPartition.size=6G"], (self.root / "avd/test.avd/config.ini").read_text().split())
         # The version that the tools of the runner cannot read is corrected before the start.
