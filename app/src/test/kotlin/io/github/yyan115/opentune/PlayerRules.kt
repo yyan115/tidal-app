@@ -204,8 +204,9 @@ class PlayerRules(private val h: PlayerHarness) {
 
                 saved.index != a.index -> "the saved place ${saved.index} is not ${a.index}"
 
-                saved.positionMs != a.positionMs ->
-                    "the saved position ${saved.positionMs} is not ${a.positionMs}"
+                // A queue that has played to its end starts its last song again.
+                saved.positionMs != if (a.state == Player.STATE_ENDED) 0 else a.positionMs ->
+                    "the saved position ${saved.positionMs} is not that of ${a.positionMs}"
 
                 saved.shuffle != a.shuffle || saved.repeat != a.repeat ->
                     "shuffle ${saved.shuffle} and repeat ${saved.repeat} were saved, not ${a.shuffle} and ${a.repeat}"

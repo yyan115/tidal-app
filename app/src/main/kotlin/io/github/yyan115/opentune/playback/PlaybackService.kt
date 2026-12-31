@@ -258,7 +258,9 @@ class PlaybackService : MediaLibraryService() {
         AutoplayListener(app, player, scope, ProcessorLock(this, "autoplay"))
     }
     private val queueSaver by lazy {
-        QueueSaver(player, scope, SavedQueueFiles(this)) { shuffled.orderToComeBackTo }
+        QueueSaver(player, scope, SavedQueueFiles(this), lasting = app.background) {
+            shuffled.orderToComeBackTo
+        }
     }
     private var queueHeld = false
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
