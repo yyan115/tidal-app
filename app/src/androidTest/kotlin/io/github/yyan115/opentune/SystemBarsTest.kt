@@ -191,10 +191,11 @@ class SystemBarsTest {
 
     /**
      * What [find] still finds once the screen has come to rest. A window learns of a new bar a
-     * moment before its controls move, so what is found is looked for again.
+     * moment before its controls move, so what is found is looked for again. Android 12L took more
+     * than three seconds for that after a turn.
      */
     private fun lasting(find: () -> List<String>): List<String> {
-        val _ = runCatching { compose.waitUntil(3_000) { find().isEmpty() } }
+        val _ = runCatching { compose.waitUntil(15_000) { find().isEmpty() } }
         return find()
     }
 

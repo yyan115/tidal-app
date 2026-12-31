@@ -354,6 +354,11 @@ class SeekInEveryKindTest {
     private fun taken(output: RecordedOutput) =
         TakenSound(output.bytes(), output.encoding, output.rate)
 
+    /** The place in ms that the player is at, which the seek bar shows. */
+    private fun place(): Long = compose.runOnIdle {
+        checkNotNull(PlaybackService.openSession).player.currentPosition
+    }
+
     /** A tap on the line of the seek bar, at [share] of its length. */
     private fun tapOnTheSeekBar(share: Float) {
         compose.waitUntil(10_000) {
@@ -635,9 +640,10 @@ class SeekInEveryKindTest {
     // Fixes: Seek bar without effect in songs downloaded in AAC
     @Test fun theButtonBackStartsADownloadOfAacAgain() {
         start(listOf(own("back.m4a", high)), offline = true)
-        // The button starts the song again only after its first seconds, so four of them are heard.
-        // The output of Android 11 takes the sound more than a second before that.
-        compose.waitUntil(20_000) { outputs.last().playedMs() >= 4_000 }
+        // The button starts the song again only when the player is behind its first seconds, so the
+        // player is asked for its place. The output can be nearly two seconds ahead of that place,
+        // as on the emulators of Android 11 and 12.
+        compose.waitUntil(20_000) { place() >= 4_000 }
         val before = outputs.size
         val again = runCatching {
             compose.runOnIdle { model.previous() }
@@ -645,10 +651,7 @@ class SeekInEveryKindTest {
                 outputs.size > before && taken(outputs.last()).samples >= 44_100
             }
         }.isSuccess
-        val at = compose.runOnIdle {
-            checkNotNull(PlaybackService.openSession).player.currentPosition
-        }
-        assertTrue("The song went on at $at ms", again && moves.last() == 0L)
+        assertTrue("The song went on at ${place()} ms", again && moves.last() == 0L)
         val heard = taken(outputs.last())
         val start = find(heard, decoded(high), 0..LATEST, Kind.AAC_HIGH.started)
         assertTrue("The sound after the button is not the start of the song", start == 0)
