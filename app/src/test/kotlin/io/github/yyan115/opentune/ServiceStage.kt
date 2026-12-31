@@ -140,6 +140,11 @@ class ServiceStage : ExternalResource() {
         }
     }
 
+    /** Gives the service a start, as Android does for a button of the widget or of a headset. */
+    fun start(button: Intent) {
+        val _ = service.get().onStartCommand(button, 0, 1)
+    }
+
     /** Plays [tracks] as a tap on the first one does, and waits until it is heard. */
     fun play(tracks: List<Track>) {
         model.play(tracks)
