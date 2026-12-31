@@ -372,8 +372,9 @@ jobs:
             app/build/reports/tests/
 
   # The runs that take too long for the checks of a pull request. The player gets random actions from 2,000 seeds that no earlier night had, and every order of its events
-  # up to five instead of three. The whole app gets 300 random orders of what a listener and Android do to it. The outputs and the bit-perfect connection get every order
-  # of their events up to seven instead of six, and random orders from the seed of the night. The downloads go through 2,000 random orders of events from the same seeds.
+  # up to five instead of three. The whole app gets 300 random orders of what a listener and Android do to it, and a healthy library with an account 240 of what its
+  # listener does. The outputs and the bit-perfect connection get every order of their events up to seven instead of six, and random orders from the seed of the night.
+  # The downloads go through 2,000 random orders of events from the same seeds.
   # The checks of the threads take more scenarios, those of the stress tests from the same seed, and run with Android too. A failure names its seed
   # or the order of its events, and the variable of the test repeats it, as in PLAYER_SEED=7 ./gradlew :app:testDebugUnitTest --tests '*.PlayerRandomRunsTest'.
   long-runs:
@@ -398,7 +399,7 @@ jobs:
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
-      - name: Run the player, the outputs and the threads for longer
+      - name: Run the player, the outputs, the threads and the library for longer
         env:
           SEED: ${{ inputs.seed || github.run_id }}
           OUTPUT_WALK_LENGTH: '7'
@@ -412,9 +413,10 @@ jobs:
           export PLAYER_SEED="$(seq -s, "$SEED" "$((SEED + 1999))")"
           export DOWNLOAD_SEED="$PLAYER_SEED"
           export APP_ORDER_SEED="$(seq -s, "$SEED" "$((SEED + 299))")"
+          export HEALTHY_SEED="$(seq -s, "$SEED" "$((SEED + 239))")"
           export OUTPUT_WALK_SEED="$SEED" CONNECTION_WALK_SEED="$SEED" LINCHECK_SEED="$SEED"
           status=0
-          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRuns*' --tests '*.PlayerAppRuns*' --tests '*.OutputWalk*' --tests '*.ConnectionWalk*' --tests '*.DownloadOrders*' :app:threadChecks || status=1
+          scripts/gradle_with_retry.sh --no-daemon --continue :app:testDebugUnitTest --tests '*.PlayerRandomRuns*' --tests '*.PlayerAppRuns*' --tests '*.OutputWalk*' --tests '*.ConnectionWalk*' --tests '*.DownloadOrders*' --tests '*.HealthyLibrary*' :app:threadChecks || status=1
           mkdir -p long-results && cp -r app/build/test-results long-results/first
           exit "$status"
       # The walk makes a player for each of its 130,000 orders, and the test tools of Android get slower with every player of a process and give up before the last one.

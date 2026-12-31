@@ -38,7 +38,8 @@ class SharesTest {
             listOf(OutputWalkTest().share, OutputWalkSecondTest().share),
             listOf(ConnectionWalkTest().share, ConnectionWalkSecondTest().share),
             listOf(PlayerRandomRunsTest().share, PlayerRandomRunsSecondTest().share),
-            listOf(DamagedLibraryFaultsTest().share, DamagedLibrarySecondFaultsTest().share)
+            listOf(DamagedLibraryFaultsTest().share, DamagedLibrarySecondFaultsTest().share),
+            listOf(HealthyLibraryOrdersTest().share, HealthyLibrarySecondOrdersTest().share)
         )
         for (shares in walks) assertEquals((0 until SHARES).toList(), shares)
     }
