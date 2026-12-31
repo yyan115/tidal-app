@@ -393,8 +393,8 @@ class ChangedTests(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("No test was added or changed", done.stdout)
         output = dict(line.split("=", 1) for line in (folder / "output").read_text().splitlines())
-        self.assertEqual({"unit_count": "0", "device_count": "0", "unit_parts": "[]", "device_parts": "[]", "api": "34", "screen": "720x1280@320"},
-                         {key: output[key] for key in ("unit_count", "device_count", "unit_parts", "device_parts", "api", "screen")})
+        self.assertEqual({"unit_count": "0", "device_count": "0", "once_count": "0", "unit_parts": "[]", "device_jobs": "[]", "once_jobs": "[]"},
+                         {key: output[key] for key in ("unit_count", "device_count", "once_count", "unit_parts", "device_jobs", "once_jobs")})
         self.assertIn("No test was added or changed", (folder / "summary").read_text())
 
 
@@ -478,9 +478,11 @@ class Plan(unittest.TestCase):
         names = [f"io.A#t{number:02d}" for number in range(fit + 2)]
         plan = changed_tests.plan(self.found(device={name: "new test" for name in names}), 1)
         output = changed_tests.outputs(plan)
-        self.assertEqual("[1, 2]", output["device_parts"])
+        jobs = json.loads(output["device_jobs"])
+        self.assertEqual([{"part": part, "api": "30", "screen": "1080x2400@420", "runs": 10} for part in (1, 2)], jobs)
         half = len(names) // 2
-        self.assertEqual({"1": " ".join(names[:half]), "2": " ".join(names[half:])}, json.loads(output["device_tests"]))
+        texts = json.loads(output["device_tests"])
+        self.assertEqual({"1": " ".join(names[:half]), "2": " ".join(names[half:])}, {number: texts[number] for number in ("1", "2")})
         self.assertEqual(("0", "[]", "{}"), (output["unit_count"], output["unit_parts"], output["unit_tests"]))
         self.assertTrue(all("\n" not in value for value in output.values()))
 
@@ -522,6 +524,77 @@ class Plan(unittest.TestCase):
         with self.assertRaises(SystemExit) as raised:
             changed_tests.plan(found, 0, "33")
         self.assertIn("Android 33 does not run io.A#usb", str(raised.exception))
+
+    def once(self, plan: dict) -> dict[str, list[str]]:
+        """The tests that the single runs give each version."""
+        texts = plan["device"]["texts"]
+        found: dict[str, list[str]] = collections.defaultdict(list)
+        for job in plan["device"]["jobs"]["once"]:
+            found[job["api"]] += texts[job["part"] - 1].split()
+        return dict(found)
+
+    def test_every_version_but_the_one_of_the_ten_runs_runs_each_device_test_once(self):
+        names = ["io.A#a", "io.A#b"]
+        plan = changed_tests.plan(self.found(device={name: "new test" for name in names}), 3)
+        self.assertEqual("32", plan["device"]["api"])
+        others = [version for version in changed_tests.VERSIONS if version != "32"]
+        self.assertEqual({version: names for version in others}, self.once(plan))
+        self.assertEqual({1}, {job["runs"] for job in plan["device"]["jobs"]["once"]})
+        self.assertEqual({10}, {job["runs"] for job in plan["device"]["jobs"]["device"]})
+        # The versions after the one of the turn come first, and the screens go on in turn, so that the change meets every screen.
+        self.assertEqual(["33", "34", "35", "36", "37.0", "29", "30", "31"], [job["api"] for job in plan["device"]["jobs"]["once"]])
+        screens = [job["screen"] for job in plan["device"]["jobs"]["once"]]
+        self.assertEqual(changed_tests.screen_for(3), plan["device"]["screen"])
+        self.assertEqual([changed_tests.screen_for(4 + step) for step in range(8)], screens)
+        self.assertEqual(set(changed_tests.SCREENS), set(screens))
+        # The tests of the versions are the same, so their jobs run the part of the ten runs.
+        self.assertEqual(1, len(plan["device"]["texts"]))
+
+    def test_a_test_runs_once_only_on_the_versions_that_its_sdk_suppress_allows(self):
+        found = self.found(device={"io.A#plain": "new test", "io.A#usb": "new test"})
+        found.versions = {"io.A#usb": (34, 999)}
+        plan = changed_tests.plan(found, 0)
+        self.assertEqual("34", plan["device"]["api"])
+        given = self.once(plan)
+        self.assertEqual(sorted(set(changed_tests.VERSIONS) - {"34"}), sorted(given))
+        for version, names in given.items():
+            self.assertEqual(["io.A#plain"] + (["io.A#usb"] if float(version) >= 34 else []), names, version)
+
+    def test_the_screen_that_a_run_by_hand_names_is_that_of_every_run_and_its_version_has_no_single_runs(self):
+        found = self.found(device={"io.A#a": "new test"})
+        plan = changed_tests.plan(found, 0, None, "1600x2560@320")
+        self.assertEqual({"1600x2560@320"}, {job["screen"] for kind in ("device", "once") for job in plan["device"]["jobs"][kind]})
+        plan = changed_tests.plan(found, 0, "36")
+        self.assertEqual([], plan["device"]["jobs"]["once"])
+        self.assertEqual("0", changed_tests.outputs(plan)["once_count"])
+
+    def test_a_long_test_of_one_method_is_shared_by_as_many_single_runs_as_one_run_of_it_needs(self):
+        name, seconds = next(iter(changed_tests.SHARED_DEVICE_SECONDS.items()))
+        shares = math.ceil(seconds / changed_tests.DEVICE_SECONDS_PER_PART)
+        self.assertEqual([f"{name}@{share}of{shares}" for share in range(1, shares + 1)], changed_tests.once_parts([name]))
+        self.assertLess(shares, changed_tests.SHARED_DEVICE_TESTS[name])
+        # The others count a tenth of their ten runs.
+        names = [f"io.A#t{number:03d}" for number in range(changed_tests.DEVICE_SECONDS_PER_PART // 3 + 1)]
+        self.assertEqual(2, len(changed_tests.once_parts(names)))
+        self.assertEqual(1, len(changed_tests.once_parts(names[:-1])))
+
+    def test_the_two_kinds_of_device_jobs_share_the_runners_by_their_numbers(self):
+        total = changed_tests.PARTS_AT_A_TIME["device"]
+        self.assertEqual({"device": total, "once": total}, changed_tests.at_a_time(5, 0))
+        self.assertEqual({"device": total // 9, "once": total - total // 9}, changed_tests.at_a_time(1, 8))
+        for ten, once in ((1, 8), (3, 8), (169, 128), (250, 1), (1, 250)):
+            together = changed_tests.at_a_time(ten, once)
+            self.assertEqual(total, together["device"] + together["once"], (ten, once))
+            self.assertLessEqual(1, min(together.values()), (ten, once))
+
+    def test_the_plan_names_the_tests_the_versions_and_the_tests_of_each_job(self):
+        found = self.found(device={"io.A#a": "new test", "io.A#usb": "new test"})
+        found.versions = {"io.A#usb": (34, 999)}
+        written = changed_tests.written_plan(changed_tests.plan(found, 0))
+        self.assertEqual(["io.A#a", "io.A#usb"], written["tests"])
+        self.assertEqual(changed_tests.VERSIONS, written["versions"])
+        self.assertEqual({"api": "29", "tests": ["io.A#a"]}, next(job for job in written["jobs"] if job["api"] == "29"))
+        self.assertEqual(["36"], changed_tests.written_plan(changed_tests.plan(found, 0, "36"))["versions"])
 
     def test_the_versions_and_the_screens_are_those_of_the_nightly_run_and_every_pair_comes_in_a_row(self):
         nightly = yaml.safe_load((ROOT / ".github/workflows/nightly.yml").read_text(encoding="utf-8"))["jobs"]["device"]["strategy"]["matrix"]
@@ -615,6 +688,10 @@ class Times(unittest.TestCase):
         plan = changed_tests.plan(changed_tests.Found(listed, [], [], [], heavy), 0, "36")
         for kind in ("unit", "device"):
             self.assertLessEqual(len(plan[kind]["parts"]), changed_tests.MAX_PARTS, kind)
+        # A run by hand with no version would run every test once on each other version as well.
+        names = sorted(listed["device"])
+        _, jobs = changed_tests.device_jobs(plan["device"]["parts"], names, {}, 0, "36", None, True)
+        self.assertLessEqual(len(jobs["once"]), changed_tests.MAX_PARTS)
         # No unit part is planned longer than a part may be, and every test runs, as a whole or with all of its shares.
         planned = collections.Counter()
         for part in plan["unit"]["parts"]:

@@ -3,12 +3,14 @@ name: New tests
 # A test that a pull request adds or changes runs many times before the pull request may merge: each unit test 50 times and each device test 10 times. A test that
 # fails one time in ten passes the one run of the other checks nine times in ten, and many runs find it before it reaches main. A test that fails in any run fails the
 # job, and the message names the number of the run. A test that failed is never run again to make it pass.
+# Each of these device tests also runs once on every other Android version of the night, so that none of them reaches main with a fault on a version that it never
+# ran on. A test that @SdkSuppress keeps off a version does not run there, and the last job names every version on which a test never ran.
 # scripts/changed_tests.py lists the tests from the difference between the base and the head of the pull request, and divides them into parts, so that each part fits its
 # time budget. The device tests run on one Android version and one screen of the nightly run, which change with the number of the pull request, so that every version
-# comes in turn with every screen. The next version that runs all of them takes its place when @SdkSuppress keeps one of them off that version. The other checks use a
-# small screen, on which a test that measures wrong by a few dp can pass. The job "New tests, many runs" is the one that a ruleset waits for. It passes at once when no
-# test is listed, and it fails when a part that had to run did not pass.
-# A run by hand compares the branch of the run with a base that it is given.
+# comes in turn with every screen. The next version that runs all of them takes its place when @SdkSuppress keeps one of them off that version. The single runs on
+# the other versions take the other screens in turn. The other checks use a small screen, on which a test that measures wrong by a few dp can pass. The job
+# "New tests, many runs" is the one that a ruleset waits for. It passes at once when no test is listed, and it fails when a part that had to run did not pass.
+# A run by hand compares the branch of the run with a base that it is given. With an Android version it runs the ten runs on that version and no single runs.
 # The pull requests of a stack share these runs. The top runs the tests that any of them adds or changes, in their last form, and the ones below it leave them out. A
 # test that a later change repairs does not stop the stack then, because a whole stack brings the last form to main. The job "New tests, many runs" has another name in a
 # pull request that left them out, so it cannot be merged before the workflow Stack results has reported the check from the run of the top (scripts/stack_run.py).
@@ -27,7 +29,7 @@ on:
         default: main
         type: string
       api:
-        description: The Android version of the device runs, such as 29 or 37.0. The number of the run picks one when it is left out.
+        description: The only Android version of the device runs, such as 29 or 37.0. When it is left out, the number of the run picks the version of the ten runs, and every other version runs each test once.
         required: false
         default: ''
         type: string
@@ -58,16 +60,17 @@ jobs:
       actions: read
     outputs:
       new_tests: ${{ steps.place.outputs.new_tests }}
-      api: ${{ steps.list.outputs.api }}
-      screen: ${{ steps.list.outputs.screen }}
       unit_count: ${{ steps.place.outputs.new_tests == 'skip' && '0' || steps.list.outputs.unit_count }}
       unit_runs: ${{ steps.list.outputs.unit_runs }}
       unit_parts: ${{ steps.list.outputs.unit_parts }}
       unit_tests: ${{ steps.list.outputs.unit_tests }}
       device_count: ${{ steps.place.outputs.new_tests == 'skip' && '0' || steps.list.outputs.device_count }}
-      device_runs: ${{ steps.list.outputs.device_runs }}
-      device_parts: ${{ steps.list.outputs.device_parts }}
+      device_jobs: ${{ steps.list.outputs.device_jobs }}
+      once_count: ${{ steps.place.outputs.new_tests == 'skip' && '0' || steps.list.outputs.once_count }}
+      once_jobs: ${{ steps.list.outputs.once_jobs }}
       device_tests: ${{ steps.list.outputs.device_tests }}
+      device_at_a_time: ${{ steps.list.outputs.device_at_a_time }}
+      once_at_a_time: ${{ steps.list.outputs.once_at_a_time }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -113,7 +116,15 @@ jobs:
             git fetch --no-tags --filter=blob:none origin "refs/heads/$BASE_BRANCH:refs/remotes/origin/$BASE_BRANCH"
             BASE_SHA="$(git rev-parse "refs/remotes/origin/$BASE_BRANCH")"
           fi
-          python3 scripts/changed_tests.py "$BASE_SHA" "$GITHUB_SHA" --number "$NUMBER" ${API:+--api "$API"} ${SCREEN:+--screen "$SCREEN"}
+          python3 scripts/changed_tests.py "$BASE_SHA" "$GITHUB_SHA" --number "$NUMBER" ${API:+--api "$API"} ${SCREEN:+--screen "$SCREEN"} --plan new-tests-plan.json
+      - name: Hand the plan of the device tests to the job that names their versions
+        if: steps.place.outputs.new_tests != 'skip' && steps.list.outputs.device_count != '0'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: new-tests-plan
+          retention-days: 14
+          overwrite: true
+          path: new-tests-plan.json
 
   unit:
     name: New tests, many runs, unit tests part ${{ matrix.part }} of ${{ strategy.job-total }}
@@ -195,23 +206,25 @@ jobs:
       - uses: ./.github/actions/build-for-device-tests
 
   device:
-    name: New tests, many runs, Android ${{ needs.list.outputs.api }} part ${{ matrix.part }} of ${{ strategy.job-total }}
+    name: New tests, many runs, Android ${{ matrix.api }} part ${{ matrix.part }} of ${{ strategy.job-total }}
     needs: list
     if: needs.list.outputs.device_count != '0'
     runs-on: ubuntu-24.04
     # Two starts of the emulator and the runs fit in this time, and a job that stops answering ends here.
     timeout-minutes: 45
-    permissions:
+    permissions: &device-permissions
       contents: read
       # Reads the artifacts of this run, where the build job hands over the apps.
       actions: read
     strategy:
       fail-fast: false
-      # These parts take the longest, so they get nearly all of the 40 runners of the account (PARTS_AT_A_TIME of scripts/changed_tests.py).
-      max-parallel: 36
+      # These parts take the longest, so they get nearly all of the 40 runners of the account. The jobs of the ten runs and those of the single runs
+      # share them by their numbers (at_a_time of scripts/changed_tests.py).
+      max-parallel: ${{ fromJSON(needs.list.outputs.device_at_a_time) }}
       matrix:
-        part: ${{ fromJSON(needs.list.outputs.device_parts) }}
-    steps:
+        include: ${{ fromJSON(needs.list.outputs.device_jobs) }}
+    # The job of the single runs below has these steps too. matrix gives each job its part, its Android version, its screen and its runs.
+    steps: &device-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -246,17 +259,17 @@ jobs:
       # An emulator that does not come up, or that is lost, is started again once, and the runs begin again on it. A test that failed is never run again. The runs of
       # the tests have 20 minutes. FULL_MATRIX lets every test run in its full form, with every row of the screen matrix, so that a test that the checks enable by the
       # Android version, such as the tour of the screens, is not skipped on this version.
-      - name: Run each new or changed device test many times
+      - name: Run each new or changed device test
         id: runs
         uses: ./.github/actions/run-on-emulator
         timeout-minutes: 40
         env:
           REPEAT_TESTS: ${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}
-          REPEAT_RUNS: ${{ needs.list.outputs.device_runs }}
+          REPEAT_RUNS: ${{ matrix.runs }}
           FULL_MATRIX: '1'
-          SCREEN: ${{ needs.list.outputs.screen }}
+          SCREEN: ${{ matrix.screen }}
         with:
-          api-level: ${{ needs.list.outputs.api }}
+          api-level: ${{ matrix.api }}
           # The device of the nightly run. Android limits the size that is set for a test to twice that of the device, and the default is only 320x640.
           profile: pixel_6
           # The runner has four cores. The tests use the emulator and little else, so the emulator gets all four.
@@ -279,28 +292,59 @@ jobs:
             touch build-log/emulator-ready
             BUILD_WAIT_SECONDS=600 scripts/build_in_background.sh wait
             scripts/emulator_alive.sh
-            scripts/limit.sh 1200 "The runs of the device tests" scripts/run_device_tests.sh ${{ needs.list.outputs.api }} 1
+            scripts/limit.sh 1200 "The runs of the device tests" scripts/run_device_tests.sh ${{ matrix.api }} 1
             sleep 3
             grep -h "RepeatRunner: run" logcat/new-tests-part-${{ matrix.part }}-start-*.txt | tail -n 2 || echo "The log of the emulator holds no line of the runs."
       # The parts are planned by the time that each test takes. A test that took much longer than it is counted is named here with the row to write. The log of
       # the runs holds the time of each test that ended, so this names them also when the runs were cut at their limit.
+      # The times of the ten runs are those that the plan counts, so a single run says nothing about them.
       - name: Compare the times of the tests with the plan
-        if: always() && steps.runs.outcome != 'skipped'
+        if: always() && steps.runs.outcome != 'skipped' && matrix.runs != 1
         env:
           REPEAT_TESTS: ${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}
-          REPEAT_RUNS: ${{ needs.list.outputs.device_runs }}
+          REPEAT_RUNS: ${{ matrix.runs }}
         run: python3 scripts/check_repeat_times.py device "$REPEAT_RUNS" $REPEAT_TESTS
+      - name: Note the tests that did not run here
+        if: steps.runs.outcome == 'success'
+        env:
+          API: ${{ matrix.api }}
+          REPEAT_TESTS: ${{ fromJSON(needs.list.outputs.device_tests)[format('{0}', matrix.part)] }}
+        run: python3 scripts/tests_by_version.py note "$API" $REPEAT_TESTS
+      - name: Upload the note
+        if: steps.runs.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: new-tests-ran-${{ matrix.api }}-${{ matrix.part }}-${{ matrix.runs }}
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+          path: ran/
       - name: Upload device reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: new-tests-device-${{ matrix.part }}-results
+          name: new-tests-device-${{ matrix.api }}-${{ matrix.part }}-results
           retention-days: 14
           path: |
             app/build/outputs/androidTest-results/
             shard-results/
             logcat/
             build-log/
+
+  once:
+    # The name is not that of the jobs of the ten runs, so that each kind has its own time budget.
+    name: New tests, many runs, once on Android ${{ matrix.api }} part ${{ matrix.part }}
+    needs: list
+    if: needs.list.outputs.once_count != '0'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions: *device-permissions
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.list.outputs.once_at_a_time) }}
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.once_jobs) }}
+    steps: *device-steps
 
   result:
     name: ${{ github.event_name != 'pull_request' && 'Outside a pull request, ' || needs.list.outputs.new_tests == 'skip' && 'Left to the top of the stack, ' || '' }}New tests, many runs
@@ -309,7 +353,7 @@ jobs:
     # no test needs are skipped, and the job says so. A run that left the tests to the top of its stack has another name, so that it cannot stand for the check, and so
     # has a run by hand, which can compare a branch with any other one. The addition stands in front, because the names of the parts begin with the name of the check, and
     # each has a time budget of its own.
-    needs: [list, unit, build, device]
+    needs: [list, unit, build, device, once]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -326,10 +370,20 @@ jobs:
           LIST: ${{ needs.list.result }}
           UNIT: ${{ needs.unit.result }}
           DEVICE: ${{ needs.device.result }}
+          ONCE: ${{ needs.once.result }}
           UNIT_COUNT: ${{ needs.list.outputs.unit_count }}
           DEVICE_COUNT: ${{ needs.list.outputs.device_count }}
+          ONCE_COUNT: ${{ needs.list.outputs.once_count }}
           NEW_TESTS: ${{ needs.list.outputs.new_tests }}
-        run: python3 scripts/new_tests_result.py "$LIST" "$UNIT" "$DEVICE" "$UNIT_COUNT" "$DEVICE_COUNT" "$NEW_TESTS"
+        run: python3 scripts/new_tests_result.py "$LIST" "$UNIT" "$DEVICE" "$ONCE" "$UNIT_COUNT" "$DEVICE_COUNT" "$ONCE_COUNT" "$NEW_TESTS"
+      # Runs only when every part passed. A test that @SdkSuppress or an assumption kept off a version is named and fails nothing.
+      - name: Name the Android versions on which a test never ran
+        if: needs.list.outputs.device_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern new-tests-plan --pattern 'new-tests-ran-*' --dir ran
+          python3 scripts/tests_by_version.py judge ran
       # The budgets are in .github/time-budgets.json, with the budget of the whole run under the name of this workflow.
       - name: Every job kept within its time budget
         if: always() && needs.list.outputs.new_tests != 'skip'
