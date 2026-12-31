@@ -346,7 +346,7 @@ class LocalPlaybackTest {
         compose.waitUntil(5_000) { outputs.playedMs() > 500 }
         // A seek opens a new output.
         val opened = outputs.opened
-        compose.runOnIdle { model.seek(15_000) }
+        compose.seekFromElsewhere(model, 15_000)
         compose.waitUntil(5_000) { outputs.opened > opened && outputs.playedMs() > 500 }
         assertTrue("The song is at ${model.position.value}", model.position.value in 15_000..25_000)
         compose.runOnIdle { model.togglePlay() }

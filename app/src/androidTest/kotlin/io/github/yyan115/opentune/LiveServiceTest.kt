@@ -263,7 +263,7 @@ class LiveServiceTest {
         val nearEnd = model.state.value.playback.duration - 20_000
         // A seek opens a new output.
         val beforeTheSeek = outputs.opened
-        compose.runOnIdle { model.seek(nearEnd) }
+        compose.seekFromElsewhere(model, nearEnd)
         compose.waitUntil(10_000) { outputs.opened > beforeTheSeek && outputs.playedMs() > 500 }
         assertTrue("The song is at ${model.position.value}", model.position.value >= nearEnd)
         assertTrue(model.state.value.playback.playing)
