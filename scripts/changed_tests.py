@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Lists the tests that a pull request adds or changes, and divides them into the parts of the job "New tests, many runs".
 
-A new or changed test runs many times before a pull request may merge: each unit test 50 times, each device test 10 times. The script reads the
+A new or changed test runs many times before a pull request may merge: each unit test 50 times, each device test 10 times. Each device test also
+runs once on every other Android version of the night, so that it cannot break on a version that it never ran on. The script reads the
 Kotlin files of the tests at the base and at the head of the pull request, and lists a test when
 - it is new, or its text differs from the text at the base (a difference of layout or of a comment is none),
 - a member that sets up every test of its class changed, such as @Before, @After, @Rule, a companion object or the header of the class,
@@ -20,10 +21,12 @@ seconds of a test that neither names), so that each part ends within the time of
 several parts, and whole unit tests fill the room that a share leaves in its part. The job of a part compares the times with these
 (scripts/check_repeat_times.py).
 
-Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN]
-BASE and HEAD are commits. The Android version and the screen of the device runs come from N, by turns (see VERSIONS and SCREENS). When @SdkSuppress keeps a
-listed test off that version, the next one that runs all of them takes its place. --api and --screen set them, and a listed test that the version does not run
-fails the script. The other checks of a pull request use a small screen on which a dp is a pixel, and a test that measures wrong by a few dp passes there and
+Usage: scripts/changed_tests.py BASE HEAD [--number N] [--api VERSION] [--screen SCREEN] [--plan FILE]
+BASE and HEAD are commits. The Android version and the screen of the ten device runs come from N, by turns (see VERSIONS and SCREENS). When @SdkSuppress
+keeps a listed test off that version, the next one that runs all of them takes its place. The single runs on the other versions leave out on each version
+the tests that their @SdkSuppress keeps off it, and take the screens in turn from the screen of the ten runs. --api asks for that one version alone, as a run
+by hand does, --screen sets the screen of every run, and a listed test that the version of --api does not run fails the script. --plan writes the jobs of the
+device tests to a file, from which the run names the versions on which a test never ran (scripts/tests_by_version.py). The other checks of a pull request use a small screen on which a dp is a pixel, and a test that measures wrong by a few dp passes there and
 fails at night. The script prints what it found and why. It writes the plan to the file that GITHUB_OUTPUT names and a table to GITHUB_STEP_SUMMARY, when
 they are set. A file that it cannot read fails it, and so does a list that needs more parts than MAX_PARTS.
 """
@@ -106,8 +109,8 @@ PICTURE_TESTS = "io.github.yyan115.opentune.pictures."
 # The number of parts of a kind that a run may have. A change of a helper that every test uses lists every test and cannot be split, so the number is
 # far above the runners of the account. GitHub starts at most 256 jobs for one job of a workflow.
 MAX_PARTS = 250
-# The parts of each kind that run at the same time. The workflow names the same numbers. The account runs 40 jobs at once, and four of them stay for the
-# short checks. The device parts take the longest by far, and a change waits for all of them.
+# The parts of each kind that run at the same time. The account runs 40 jobs at once, and four of them stay for the short checks. The device parts take
+# the longest by far, and a change waits for all of them. The jobs of their ten runs and of their single runs share the number of the device parts.
 PARTS_AT_A_TIME = {"unit": 16, "device": 36}
 # The Android versions of the nightly run, in order. The device runs of a pull request use one of them, by the number of the pull request.
 VERSIONS = ["29", "30", "31", "32", "33", "34", "35", "36", "37.0"]
@@ -600,8 +603,45 @@ def counted_device_seconds(name: str) -> int:
     return times_of(DEVICE_TEST_TIMES).get(name, DEVICE_SECONDS)
 
 
+def once_parts(names: list[str]) -> list[str]:
+    """The device tests in parts that run each of them once, each part as the names of its tests with a space between them. A test of
+    SHARED_DEVICE_TESTS is shared by as many parts as one run of all of it needs."""
+    shares = {name: math.ceil(SHARED_DEVICE_SECONDS[name] / DEVICE_SECONDS_PER_PART) for name in names if name in SHARED_DEVICE_SECONDS}
+    seconds = {name: math.ceil(counted_device_seconds(name) / DEVICE_RUNS) for name in names if name not in shares}
+    parts = [" ".join(part) for part in chunks(sorted(seconds), seconds, DEVICE_SECONDS_PER_PART)]
+    return parts + [f"{name}@{share}of{count}" for name, count in sorted(shares.items()) for share in range(1, count + 1)]
+
+
+def device_jobs(parts: list[list[str]], names: list[str], limits: dict[str, tuple[int, int]], number: int, turn: str, screen: str | None,
+                every_version: bool) -> tuple[list[str], dict[str, list[dict]]]:
+    """The jobs that run the device tests, and the parts that they run, each as a text of names. The parts of the ten runs are jobs on the version whose
+    turn it is. With every_version, each other version then runs every test once that its @SdkSuppress allows there. The screens go on from the screen of
+    the turn, so that the eight versions use every screen. Versions with the same tests share the parts."""
+    texts = [" ".join(part) for part in parts]
+    jobs: dict[str, list[dict]] = {"device": [{"part": part, "api": turn, "screen": screen or screen_for(number), "runs": DEVICE_RUNS}
+                                              for part in range(1, len(texts) + 1)], "once": []}
+    start = VERSIONS.index(turn)
+    for step in range(1, len(VERSIONS)) if every_version and names else ():
+        version = VERSIONS[(start + step) % len(VERSIONS)]
+        for text in once_parts([name for name in names if runs_on(version, limits.get(name, ANY_VERSION))]):
+            if text not in texts:
+                texts.append(text)
+            jobs["once"].append({"part": texts.index(text) + 1, "api": version, "screen": screen or SCREENS[(number + step) % len(SCREENS)], "runs": 1})
+    return texts, jobs
+
+
+def at_a_time(ten: int, once: int) -> dict[str, int]:
+    """How many jobs of the ten runs and of the single runs may run at the same time. They share the runners for the device parts by their numbers of jobs."""
+    total = PARTS_AT_A_TIME["device"]
+    if not ten or not once:
+        return {"device": total, "once": total}
+    device = min(total - 1, max(1, round(total * ten / (ten + once))))
+    return {"device": device, "once": total - device}
+
+
 def plan(found: Found, number: int, api: str | None = None, screen: str | None = None) -> dict:
-    """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method."""
+    """The tests of each kind in parts. A unit test is named with its module, such as core:io.github.Class#method. The device tests also run once on every
+    version that is not the one of the ten runs, unless a run by hand asks for one version with api."""
     entries: dict[str, dict[str, float]] = {"unit": {}, "device": {}}
     # The device tests that are divided into shares, with the number of their shares.
     shared: dict[str, int] = {}
@@ -631,19 +671,34 @@ def plan(found: Found, number: int, api: str | None = None, screen: str | None =
         raise SystemExit(f"::error::Android {api} does not run {', '.join(refused)}, because of @SdkSuppress.")
     result["device"]["api"] = api or version_for(number, limits.values())
     result["device"]["screen"] = screen or screen_for(number)
+    names = sorted({*entries["device"], *shared})
+    texts, jobs = device_jobs(result["device"]["parts"], names, limits, number, result["device"]["api"], screen, not api)
+    if len(jobs["once"]) > MAX_PARTS:
+        raise SystemExit(f"::error::{len(names)} device tests changed, which needs {len(jobs['once'])} jobs on the other Android versions, and a run may have "
+                         f"{MAX_PARTS}. The change has to be split so that fewer tests are affected.")
+    result["device"].update(names=names, texts=texts, jobs=jobs)
     return result
 
 
 def outputs(plan_: dict) -> dict[str, str]:
-    """The lines for GITHUB_OUTPUT. Each part is the names of its tests with a space between them."""
-    lines = {name: plan_["device"][name] for name in ("api", "screen")}
-    for kind in ("unit", "device"):
-        parts = plan_[kind]["parts"]
-        lines[f"{kind}_count"] = str(plan_[kind]["count"])
-        lines[f"{kind}_runs"] = str(plan_[kind]["runs"])
-        lines[f"{kind}_parts"] = json.dumps(list(range(1, len(parts) + 1)))
-        lines[f"{kind}_tests"] = json.dumps({str(number): " ".join(tests) for number, tests in enumerate(parts, start=1)})
-    return lines
+    """The lines for GITHUB_OUTPUT. Each part is the names of its tests with a space between them. The device jobs are the entries of the matrix of
+    their job, each with its part, its Android version, its screen and its runs."""
+    unit, device = plan_["unit"], plan_["device"]
+    jobs = device["jobs"]
+    together = at_a_time(len(jobs["device"]), len(jobs["once"]))
+    return {"unit_count": str(unit["count"]), "unit_runs": str(unit["runs"]), "unit_parts": json.dumps(list(range(1, len(unit["parts"]) + 1))),
+            "unit_tests": json.dumps({str(number): " ".join(tests) for number, tests in enumerate(unit["parts"], start=1)}),
+            "device_count": str(device["count"]), "device_jobs": json.dumps(jobs["device"]), "once_count": str(len(jobs["once"])),
+            "once_jobs": json.dumps(jobs["once"]), "device_tests": json.dumps({str(number): text for number, text in enumerate(device["texts"], start=1)}),
+            "device_at_a_time": str(together["device"]), "once_at_a_time": str(together["once"])}
+
+
+def written_plan(plan_: dict) -> dict:
+    """What the job that names the versions of each test reads (scripts/tests_by_version.py): the tests, the versions of the run and the tests of each job."""
+    device = plan_["device"]
+    jobs = [job for kind in ("device", "once") for job in device["jobs"][kind]]
+    return {"tests": device["names"], "versions": sorted({job["api"] for job in jobs}, key=float),
+            "jobs": [{"api": job["api"], "tests": device["texts"][job["part"] - 1].split()} for job in jobs]}
 
 
 def report(found: Found, plan_: dict) -> str:
@@ -653,9 +708,12 @@ def report(found: Found, plan_: dict) -> str:
         text.append(f"No {'other ' if found.threads or found.pictures else ''}test was added or changed, so no test runs again.")
     else:
         unit, device = plan_["unit"], plan_["device"]
+        once = device["jobs"]["once"]
         text.append(f"{unit['count']} unit tests run {unit['runs']} times, in {len(unit['parts'])} parts. "
                     f"{device['count']} device tests run {device['runs']} times on Android {device['api']} with the screen {device['screen']}, "
-                    f"in {len(device['parts'])} parts.\n")
+                    f"in {len(device['parts'])} parts"
+                    + (f", and once on each of the Android versions {', '.join(sorted({job['api'] for job in once}, key=float))}, in {len(once)} jobs" if once else "")
+                    + ".\n")
         text += ["| Group | Test | Reason |", "| --- | --- | --- |"]
         text += [f"| {module} | {name.removeprefix('io.github.yyan115.opentune.')} | {reason} |" for module, name, reason in rows]
     for title, items in (("Checks of the threads, which the job Thread checks runs", found.threads),
@@ -674,6 +732,7 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("--number", type=int, default=0)
     parser.add_argument("--api", choices=VERSIONS)
     parser.add_argument("--screen", choices=SCREENS)
+    parser.add_argument("--plan", type=pathlib.Path, help="write the jobs of the device tests to this file")
     options = parser.parse_args(arguments)
     try:
         found = find(options.base, options.head)
@@ -681,6 +740,8 @@ def main(arguments: list[str]) -> int:
     except kotlin_tests.ParseError as error:
         print(f"::error::{error}")
         return 1
+    if options.plan:
+        options.plan.write_text(json.dumps(written_plan(plan_)), encoding="utf-8")
     text = report(found, plan_)
     print(text)
     if os.environ.get("GITHUB_OUTPUT"):
