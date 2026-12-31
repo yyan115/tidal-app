@@ -67,6 +67,7 @@
   "check_minutes": 96,
   "machine_minutes": 3580,
   "job_minutes": {
+   "Start of the night": 2,
    "Build for nightly device tests": 5,
    "Android *, *, part * of 2": 65,
    "Download queue of * songs, Android *": 111,

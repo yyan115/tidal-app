@@ -14,6 +14,9 @@ import yaml
 WORKFLOW = ".github/workflows/nightly.yml"
 # Every device job of a night, with or without parts.
 DEVICE_JOB = re.compile(r"^Android [\d.]+, ")
+# The job that decides whether a night runs (scripts/night_start.py), and the step that it has when the schedule leaves a night out.
+START_JOB = "Start of the night"
+LEFT_OUT = "Leave the night out, a whole one has run on this commit today"
 EXPRESSION = re.compile(r"\$\{\{\s*matrix\.([\w.]+)\s*\}\}")
 
 
@@ -33,6 +36,12 @@ def expected_jobs(workflow: str) -> list[str]:
     if not names:
         raise ValueError("The workflow has no device job.")
     return names
+
+
+def left_out(jobs: list[dict]) -> bool:
+    """Whether a run of the workflow ran no night, because a whole night had run on the same commit that day and the schedule left it out."""
+    return any(job.get("name") == START_JOB and any(step.get("name") == LEFT_OUT and step.get("conclusion") == "success" for step in job.get("steps") or [])
+               for job in jobs)
 
 
 def missing_jobs(jobs: list[dict], expected: list[str]) -> list[str]:

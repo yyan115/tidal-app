@@ -3,7 +3,7 @@
 
 check is the job Nightly state of the workflow Check. It reads the newest completed run of the workflow Nightly on main that counts, and fails when
 that run is red. A run counts when it ran by the schedule or by hand and ended green or red. A cancelled run does not count, and a run of only the
-long download queues does not count, because its device jobs were skipped. A run that ended green but lacks a device job of the matrix that the workflow
+long download queues and a night that the schedule left out do not count, because their device jobs were skipped. A run that ended green but lacks a device job of the matrix that the workflow
 has at its commit, such as one part of a pair of an Android version and a screen, or in which such a job did not pass, is red
 (scripts/nightly_halves.py). A run in which a job was cancelled ends as cancelled and does not count, as before. The job passes when the commit that it checks,
 HEAD_SHA, has a green run of the workflow Nightly of its own, which a person starts by hand on the branch. That is how a fix of the nightly gets in. In a stack of pull requests a green run
