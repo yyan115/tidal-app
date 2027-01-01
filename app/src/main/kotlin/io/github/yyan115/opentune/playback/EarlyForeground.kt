@@ -38,15 +38,20 @@ class EarlyForeground(
     /**
      * Ends a service that has nothing to play. The button of a headset and the widget start the
      * service with the promise that it moves to the foreground, and Android ends an app that breaks
-     * the promise. So the service moves there and leaves at once.
+     * the promise. So the service moves there and leaves at once, also when it seems to be there
+     * already: Android 10 to 13 keep the type of the foreground of a service that has left it.
      */
     fun endWithoutPlaying() {
-        if (!inForeground()) show(builder().build())
+        show(builder().build())
         ServiceCompat.stopForeground(service, ServiceCompat.STOP_FOREGROUND_REMOVE)
         service.stopSelf()
     }
 
-    /** Android gives a service the type zero while it is not in the foreground. */
+    /**
+     * Android 14 and later give a service the type zero while it is not in the foreground. Earlier
+     * versions keep the last type there, and this then says true for a service that left. Media3
+     * moves such a service to the foreground itself when a song starts.
+     */
     private fun inForeground() = service.foregroundServiceType != 0
 
     private fun builder(): NotificationCompat.Builder {

@@ -282,6 +282,8 @@ class DeviceTestRulesTest {
             "LocalImporterTest.kt" to 1,
             // No sound may start in this time.
             "OutputSequenceTest.kt" to 1,
+            // Android may not end the app in this time.
+            "PlaybackWithoutScreenTest.kt" to 1,
             // The thread that writes the stacks of a test that hangs.
             "PlayerLayoutTest.kt" to 1,
             // The first two seconds of a screen are looked at.
