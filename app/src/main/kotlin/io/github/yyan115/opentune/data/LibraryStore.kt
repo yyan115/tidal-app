@@ -131,6 +131,8 @@ class LibraryStore internal constructor(
         if (!damage.waits || opened?.let { it.isOpen && it.inTransaction() } == true) return
         close()
         damage.repair(appContext.getString(R.string.type_playlist), ::onCreate)
+        runCatching { recordLostDownloads(appContext) }
+            .onFailure { appContext.logFault(Fault.LIBRARY_DAMAGED, "downloads not recorded", it) }
         revision.value++
         repaired()
     }
@@ -862,15 +864,20 @@ class LibraryStore internal constructor(
         val db = writableDatabase
         var added = 0
         val saved = mutableSetOf<String>()
+        val looked = mutableSetOf<String>()
         db.inTransaction {
             for (entry in entries) {
+                val id = entry.track.id
                 val known = db.rawQuery(
                     "SELECT 1 FROM plays WHERE track_id=? AND played_at=?",
-                    arrayOf(entry.track.id, entry.playedAt.toString())
+                    arrayOf(id, entry.playedAt.toString())
                 ).use { it.moveToFirst() }
+                // A repair of a damaged library can keep a play and lose its song. A song with
+                // many plays is looked for, and stored, once for each part.
+                if ((!known || (looked.add(id) && get(id) == null)) && saved.add(id)) {
+                    saveCopy(entry.track)
+                }
                 if (!known) {
-                    // A song with many plays is stored once for each part.
-                    if (saved.add(entry.track.id)) saveCopy(entry.track)
                     db.insertOrThrow(
                         "plays",
                         null,
