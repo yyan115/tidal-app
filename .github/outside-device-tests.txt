@@ -39,6 +39,7 @@ scripts/changed_pictures.sh | The picture jobs run it.
 scripts/check_change_size.py | The job Release scripts runs it.
 scripts/check_changelog.py | The job Release scripts runs it.
 scripts/check_line_length.py | The job Release scripts runs it.
+scripts/check_release_app.sh | The nightly run uses the release app with it.
 scripts/check_release_file.py | The release runs it.
 scripts/check_strings.py | The job Release scripts runs it.
 scripts/compare_pictures.py | The picture jobs run it.
@@ -55,6 +56,7 @@ scripts/refresh_fixtures.sh | It records answers of TIDAL by hand.
 scripts/regression_proof.sh | The job Fix tests on the code of main runs it.
 scripts/regression_tests.py | The job Fix tests on the code of main runs it.
 scripts/release.py | The release runs it.
+scripts/release_app_network.sh | The nightly run gives the release app the fake TIDAL with it.
 scripts/sanitize_fixture.py | It cleans recorded answers by hand.
 scripts/script_tests.sh | The job Release scripts runs it.
 scripts/smoke_upgrade.sh | The release runs it.
