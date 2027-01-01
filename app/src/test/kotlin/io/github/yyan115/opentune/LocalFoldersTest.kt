@@ -7,6 +7,7 @@ import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.LocalFolder
 import io.github.yyan115.opentune.data.LocalImporter
+import io.github.yyan115.opentune.data.LocalSource
 import io.github.yyan115.opentune.data.ScanState
 import java.io.FileNotFoundException
 import kotlinx.coroutines.flow.first
@@ -14,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +68,32 @@ class LocalFoldersTest {
         }
         action()
         tables.forEach { database.execSQL("DROP TRIGGER full_$it") }
+    }
+
+    @Test fun aFolderThatIsAwayDoesNotHaveEveryOtherFolderScannedAtEachStart() {
+        val _ = storage.put("Here.wav", SongFiles.wav(16, 48_000, 480) { it })
+        val _ = scan()
+        // A folder on a card that is away, whose file an older version read.
+        val away = app.library.addFolder("content://nowhere.documents/tree/card", "Card")
+        val song = Track("local:away", "Away", "Artist", localUri = "file:///card/Away.wav")
+        app.library.save(song)
+        app.library.addToFolder(away.id, song.id)
+        app.library.recordSource(
+            LocalSource(
+                "nowhere.documents|card/Away.wav",
+                song.id,
+                1,
+                1,
+                LocalImporter.VERSION - 1,
+                false
+            )
+        )
+        fun scannedAt() = app.library.folders().single { it.id == folder.id }.scannedAt
+        val before = scannedAt()
+        Thread.sleep(5)
+        app.folders.rescanStale()
+        assertTrue("The scans end", AppThreads.awaitFree(30_000))
+        assertEquals("A folder that was just scanned", before, scannedAt())
     }
 
     @Test fun aFileThatWasAddedByHandIsReadAgainOnceTheLibraryCanBeWritten() {

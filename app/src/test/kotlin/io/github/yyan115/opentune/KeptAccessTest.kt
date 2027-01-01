@@ -14,6 +14,8 @@ import androidx.work.Configuration
 import androidx.work.testing.WorkManagerTestInitHelper
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -79,6 +81,29 @@ class KeptAccessTest {
     private fun downloadIn(folder: Uri) = app.library.save(
         Track("230900", "Download", "Artist", localUri = "$folder/document/Download.flac")
     )
+
+    @Test fun aSongThatIsStoredWhileTheScreenEndsKeepsItsAccess() {
+        val song = storage.put("Late.wav", SongFiles.wav(16, 48_000, 480) { it })
+        val reading = CountDownLatch(1)
+        val goOn = CountDownLatch(1)
+        storage.beforeOpen = {
+            reading.countDown()
+            check(goOn.await(30, TimeUnit.SECONDS))
+        }
+        val adding = model.import(listOf(song))
+        val end = System.nanoTime() + 60_000_000_000L
+        while (reading.count > 0 && System.nanoTime() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(1)
+        }
+        // The listener leaves the app for good while the file is read.
+        models.clear()
+        goOn.countDown()
+        await(adding)
+        assertTrue("The file was read", AppThreads.awaitFree(30_000))
+        val listed = app.library.localTracks().map { it.localUri }
+        assertEquals("A song in the library keeps its access", listed.isNotEmpty(), kept(song))
+    }
 
     // Fixes: Downloads lost after removing a music folder that is also the download folder
     @Test fun removingAMusicFolderThatIsTheDownloadFolderKeepsTheDownloads() {

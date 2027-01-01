@@ -2,9 +2,11 @@ package io.github.yyan115.opentune
 
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.LibraryStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -16,6 +18,10 @@ import org.robolectric.RobolectricTestRunner
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
 class QueueCopiesTest {
+    private companion object {
+        const val PLAYLIST = "put into a playlist"
+    }
+
     private val app = ApplicationProvider.getApplicationContext<OpenTuneApp>()
     private val library get() = app.library
 
@@ -43,7 +49,7 @@ class QueueCopiesTest {
         "counted as played" to { copy -> library.recordPlay(copy, 90_000) },
         "saved" to { copy -> library.setFavorite(copy, true) },
         "no longer saved" to { copy -> library.setFavorite(copy, false) },
-        "put into a playlist" to { copy ->
+        PLAYLIST to { copy ->
             library.addToPlaylist(library.createPlaylist("Mix ${copy.id}").id, copy)
         },
         "brought back by a backup" to { copy ->
@@ -67,7 +73,13 @@ class QueueCopiesTest {
             library.saveDownload(renewed.copy(localUri = "file:///new.flac"), "new-$number")
             library.save(file.copy(title = "New name"))
             library.removeLocal(gone.id)
-            listOf(removed, renewed, file, gone).forEach(store)
+            listOf(removed, renewed, file).forEach(store)
+            // A playlist says that the file is gone, see LibraryStore.addToPlaylist.
+            if (way == PLAYLIST) {
+                val _ = assertThrows(ServiceException::class.java) { store(gone) }
+            } else {
+                store(gone)
+            }
             assertEquals("$way: a removed download", null, library.get(removed.id)?.localUri)
             assertEquals(
                 "$way: a download made again",

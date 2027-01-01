@@ -12,6 +12,8 @@ import io.github.yyan115.opentune.core.DEVICE_ID_PREFIX
 import io.github.yyan115.opentune.core.DocumentKey
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.LocalPlaylist
+import io.github.yyan115.opentune.core.Problem
+import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDeviceId
 import io.github.yyan115.opentune.core.wellFormed
@@ -1121,7 +1123,10 @@ class LibraryStore internal constructor(
 
     @Synchronized fun addToPlaylist(playlistId: String, track: Track) {
         saveCopy(track)
-        if (track.isFile && get(track.id) == null) return
+        // The file of the song is gone, and the listener must not take it for added.
+        if (track.isFile && get(track.id) == null) {
+            throw ServiceException(404, "The file is not in the library", Problem.TRACK_MISSING)
+        }
         val db = writableDatabase
         db.inTransaction {
             val position = db.rawQuery(
