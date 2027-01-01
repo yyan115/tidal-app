@@ -176,6 +176,7 @@ class BackupManager(private val app: OpenTuneApp) {
     fun restore(open: () -> InputStream): Summary {
         val names = HashMap<String, Int>()
         val own = HashMap<String, Track>()
+        val played = HashMap<String, Long>()
         open().use { input ->
             read(
                 input,
@@ -193,13 +194,17 @@ class BackupManager(private val app: OpenTuneApp) {
                     }
 
                     override fun plays(entries: List<LibraryStore.PlayEntry>) = Unit
+
+                    override fun ownPlays(entries: List<OwnPlay>) {
+                        entries.forEach { played.putIfAbsent(it.song, it.playedAt) }
+                    }
                 }
             )
         }
         // No file is stored while the songs of the backup look for theirs, see LocalImporter.
         return synchronized(app.library.filing) {
             val places = PlaylistPlaces(app.library.playlists(), names)
-            bringIn(open, places, RestoredFiles(app, own))
+            bringIn(open, places, RestoredFiles(app, own, played))
         }
     }
 
