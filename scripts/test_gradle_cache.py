@@ -123,16 +123,15 @@ class GradleCache(unittest.TestCase):
         tasks = {word for step in jobs("check.yml")["build"]["steps"] for word in str(step.get("run", "")).split()}
         self.assertEqual([], [task for task in NEEDED if task not in tasks])
 
-    def test_the_unit_tests_run_in_one_job_that_finds_their_libraries_in_the_cache(self):
-        """The unit tests have a job of their own, so that the job that builds and lints keeps its time when tests are added. That job runs every
-        unit test task, and no other job of the checks runs one. Each module with unit tests has its libraries fetched by the job that writes
+    def test_the_unit_tests_run_in_jobs_of_their_own_that_find_their_libraries_in_the_cache(self):
+        """The unit tests have jobs of their own, so that the job that builds and lints keeps its time when tests are added. The parts of that job run
+        every unit test task, and no other job of the checks runs one. Each module with unit tests has its libraries fetched by the job that writes
         the cache, and the task that fetches them reads the classpath of the tests and the tools of the coverage report."""
         def tasks_of(key: str) -> set[str]:
             return {word for step in jobs("check.yml")[key]["steps"] for word in str(step.get("run", "")).split()}
         runners = sorted(key for key in jobs("check.yml") if tasks_of(key) & set(UNIT_TESTS))
-        self.assertEqual(["unit-tests"], runners)
-        self.assertEqual("Unit tests", jobs("check.yml")["unit-tests"]["name"])
-        self.assertEqual(set(UNIT_TESTS), tasks_of("unit-tests") & set(UNIT_TESTS))
+        self.assertEqual(["unit-test-parts"], runners)
+        self.assertEqual(set(UNIT_TESTS), tasks_of("unit-test-parts") & set(UNIT_TESTS))
         for task, module in UNIT_TESTS.items():
             self.assertIn(f":{module}:fetchTestLibraries", tasks_of("build"), task)
         # A module with a test folder has a unit test task in the job.

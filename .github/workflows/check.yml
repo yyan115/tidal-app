@@ -267,15 +267,26 @@ jobs:
             app/build/reports/lint-results-*
             app/build/outputs/apk/debug/*.apk
 
-  unit-tests:
-    name: Unit tests
+  unit-test-parts:
+    name: Unit tests, part ${{ matrix.part }} of 4
     # The unit tests of the three modules and the floors of their coverage run here, beside the job that lints and builds. Tests are added with
-    # every round of work. In one job with the build they took that job over its time budget when a change of the build files left no result of
-    # a task to reuse. The job Build and lint compiles the tests and fetches their libraries, so this job downloads nothing.
+    # every round of work, and one job no longer held them within its time, so four jobs run them at the same time. The first three share the tests of
+    # the app: app/unit-test-parts.txt names the classes of the second and of the third one, and the first one runs every other class. The fourth one
+    # runs the tests of the module core and of the rules of Lint, and checks the floor of the app on the coverage of the other three, which it waits
+    # for. The job Build and lint compiles the tests and fetches their libraries, so these jobs download nothing.
     needs: stack
     if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      # Reads the coverage of the parts of the app and the state of their jobs.
+      actions: read
+    strategy:
+      # Every part runs to its end, so that one run shows every test that fails.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -295,15 +306,38 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
       # The runner has four cores. Four workers compile a module while the tests of another one run, and the unit tests of the app run in two processes.
-      - name: Run the unit tests and check the floors of the coverage
-        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :core:test :lint-rules:test :app:testDebugUnitTest :core:koverHtmlReport :core:koverXmlReport :core:koverVerify :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug
+      - name: Run a third of the unit tests of the app
+        if: matrix.part != 4
+        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :app:testDebugUnitTest -PunitTestPart=${{ matrix.part }}
+      - name: Hand the coverage of this third to the fourth part
+        if: matrix.part != 4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-coverage-of-part-${{ matrix.part }}
+          path: app/build/kover/bin-reports/testDebugUnitTest.ic
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+      - name: Run the tests of the module core and of the rules of Lint, and check the floor of the core module
+        if: matrix.part == 4
+        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :core:test :lint-rules:test :core:koverHtmlReport :core:koverXmlReport :core:koverVerify
+      - name: Take the coverage of the tests of the app
+        if: matrix.part == 4
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/coverage_of_the_app_tests.py app/build/app-parts
+      # The tests of the app ran in the first three parts, so they are left out here, and the reports count the lines that they ran.
+      - name: Check the floor of the coverage of the app
+        if: matrix.part == 4
+        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :app:koverHtmlReportDebug :app:koverXmlReportDebug :app:koverVerifyDebug -x :app:testDebugUnitTest -PcoverageOfTheAppTests=build/app-parts/part-1/testDebugUnitTest.ic,build/app-parts/part-2/testDebugUnitTest.ic,build/app-parts/part-3/testDebugUnitTest.ic
       - name: Measure the coverage
+        if: matrix.part == 4
         run: python3 scripts/limit_slack.py measure coverage core/build/reports/kover/report.xml app/build/reports/kover/reportDebug.xml
       - name: Upload the reports of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-test-results
+          name: unit-test-results-part-${{ matrix.part }}
           retention-days: 14
           path: |
             core/build/reports/tests/
@@ -311,6 +345,20 @@ jobs:
             app/build/reports/tests/
             core/build/reports/kover/
             app/build/reports/kover/
+
+  unit-tests:
+    name: Unit tests
+    # One check for the unit tests, which the ruleset of main waits for. A ruleset counts a job that was skipped as passed, and a job is skipped when a
+    # job that it needs has failed, so this job runs always and fails unless every part passed.
+    needs: [stack, unit-test-parts]
+    if: ${{ always() && needs.stack.outputs.full_run != 'skip' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Every part of the unit tests passed
+        env:
+          RESULT: ${{ needs.unit-test-parts.result }}
+        run: test "$RESULT" = success
 
   thread-checks:
     name: Thread checks
@@ -734,7 +782,7 @@ jobs:
     # The ruleset counts a job that was skipped as passed, and the slow jobs can be skipped: below the top of a stack, and in a run that is cancelled before they
     # start. So the ruleset waits for the check Full run as well. This job reports it, and only in a full run, where it fails unless every job passed. The name is
     # another one in every other run, so that no skipped job and no run without the slow jobs can stand for it.
-    needs: [stack, device-decision, device-build, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device, device-result]
+    needs: [stack, device-decision, device-build, scripts, build, unit-test-parts, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device, device-result]
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -754,7 +802,7 @@ jobs:
     # of the run next to the budgets. It fails for a job without a budget and never for a time, because a single run can get slow machines. The nightly run
     # holds the middle of the last 20 runs to the budgets and fails when the checks need to be made faster again. A run that another workflow calls is not
     # measured, because its jobs share the run with the jobs of that workflow.
-    needs: [stack, device-build, scripts, build, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result, full-run]
+    needs: [stack, device-build, scripts, build, unit-test-parts, unit-tests, thread-checks, release-build, preview, pictures, pictures-result, mutation, regression, device-decision, device, device-result, full-run]
     if: ${{ always() && github.workflow == 'Check' && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

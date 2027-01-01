@@ -102,6 +102,22 @@ fun Test.useRobolectricFolder() {
 // tests that follow. So the unit tests leave the package out, this task runs it alone, and each
 // class of it has a process of its own.
 val threadChecksPattern = "io.github.yyan115.opentune.threads.*"
+
+// The checks of a pull request run the unit tests of the app in three jobs. The file names the
+// classes of the second and of the third one, and the first one runs every other class, so that
+// no class is left out.
+val partsOfTheUnitTests = providers
+    .fileContents(layout.projectDirectory.file("unit-test-parts.txt"))
+    .asText
+    .map { text ->
+        text.lines()
+            .filter { it.isNotBlank() && !it.startsWith("#") }
+            .associate { line -> line.substringAfter(' ') to line.substringBefore(' ') }
+    }
+val unitTestPart = providers.gradleProperty("unitTestPart").orNull
+require(unitTestPart == null || unitTestPart in listOf("1", "2", "3")) {
+    "unitTestPart is 1, 2 or 3, and it is $unitTestPart."
+}
 tasks.register<Test>("threadChecks") {
     group = "verification"
     description = "Runs the checks of the threads with Lincheck."
@@ -312,6 +328,13 @@ android {
                 test.maxParallelForks = 3
             } else {
                 test.filter.excludeTestsMatching(picturePattern)
+                val parts = partsOfTheUnitTests.get()
+                if (unitTestPart == "1") {
+                    parts.keys.forEach { test.filter.excludeTestsMatching(it) }
+                } else if (unitTestPart != null) {
+                    parts.filterValues { it == unitTestPart }.keys
+                        .forEach { test.filter.includeTestsMatching(it) }
+                }
                 test.inputs.file(releaseManifest)
                 test.doFirst {
                     test.systemProperty("releaseManifest", releaseManifest.get().asFile.path)
@@ -375,6 +398,15 @@ kover {
             }
         }
         variant("debug") {
+            // The fourth job of the unit tests runs none of the tests of the app. It checks the
+            // floor on the lines that the other three ran, from the reports that they hand over.
+            providers.gradleProperty("coverageOfTheAppTests").orNull?.split(",")?.forEach {
+                val report = layout.projectDirectory.file(it).asFile
+                require(report.isFile) {
+                    "No coverage of a part of the unit tests: $report"
+                }
+                additionalBinaryReports.add(report)
+            }
             verify {
                 rule {
                     minBound(12, CoverageUnit.LINE, AggregationType.COVERED_PERCENTAGE)

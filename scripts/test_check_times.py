@@ -14,6 +14,8 @@ from unittest import mock
 import yaml
 
 FOLDER = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(FOLDER))
+import check_job_times  # noqa: E402
 TESTS = FOLDER / "check_test_times.py"
 JOBS = FOLDER / "check_job_times.py"
 
@@ -227,6 +229,24 @@ esac; done
         self.assertIn("Not counted: Wait for the build | 410 s |", done.stdout)
         # The tests follow the build job, so the whole check holds its 3 minutes and the 2.5 minutes from the cache to the end of the job.
         self.assertIn("The check took 5.5 min without its waits for runners", done.stdout)
+
+    def test_the_wait_of_the_last_job_of_the_unit_tests_for_the_coverage_of_the_others_is_not_counted(self):
+        first, second, third = (f"Unit tests, part {part} of 4" for part in (1, 2, 4))
+        parts = {"Unit tests, part * of 4": 7}
+        self.budgets.write_text(json.dumps({**BUDGETS, "job_minutes": parts, "waits_for": {"Unit tests, part * of 4": "Unit tests, part [123] of 4"}}))
+        # The second part ends last, so the last job waited for it.
+        jobs = [job(first, "00:10", "06:10", created="00:00"), job(second, "00:10", "07:10", created="00:00"),
+                job(third, "00:10", "07:40", created="00:00", coverage_asked="03:10", coverage_came="07:20")]
+        done = self.check_jobs(jobs)
+        self.assertEqual(done.returncode, 0, done.stdout)
+        self.assertIn(f"| **{third}** | 3.3 min | 7 min |", done.stdout)
+        self.assertIn("Not counted: Wait for the coverage of the other job | 250 s |", done.stdout)
+        # The last job ends after the later part by what it did once the coverage was there.
+        self.assertIn("The check took 7.3 min without its waits for runners", done.stdout)
+        # Without the entry the job keeps its whole time.
+        self.budgets.write_text(json.dumps({**BUDGETS, "job_minutes": parts}))
+        done = self.check_jobs(jobs)
+        self.assertIn(f"| **{third}** | 7.5 min | 7 min |", done.stdout)
 
     def test_a_job_that_is_slow_by_itself_is_named_although_it_waited_for_the_build(self):
         done = self.check_jobs([job(BUILD, "06:00", "09:00", created="00:00"), job(PART, "00:30", "16:30", created="00:00", **LATE_BUILD)])
@@ -443,8 +463,9 @@ esac; done
         budgets = json.loads((FOLDER.parent / ".github" / "time-budgets.json").read_text())
         self.assertTrue(budgets["waits_for"])
         for pattern, source in budgets["waits_for"].items():
-            self.assertIn(pattern, budgets["job_minutes"])
-            self.assertIn(source, budgets["job_minutes"])
+            # A budget may stand for all parts of a job, and the wait for one of them alone.
+            self.assertIsNotNone(check_job_times.budget_of(pattern, budgets), pattern)
+            self.assertIsNotNone(check_job_times.budget_of(source, budgets), source)
 
     def test_only_steps_that_are_the_work_of_a_service_are_taken_off(self):
         """A step that restores or saves a cache and does nothing else is the work of the cache service. The time of any other step is the time of the
