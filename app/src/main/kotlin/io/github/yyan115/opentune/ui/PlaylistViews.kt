@@ -238,7 +238,7 @@ fun AddToPlaylistSheet(
                 // A file joins only playlists of the device, which come with its library.
                 val status = when {
                     !track.isFile -> state.statusOfPlaylists()
-                    state.library.read -> ListStatus.Known
+                    state.library.listed -> ListStatus.Known
                     else -> ListStatus.Loading
                 }
                 insteadOfRows(status, vm::sync) {
@@ -263,7 +263,7 @@ class FoundSongs(val text: String, val songs: List<Track> = emptyList(), val err
  */
 internal fun AppState.statusOfSongsToAdd(text: String, found: FoundSongs?): ListStatus = when {
     text.isBlank() -> statusOfTracks()
-    !library.read -> ListStatus.Loading
+    !library.listed -> ListStatus.Loading
     !signedIn || settings.offline -> ListStatus.Known
     found == null -> ListStatus.Loading
     found.error != null -> ListStatus.Failed(found.error)

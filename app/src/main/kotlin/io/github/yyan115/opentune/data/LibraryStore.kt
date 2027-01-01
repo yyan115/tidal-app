@@ -108,6 +108,11 @@ class LibraryStore internal constructor(
 
     fun damageTold() = damage.told()
 
+    /** Has what watches the library read it again, such as after a reading that failed. */
+    internal fun askForReading() {
+        revision.value++
+    }
+
     /** Removes the damaged files that nothing came out of. */
     fun forgetDamaged() = damage.forgetKept()
 

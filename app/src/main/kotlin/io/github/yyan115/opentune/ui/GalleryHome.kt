@@ -251,7 +251,7 @@ fun ListenContent(
                 }
                 // "Nothing played yet" is for a listener without any played track. One whose last
                 // tracks may not play has the list of them below.
-                else if (state.settings.offline && state.library.read && state.recent.isEmpty()) {
+                else if (state.settings.offline && state.library.listed && state.recent.isEmpty()) {
                     item {
                         EmptyState(
                             OpenTuneIcons.Album,
@@ -331,7 +331,7 @@ fun ListenContent(
             }
             // Offline mode lists what is on the device, and none of the played tracks may be there.
             if (state.settings.offline && none) {
-                if (!state.library.read) {
+                if (!state.library.listed) {
                     loadingItem()
                 } else if (state.recent.isNotEmpty()) {
                     item(key = "none-on-the-device") {

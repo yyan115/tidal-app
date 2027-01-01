@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
@@ -30,6 +31,7 @@ import java.io.IOException
 import java.io.OutputStream
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -76,6 +78,30 @@ class MessagesTest {
 
     private fun writes(stream: OutputStream) =
         shadowOf(compose.activity.contentResolver).registerOutputStreamSupplier(file) { stream }
+
+    /** A message that waits for the listener is not lost to the next one. */
+    @Test fun aWaitingMessageStaysWhenAnotherOneComes() {
+        stage.show()
+        val waiting = stage.text(R.string.notify_library_damaged)
+        // Something of Android is in front of the app.
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.runOnIdle { model.notify(waiting, waits = true) }
+        compose.runOnIdle { model.notify(stage.text(R.string.notify_backup_saved)) }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        untilThere(waiting)
+    }
+
+    /** A message that waits does not lie over the button of the first screens. */
+    @Test fun aWaitingMessageWaitsForTheFirstScreensToGo() {
+        compose.runOnIdle { stage.app.settings.update { it.copy(setupPending = true) } }
+        stage.show(wait = false)
+        val waiting = stage.text(R.string.notify_library_damaged)
+        compose.runOnIdle { model.notify(waiting, waits = true) }
+        compose.waitForIdle()
+        assertFalse("The message lies over the first screen", there(waiting))
+        compose.onNodeWithText(stage.text(R.string.setup_continue)).performClick()
+        untilThere(waiting)
+    }
 
     // Fixes: No message when the debug log cannot be saved
     // Fixes the kind (table): No message when the debug log cannot be saved
