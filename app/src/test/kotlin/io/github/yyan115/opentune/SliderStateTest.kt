@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import io.github.yyan115.opentune.ui.rememberSliderStateOf
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,6 +99,22 @@ class SliderStateTest {
         }
         assertEquals("The range", 0f..300f, shown().range)
         assertShown("The value in it", 250f)
+    }
+
+    // The length of a song is known in full only when its stream is there.
+    @Test fun aRangeThatArrivesDuringADragKeepsTheFingerWhereItIs() {
+        show()
+        dragRight {}
+        val before = told.last()
+        compose.runOnIdle { range = 0f..101f }
+        compose.waitForIdle()
+        slider.performTouchInput {
+            moveBy(Offset(2f, 0f))
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue("The finger was at $before and is told as ${told.last()}", told.last() >= before)
+        assertEquals("The new range comes when the finger lifts", 0f..101f, shown().range)
     }
 
     @Test fun aDragIsToldToTheCallerAndMovesNothingByItself() {

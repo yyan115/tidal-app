@@ -98,6 +98,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     var nextUid by remember { mutableLongStateOf(0L) }
     var dragged by remember { mutableStateOf<Long?>(null) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    // The place of each row before the drag that runs, which two copies of one song go by.
+    var beforeDrag by remember { mutableStateOf(emptyMap<Long, Long>()) }
     val listState = rememberLazyListState()
     // The row that is dragged holds the functions of the drawing in which it was made.
     val latest by rememberUpdatedState(queue)
@@ -171,8 +173,9 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     }
     fun drop() {
         val uid = dragged ?: return
-        val order = entries.map { it.uid to it.track.id }
-        queueMove(order, uid, latest.map(Track::id))?.let { (from, to) -> vm.moveQueue(from, to) }
+        val order = entries.map { beforeDrag.getValue(it.uid) to it.track.id }
+        val held = beforeDrag.getValue(uid)
+        queueMove(order, held, latest.map(Track::id))?.let { (from, to) -> vm.moveQueue(from, to) }
         dragged = null
         dragOffset = 0f
     }
@@ -412,6 +415,9 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                             onDragStart = {
                                                 dragged = entry.uid
                                                 dragOffset = 0f
+                                                beforeDrag = entries.withIndex().associate {
+                                                    it.value.uid to it.index.toLong()
+                                                }
                                             },
                                             onDragEnd = { drop() },
                                             onDragCancel = { drop() },
@@ -500,7 +506,7 @@ private const val NANOS_PER_SECOND = 1_000_000_000f
  * The move that puts the song with [held] behind the song that it was dropped behind, as places in
  * [now], or null when there is nothing to move. A car or a watch can change the queue under the
  * finger, so the songs of the rows in [shown] are looked up in the queue as it is now. Each row has
- * the number of its place when the queue was read and the id of its song.
+ * the number of its place before the drag and the id of its song.
  */
 internal fun queueMove(
     shown: List<Pair<Long, String>>,

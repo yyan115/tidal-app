@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.playback
 
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
@@ -93,19 +94,39 @@ class AutoplayListener(
                 return@launch
             }
             // The listener can pause or start another queue while TIDAL answers, which the music
-            // then must not join.
-            if (similar.isEmpty() || !player.playWhenReady ||
-                player.playbackState != Player.STATE_ENDED || player.mediaItemCount != items.size
-            ) {
-                return@launch
+            // then must not join. A song that they add to the queue meanwhile plays first.
+            if (!player.playWhenReady || player.playbackState != Player.STATE_ENDED) return@launch
+            val first = firstAdded(items) ?: return@launch
+            val there = (0 until player.mediaItemCount).mapTo(HashSet()) {
+                player.getMediaItemAt(it).mediaId
             }
-            val first = player.mediaItemCount
-            player.addMediaItems(similar.map { app.sources.unresolved(it, similar = true) })
+            val more = similar.filterNot { it.id in there }
+            if (first == player.mediaItemCount && more.isEmpty()) return@launch
+            player.addMediaItems(more.map { app.sources.unresolved(it, similar = true) })
             player.seekTo(first, 0)
             player.play()
         }
         running = asking
         // A search that a later one has replaced can end after the later one has begun.
         asking.invokeOnCompletion { if (running === asking) sleepAgain() }
+    }
+
+    /**
+     * The place of the first song that was added to the queue of [before], or the end of the queue
+     * when none was. Null when the queue no longer holds the songs of [before] in their order.
+     */
+    private fun firstAdded(before: List<MediaItem>): Int? {
+        var held = 0
+        var added = player.mediaItemCount
+        for (place in 0 until player.mediaItemCount) {
+            if (held < before.size &&
+                player.getMediaItemAt(place).mediaId == before[held].mediaId
+            ) {
+                held++
+            } else {
+                added = minOf(added, place)
+            }
+        }
+        return added.takeIf { held == before.size }
     }
 }
