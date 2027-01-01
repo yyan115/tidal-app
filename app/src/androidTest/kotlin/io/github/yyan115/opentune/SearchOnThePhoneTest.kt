@@ -12,10 +12,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -81,6 +83,8 @@ class SearchOnThePhoneTest {
     // Fixes: Names with accents and searches that end in a space not found on the phone
     @Test fun theSearchOfTheDeviceFindsANameWithoutItsAccent() {
         tap(text(R.string.nav_device))
+        val model = ViewModelProvider(screen.activity)[MainViewModel::class.java]
+        screen.waitUntil(20_000) { model.state.value.local.any { it.id == "local:halo" } }
         screen.onNodeWithTag("device-list")
             .performScrollToNode(hasSetTextAction())
         type("beyonce ")

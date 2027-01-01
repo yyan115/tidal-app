@@ -16,6 +16,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.After
@@ -25,7 +26,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.RuleChain
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 
 /**
  * A screen keeps everything it remembers, such as how far a list is scrolled, while it is on the
@@ -39,7 +42,18 @@ class ScreenStateKeptTest {
     val cleanup = LibraryCleanup()
     private val compose = createAndroidComposeRule<MainActivity>()
 
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen()).around(compose)
+    // The playlist is in the library before the screen starts, so that its first reading has it.
+    private val longList = TestRule { base, description ->
+        object : Statement() {
+            override fun evaluate() {
+                if (description.methodName.startsWith("aPlaylist")) saveTheLongList()
+                base.evaluate()
+            }
+        }
+    }
+
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(SmallScreen()).around(longList)
+        .around(compose)
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private var playlistId: String? = null
@@ -58,6 +72,34 @@ class ScreenStateKeptTest {
 
     @After fun clean() {
         playlistId?.let(app.library::deletePlaylist)
+    }
+
+    private fun saveTheLongList() {
+        val library = (
+            InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+                as OpenTuneApp
+            ).library
+        val playlist = library.createPlaylist("Long list").also { playlistId = it.id }
+        (1..60).forEach { number ->
+            val track = Track(
+                "local:long-$number",
+                "Long track %02d".format(number),
+                "Artist",
+                localUri = "file:///missing/long-$number.flac"
+            )
+            library.save(track)
+            library.addToPlaylist(playlist.id, track)
+        }
+    }
+
+    /** Opens the long playlist and waits until the model has all its songs. */
+    private fun openTheLongList() {
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Long list").performClick()
+        waitFor("detail-list")
+        compose.waitUntil(20_000) { model.state.value.detailTracks.size == 60 }
     }
 
     private fun scrollOf(tag: String): Float = compose.onNodeWithTag(
@@ -135,22 +177,7 @@ class ScreenStateKeptTest {
     }
 
     @Test fun aPlaylistAtItsEndKeepsItsPlaceWhileSettingsIsOpenOverIt() {
-        val playlist = app.library.createPlaylist("Long list").also { playlistId = it.id }
-        (1..60).forEach { number ->
-            val track = Track(
-                "local:long-$number",
-                "Long track %02d".format(number),
-                "Artist",
-                localUri = "file:///missing/long-$number.flac"
-            )
-            app.library.save(track)
-            app.library.addToPlaylist(playlist.id, track)
-        }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Long list").performClick()
-        waitFor("detail-list")
+        openTheLongList()
         compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Long track 60"))
         val before = topOf("Long track 60")
         openSettings()
@@ -160,22 +187,7 @@ class ScreenStateKeptTest {
     }
 
     @Test fun aPlaylistKeepsItsPlaceWhileSettingsIsOpenOverIt() {
-        val playlist = app.library.createPlaylist("Long list").also { playlistId = it.id }
-        (1..60).forEach { number ->
-            val track = Track(
-                "local:long-$number",
-                "Long track %02d".format(number),
-                "Artist",
-                localUri = "file:///missing/long-$number.flac"
-            )
-            app.library.save(track)
-            app.library.addToPlaylist(playlist.id, track)
-        }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Long list").performClick()
-        waitFor("detail-list")
+        openTheLongList()
         compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Long track 40"))
         assertTrue("The playlist must be scrolled for this test", scrollOf("detail-list") > 0f)
         val before = topOf("Long track 40")
