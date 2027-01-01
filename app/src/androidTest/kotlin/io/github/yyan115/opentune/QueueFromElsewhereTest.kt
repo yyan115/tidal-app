@@ -25,6 +25,8 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -38,6 +40,7 @@ class QueueFromElsewhereTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val file by lazy { File(app.filesDir, "queue-elsewhere.flac") }
+    private val display = DisplaySettings()
 
     private val songs by lazy {
         // Few enough that every row is on the smallest screen, clear of its bottom edge.
@@ -70,7 +73,7 @@ class QueueFromElsewhereTest {
     }
     private val screen = createAndroidComposeRule<MainActivity>()
 
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(EmptyPlayer())
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(display).around(EmptyPlayer())
         .around(LibraryCleanup()).around(start).around(screen)
 
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
@@ -137,5 +140,33 @@ class QueueFromElsewhereTest {
         } finally {
             instrumentation.runOnMainSync { other.release() }
         }
+    }
+
+    // The system watches the screen for the back gesture with a monitor of the input of this name
+    // on Android 10 to 17, and it has none while the phone is used with buttons. The window with
+    // the arrow of the gesture has another name on Android 17.
+    private fun backGestureIsThere() = "edge-swipe" in ScreenOverride.shell("dumpsys input")
+
+    @Test fun aSwipeFromTheLeftEdgeOfTheScreenClosesTheQueueAndChangesNothing() {
+        // Android 16 tells the app of an inset for the gesture also on a phone with keys of its
+        // own, which has no such gesture, so the phone is asked.
+        assumeTrue(
+            "A phone with keys of its own has no back gesture",
+            ScreenOverride.shell("getprop qemu.hw.mainkeys").trim() != "1"
+        )
+        display.show(DisplaySettings.Edge.GESTURES)
+        openQueue()
+        screen.waitUntil(20_000) { backGestureIsThere() }
+        val row = handle(3).fetchSemanticsNode()
+        val y = (row.positionOnScreen.y + row.size.height / 2).toInt()
+        val across = app.resources.displayMetrics.widthPixels * 3 / 4
+        val before = queue()
+        val _ = ScreenOverride.shell("input swipe 1 $y $across $y 200")
+        screen.waitUntil(20_000) {
+            screen.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty()
+        }
+        screen.waitForIdle()
+        assertEquals(before, queue())
+        assertTrue("The song plays on", playback.playing)
     }
 }

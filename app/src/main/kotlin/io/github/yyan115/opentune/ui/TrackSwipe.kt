@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,6 +57,9 @@ import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Track
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -103,14 +107,10 @@ fun SwipeToQueueBox(
             )
         }
     }
-    LaunchedEffect(state) {
-        snapshotFlow { state.settledValue }.collect { value ->
-            if (value == SwipeValue.Full) {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                playNextNow()
-                state.animateTo(SwipeValue.Closed)
-            }
-        }
+    var finger by remember { mutableStateOf(Finger.Lifted) }
+    ActWhenAtRest(state, { finger == Finger.TakenOver }) {
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        playNextNow()
     }
     val playNext = stringResource(R.string.track_play_next)
     val addToQueue = stringResource(R.string.track_add_queue)
@@ -172,9 +172,35 @@ fun SwipeToQueueBox(
             Modifier.offset {
                 IntOffset(state.offset.takeUnless { it.isNaN() }?.roundToInt() ?: 0, 0)
             }
+                .onFinger { finger = it }
                 .anchoredDraggable(state, Orientation.Horizontal)
                 .background(MaterialTheme.colorScheme.background)
         ) { content(guard) }
+    }
+}
+
+/**
+ * Calls [playNext] when a row comes to rest at the end of its way, and closes it. A row that comes
+ * to rest open or at the end after Android [took] the gesture over is closed and does nothing.
+ */
+@Composable
+private fun ActWhenAtRest(
+    state: AnchoredDraggableState<SwipeValue>,
+    took: () -> Boolean,
+    playNext: () -> Unit
+) {
+    val playNextNow by rememberUpdatedState(playNext)
+    LaunchedEffect(state) {
+        snapshotFlow { state.settledValue to took() }.collect { (value, taken) ->
+            if (value == SwipeValue.Closed || (!taken && value != SwipeValue.Full)) return@collect
+            if (!taken) playNextNow()
+            try {
+                state.animateTo(SwipeValue.Closed)
+            } catch (cancelled: CancellationException) {
+                //noinspection SilentCatch: a touch or the end of a drag moves the row, and it is looked at again at rest
+                currentCoroutineContext().ensureActive()
+            }
+        }
     }
 }
 
