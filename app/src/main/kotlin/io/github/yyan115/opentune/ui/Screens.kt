@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -947,14 +948,10 @@ fun LibraryContent(
 
                 3 -> {
                     item(key = "playlist-actions") {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        SharedRow(
+                            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)
                         ) {
-                            TuneOutlinedButton(
-                                onClick = onNewPlaylist,
-                                modifier = Modifier.weight(1f)
-                            ) {
+                            TuneOutlinedButton(onClick = onNewPlaylist) {
                                 Icon(OpenTuneIcons.Add, null, Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text(
@@ -964,9 +961,7 @@ fun LibraryContent(
                                 )
                             }
                             if (online && openFolder == null) {
-                                TuneOutlinedButton(onClick = {
-                                    newFolder = true
-                                }, modifier = Modifier.weight(1f)) {
+                                TuneOutlinedButton(onClick = { newFolder = true }) {
                                     Icon(OpenTuneIcons.Folder, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(8.dp))
                                     Text(
@@ -1181,6 +1176,7 @@ fun DetailScreen(
                         DownloadAllButton(
                             tracks = { saved },
                             onDownload = vm::downloadAll,
+                            modifier = Modifier.fillMaxHeight(),
                             enabled = hasPending
                         )
                     }

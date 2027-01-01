@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -179,7 +180,11 @@ private fun canAsk(context: Context): Boolean =
 
 @Composable
 private fun PermissionButton(allowed: Boolean, tag: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.testTag(tag)) {
+    TextButton(
+        onClick,
+        Modifier.widthIn(min = 1.dp).testTag(tag),
+        contentPadding = FromTheStart
+    ) {
         if (allowed) {
             Icon(OpenTuneIcons.Check, null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))

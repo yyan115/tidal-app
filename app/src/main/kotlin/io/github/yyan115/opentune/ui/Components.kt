@@ -7,11 +7,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,6 +27,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -84,6 +87,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.util.UnstableApi
@@ -567,25 +571,34 @@ fun SectionTitle(
     arrow: Boolean = false,
     onAction: () -> Unit = {}
 ) {
-    Row(
+    // The action goes below a title whose longest word does not fit beside it, as with large text.
+    // The word is measured apart from the title: a text that is asked for its own width first
+    // loses its alignment in a mirrored screen.
+    val style = AppFonts.title(27, 32)
+    val measurer = rememberTextMeasurer()
+    val longestWord = remember(measurer, title, style) {
+        ceil(measurer.measure(title, style).multiParagraph.minIntrinsicWidth).toInt()
+    }
+    TitleRow(
+        longestWord,
         Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(title, Modifier.weight(1f), style = AppFonts.title(27, 32))
-        if (action != null) {
-            TextButton(onClick = onAction) {
-                Text(action, style = MaterialTheme.typography.labelMedium)
-                if (arrow) {
-                    Spacer(Modifier.width(7.dp))
-                    Icon(
-                        OpenTuneIcons.ArrowForward,
-                        null,
-                        Modifier.size(16.dp).testTag("section-arrow")
-                    )
+        title = { Text(title, style = style) },
+        action = {
+            if (action != null) {
+                TextButton(onClick = onAction) {
+                    Text(action, style = MaterialTheme.typography.labelMedium)
+                    if (arrow) {
+                        Spacer(Modifier.width(7.dp))
+                        Icon(
+                            OpenTuneIcons.ArrowForward,
+                            null,
+                            Modifier.size(16.dp).testTag("section-arrow")
+                        )
+                    }
                 }
             }
         }
-    }
+    )
 }
 
 /**
@@ -646,6 +659,9 @@ fun EmptyState(
     }
 }
 
+/** The inner margin of a text button whose word stands below a line of text. */
+internal val FromTheStart = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp)
+
 @Composable
 fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
     Surface(
@@ -660,7 +676,8 @@ fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
                 style = MaterialTheme.typography.bodyMedium
             )
             if (onRetry != null) {
-                TextButton(onClick = onRetry) {
+                // The word starts on the line of the message above it.
+                TextButton(onRetry, Modifier.widthIn(min = 1.dp), contentPadding = FromTheStart) {
                     Text(
                         stringResource(R.string.action_retry),
                         color = MaterialTheme.colorScheme.onErrorContainer
@@ -816,14 +833,15 @@ fun TrackListActions(
     shuffleLabel: String = stringResource(R.string.album_shuffle),
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
+    // Every button of the row is as high as the tallest one, which is Play with large text.
     Row(
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         TuneButton(
             onClick = onPlay,
-            modifier = Modifier.weight(1f).testTag("play-all"),
+            modifier = Modifier.weight(1f).fillMaxHeight().testTag("play-all"),
             enabled = enabled
         ) {
             Icon(OpenTuneIcons.PlayArrow, null)
@@ -832,7 +850,7 @@ fun TrackListActions(
         }
         TuneTonalButton(
             onClick = onShuffle,
-            modifier = Modifier.testTag("shuffle-all"),
+            modifier = Modifier.fillMaxHeight().testTag("shuffle-all"),
             enabled = enabled
         ) { Icon(OpenTuneIcons.Shuffle, shuffleLabel) }
         trailing()
@@ -1127,7 +1145,14 @@ fun SearchField(
         value,
         typing(onValueChange),
         modifier,
-        placeholder = { Text(placeholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        placeholder = {
+            // Between its two icons the field of a narrow phone is narrower than the hint.
+            Text(
+                placeholder,
+                maxLines = 1,
+                autoSize = downToFit(MaterialTheme.typography.bodyLarge.fontSize, 12.sp)
+            )
+        },
         leadingIcon = { Icon(OpenTuneIcons.Search, null) },
         trailingIcon = {
             if (value.isNotEmpty()) {

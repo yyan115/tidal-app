@@ -170,7 +170,8 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
                         first?.track?.explicit == true,
                         first?.track?.ai == true,
                         MaterialTheme.typography.titleSmall,
-                        maxLines = 1
+                        // The words of the app take two lines where one is too narrow for them.
+                        maxLines = if (first == null) 2 else 1
                     )
                     Text(
                         status,

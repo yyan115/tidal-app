@@ -1106,6 +1106,8 @@ private fun PlayerAction(
             lineHeight = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            // "Downloaded" is wider than its place on the narrowest phone, at any size of text.
+            autoSize = downToFit(11.sp, 9.sp),
             color = shown
         )
     }

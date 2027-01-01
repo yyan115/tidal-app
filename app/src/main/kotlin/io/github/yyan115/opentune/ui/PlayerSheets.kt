@@ -85,7 +85,11 @@ fun SleepTimerSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     val remaining by rememberSleepMinutes(state.sleepEndsAt)
     val active = state.sleepEndsAt > 0 || state.sleepAtTrackEnd
     AppSheet(onDismissRequest = onClose) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+        // A phone on its side is lower than the sheet, so it scrolls.
+        Column(
+            Modifier.navigationBarsPadding().verticalScroll(rememberScrollState())
+                .padding(bottom = 16.dp)
+        ) {
             Text(
                 stringResource(R.string.sleep_title),
                 Modifier.padding(horizontal = 24.dp),

@@ -4,13 +4,17 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -53,6 +57,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -501,16 +506,50 @@ fun StatisticsContent(stats: ListeningStats?, days: Int, onDays: (Int) -> Unit) 
         0 to stringResource(R.string.stats_all)
     )
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
-        // A period is one choice of several, so the control is a single-choice segmented button,
-        // which fills the selected segment.
-        SingleChoiceSegmentedButtonRow(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("stats-range")
-        ) {
+        PeriodButtons(ranges, days, onDays)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            when {
+                stats == null -> LoadingArea()
+
+                stats.plays == 0 -> Text(
+                    stringResource(R.string.stats_empty),
+                    Modifier.align(Alignment.Center),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                else -> StatisticsLists(stats)
+            }
+        }
+    }
+}
+
+/**
+ * The periods as one segmented button, a single choice of several, which fills the selected
+ * segment. Where a word of a label does not fit its segment, as with large text on a narrow phone,
+ * every label gets smaller alike, so that nothing is cut. Where a label then takes two lines, every
+ * segment is as high as that one.
+ */
+@Composable
+private fun PeriodButtons(ranges: List<Pair<Int, String>>, days: Int, onDays: (Int) -> Unit) {
+    val style = MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+        // The room of a label is a segment without its padding and its edges.
+        val edges = with(LocalDensity.current) { 12.dp.roundToPx() }
+        val room = constraints.maxWidth / ranges.size - edges
+        val labels = ranges.map { measurer.measure(it.second, style).multiParagraph }
+        val fit = minOf(1f, room / labels.maxOf { it.minIntrinsicWidth })
+        val wraps = labels.any { it.maxIntrinsicWidth * fit > room }
+        val row = if (wraps) Modifier.height(IntrinsicSize.Min) else Modifier
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().then(row).testTag("stats-range")) {
             ranges.forEachIndexed { index, (value, label) ->
                 SegmentedButton(
                     days == value,
                     { onDays(value) },
                     SegmentedButtonDefaults.itemShape(index, ranges.size),
+                    if (wraps) Modifier.fillMaxHeight() else Modifier,
                     icon = {},
                     colors = SegmentedButtonDefaults.colors(
                         activeContainerColor = MaterialTheme.colorScheme.primary,
@@ -519,29 +558,17 @@ fun StatisticsContent(stats: ListeningStats?, days: Int, onDays: (Int) -> Unit) 
                     ),
                     contentPadding = PaddingValues(horizontal = 4.dp)
                 ) {
-                    // A label wraps to a second line before it is cut, because "30 …" does not say
-                    // which period it is on a small screen with large text.
+                    // A label wraps to a second line before it is cut, because "30 …" does not
+                    // say which period it is.
                     Text(
                         label,
+                        fontSize = style.fontSize * fit,
+                        lineHeight = style.lineHeight * fit,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
                 }
-            }
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                stats == null -> LoadingArea()
-
-                stats.plays == 0 -> Text(
-                    stringResource(R.string.stats_empty),
-                    Modifier.align(Alignment.Center),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                else -> StatisticsLists(stats)
             }
         }
     }
