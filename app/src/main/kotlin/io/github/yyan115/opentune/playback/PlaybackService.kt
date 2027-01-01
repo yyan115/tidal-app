@@ -254,18 +254,18 @@ class PlaybackService : MediaLibraryService() {
                     trackOf(it)?.localUri?.startsWith("opentune-offline:") == true
             },
             app.sources.waits,
-            othersPlay = {
-                audioManager.activePlaybackConfigurations.any {
-                    it.audioAttributes.usage == android.media.AudioAttributes.USAGE_MEDIA
-                }
-            }
+            othersPlay = { otherSounds.came() }
         )
     }
 
+    private val otherSounds by lazy { OtherSounds(audioManager) }
+
     /** A player that stopped on an error holds no audio focus, so it watches what else plays. */
     private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) =
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+            if (player.isPlaying) otherSounds.heard()
             recovery.otherSoundChanged()
+        }
     }
     private val autoplay by lazy {
         AutoplayListener(app, player, scope, ProcessorLock(this, "autoplay"))
@@ -357,6 +357,11 @@ class PlaybackService : MediaLibraryService() {
 
     /** What follows every change of the player or of its queue. */
     private fun followChanges(events: Player.Events) {
+        if (events.contains(Player.EVENT_IS_PLAYING_CHANGED) &&
+            player.isPlaying
+        ) {
+            otherSounds.heard()
+        }
         keepWifiForStreams(events)
         app.songPlays = player.playWhenReady &&
             player.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_READY)

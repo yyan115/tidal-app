@@ -3,12 +3,14 @@ package io.github.yyan115.opentune
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.Uri
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import io.github.yyan115.opentune.core.RetryBackoff
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.promptServer
+import java.io.File
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.RecordedRequest
@@ -106,6 +108,43 @@ class StoppedSongTest {
         stoppedByTheServer()
         answers = true
         stage.until("the song plays") { stage.player.isPlaying }
+    }
+
+    /** A queue of a song on the device that plays for three seconds, and then the far one. */
+    private fun playTowardsTheServer() {
+        val near = File(stage.app.filesDir, "near").apply { mkdirs() }
+        val first = Track(
+            "local:near",
+            "Near",
+            "Artist",
+            localUri = Uri.fromFile(Songs(near, count = 1, seconds = 3).file("song-0")).toString()
+        )
+        val far = Track("local:far", "Far", "Artist", localUri = server.url("/a.wav").toString())
+        stage.model.play(listOf(first, far))
+        stage.until("the first song plays") { stage.player.isPlaying }
+    }
+
+    // A game or a rain noise can play as media beside the music and take no audio focus.
+    @Test fun aSoundThatPlayedBesideTheMusicLeavesTheSongWaiting() {
+        playTowardsTheServer()
+        anotherAppPlays()
+        stage.until("the song waits for its server") { stage.player.playerError != null }
+        stage.pass(100)
+        assertEquals("The wish to play is gone", true, stage.player.playWhenReady)
+        answers = true
+        stage.until("the song plays") { stage.player.isPlaying }
+        assertEquals(1, stage.player.currentMediaItemIndex)
+    }
+
+    @Test fun anAppThatBeginsAfterTheStopKeepsTheSongSilentBesideAnotherSound() {
+        playTowardsTheServer()
+        anotherAppPlays()
+        stage.until("the song waits for its server") { stage.player.playerError != null }
+        audio.setActivePlaybackConfigurationsFor(listOf(media, media), true)
+        answers = true
+        stage.pass(allTries)
+        assertFalse(stage.player.playWhenReady)
+        assertFalse(stage.player.isPlaying)
     }
 
     @Test fun theSoundOfAGameOrARouteLeavesTheSongWaiting() {
