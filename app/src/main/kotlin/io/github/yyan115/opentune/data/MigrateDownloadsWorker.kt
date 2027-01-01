@@ -17,6 +17,7 @@ import androidx.work.WorkerParameters
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.playback.capabilitiesOf
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,7 @@ class DownloadMigration(private val app: OpenTuneApp) {
         val settings = app.settings.state.value
         val network = app.getSystemService(ConnectivityManager::class.java)
         return !settings.offline && DownloadRequests.allows(
-            network.getNetworkCapabilities(network.activeNetwork),
+            network.capabilitiesOf(network.activeNetwork),
             settings.downloadOnWifi
         )
     }

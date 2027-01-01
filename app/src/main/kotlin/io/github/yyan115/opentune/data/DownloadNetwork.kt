@@ -55,10 +55,19 @@ class DownloadNetwork(
     }
 
     /** Whether what Android told last and what it answers now both fit the rule [wifiOnly]. */
-    fun allows(wifiOnly: Boolean) = watch.allows(wifiOnly) && DownloadRequests.allows(
-        manager.getNetworkCapabilities(manager.activeNetwork),
-        wifiOnly
-    )
+    fun allows(wifiOnly: Boolean): Boolean {
+        if (!watch.allows(wifiOnly)) return false
+        val now = manager.activeNetwork
+        val asked = try {
+            manager.getNetworkCapabilities(now)
+        } catch (refused: SecurityException) {
+            //noinspection SilentCatch: Android refuses it to the app, see capabilitiesOf
+            // What Android told the watch counts. Until it tells, a download that may use any
+            // network goes on while there is one.
+            watch.last ?: return !wifiOnly && now != null
+        }
+        return DownloadRequests.allows(asked, wifiOnly)
+    }
 
     private fun hear() {
         if (watch.allows(wifiOnly)) return
