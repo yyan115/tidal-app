@@ -404,19 +404,19 @@ fun NowPlayingScreen(
                             Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            UpperLabel(
-                                if (state.playback.listName.isNotBlank()) {
-                                    stringResource(R.string.player_playing_from)
-                                } else {
-                                    stringResource(R.string.player_from_album)
-                                }
-                            )
-                            Text(
-                                state.playback.listName.ifBlank {
-                                    track.album.ifBlank {
-                                        stringResource(R.string.player_now_playing)
+                            val named = state.playback.listName.ifBlank { track.album }
+                            // A file without an album has nothing to name above "Now playing".
+                            if (named.isNotBlank()) {
+                                UpperLabel(
+                                    if (state.playback.listName.isNotBlank()) {
+                                        stringResource(R.string.player_playing_from)
+                                    } else {
+                                        stringResource(R.string.player_from_album)
                                     }
-                                },
+                                )
+                            }
+                            Text(
+                                named.ifBlank { stringResource(R.string.player_now_playing) },
                                 Modifier.padding(top = 3.dp),
                                 fontFamily = AppFonts.body,
                                 fontSize = 11.sp,
@@ -749,7 +749,7 @@ private fun GalleryControls(
             color = MaterialTheme.colorScheme.error
         )
     }
-    PlaybackSlider(vm::seek, track.id, player.duration)
+    PlaybackSlider(vm::seek, track.id, player.duration, track.title)
     Row(
         Modifier.fillMaxWidth().padding(vertical = if (compact) 12.dp else 18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1008,7 +1008,12 @@ private fun SpectrumBars(playing: Boolean, modifier: Modifier) {
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
-internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: Long) {
+internal fun PlaybackSlider(
+    onSeek: (Long) -> Unit,
+    trackId: String,
+    duration: Long,
+    title: String? = null
+) {
     val position by LocalPlaybackPosition.current.collectAsStateWithLifecycle()
     var seeking by remember(trackId) { mutableStateOf<Float?>(null) }
     val sliderColors = SliderDefaults.colors(
@@ -1027,7 +1032,10 @@ internal fun PlaybackSlider(onSeek: (Long) -> Unit, trackId: String, duration: L
             seeking?.let { onSeek(it.toLong()) }
             seeking = null
         },
-        modifier = Modifier.fillMaxWidth().height(38.dp),
+        // A screen reader reads the song as the name of its seek bar.
+        modifier = Modifier.fillMaxWidth().height(38.dp).semantics {
+            title?.let { contentDescription = it }
+        },
         // The slider gives the thumb a box that is taller than the dot, and a dot with no alignment
         // sits at the top of it, above the line.
         thumb = {
@@ -1102,7 +1110,6 @@ private fun PlayerAction(
             label,
             Modifier.padding(top = 3.dp),
             fontFamily = AppFonts.body,
-            fontSize = 11.sp,
             lineHeight = 14.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

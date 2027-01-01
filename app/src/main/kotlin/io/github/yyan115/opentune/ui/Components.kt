@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -663,9 +664,9 @@ fun EmptyState(
 internal val FromTheStart = PaddingValues(start = 0.dp, top = 8.dp, end = 12.dp, bottom = 8.dp)
 
 @Composable
-fun ErrorCard(message: String, onRetry: (() -> Unit)? = null) {
+fun ErrorCard(message: String, onRetry: (() -> Unit)? = null, inset: Dp = 24.dp) {
     Surface(
-        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 12.dp),
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer
     ) {
@@ -1085,6 +1086,11 @@ fun TuneTonalButton(
         onClick,
         modifier,
         enabled,
+        // A button that does nothing is fainter than one that works. The grey of Material is
+        // brighter than the tones of a theme on pure black.
+        colors = ButtonDefaults.filledTonalButtonColors(
+            disabledContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = .5f)
+        ),
         shape = RoundedCornerShape(6.dp),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 13.dp),
         content = content

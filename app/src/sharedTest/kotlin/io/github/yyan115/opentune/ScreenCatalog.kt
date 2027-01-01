@@ -393,7 +393,7 @@ object ScreenCatalog {
         )) {
             add(
                 ScreenCase("CreditsSheet", name, !withoutContent.matches(name)) {
-                    CreditsSheet(ui, {}, {})
+                    CreditsSheet(ui, {}, {}, onRetry = { _, _, _ -> })
                 }
             )
         }

@@ -35,7 +35,12 @@ private const val SHEET_SHARE = 0.6f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CreditsSheet(credits: CreditsUi, onClose: () -> Unit, onPerson: (Contributor) -> Unit) {
+fun CreditsSheet(
+    credits: CreditsUi,
+    onClose: () -> Unit,
+    onPerson: (Contributor) -> Unit,
+    onRetry: ((kind: String, id: String, title: String) -> Unit)? = null
+) {
     AppSheet(onDismissRequest = onClose) {
         // The sheet has the same height in every state, so that it does not shrink when the spinner
         // gives way to a short message.
@@ -55,12 +60,10 @@ fun CreditsSheet(credits: CreditsUi, onClose: () -> Unit, onPerson: (Contributor
                 when {
                     credits.loading -> LoadingArea()
 
-                    credits.error != null -> Text(
-                        credits.error,
-                        Modifier.align(Alignment.Center),
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center
-                    )
+                    credits.error != null -> Box(Modifier.align(Alignment.Center)) {
+                        val again = onRetry?.let { { it(credits.kind, credits.id, credits.title) } }
+                        ErrorCard(credits.error, again, inset = 0.dp)
+                    }
 
                     credits.credits.isEmpty() -> Text(
                         stringResource(R.string.credits_none),

@@ -214,7 +214,12 @@ private fun BoxScope.VideoPosition(look: VideoLook, onSeek: (Long) -> Unit) {
         Modifier.fillMaxWidth().align(Alignment.BottomCenter)
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
-        VideoSeekBar(look.position, look.duration, onSeek)
+        VideoSeekBar(
+            look.position,
+            look.duration,
+            onSeek,
+            Modifier.semantics { contentDescription = look.title }
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(formatDuration(look.position), fontSize = 11.sp)
             Text(formatDuration(look.duration), fontSize = 11.sp)

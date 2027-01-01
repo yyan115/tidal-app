@@ -339,11 +339,11 @@ object DebugReport {
     }
 
     /**
-     * The trace of [exit], which Android 11 keeps for no exit and Android 12 and later keep for a
-     * frozen app and a native crash.
+     * The trace of [exit], which Android 11 and later keep for a frozen app, and Android 12 and
+     * later also for a native crash.
      */
     private fun traceOf(exit: ApplicationExitInfo): String? {
-        if (Build.VERSION.SDK_INT < 31) return null
+        if (Build.VERSION.SDK_INT < 30) return null
         return try {
             exit.traceInputStream?.bufferedReader()?.use { it.readText() } ?: NO_TRACE
         } catch (error: java.io.IOException) {

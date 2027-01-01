@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -258,15 +259,14 @@ fun ListenContent(
                     }
                 }
             }
-            forYou?.page?.let {
-                pageContent(
-                    it.tidied(mixesTitle),
-                    forYou,
-                    PageRoute.ForYou.key,
-                    context,
-                    viewAll = false
-                )
-            }
+            val none = hero == null && recent.isEmpty() && state.albums.isEmpty() &&
+                state.local.isEmpty()
+            val pagesOfTidal = listOf(forYou, home)
+            val noRows = none && pagesOfTidal.all { it?.page?.modules.isNullOrEmpty() }
+            // Each page of TIDAL that failed says so in its own place. Without any row Home says
+            // it in the middle instead.
+            val retry = { route: PageRoute -> { pages.load(route, true) } }
+            homeRows(forYou, PageRoute.ForYou, mixesTitle, context, retry.takeIf { !noRows })
             if (state.albums.isNotEmpty()) {
                 item {
                     SectionTitle(
@@ -299,15 +299,7 @@ fun ListenContent(
                     )
                 }
             }
-            home?.page?.let {
-                pageContent(
-                    it.tidied(mixesTitle),
-                    home,
-                    PageRoute.Home.key,
-                    context,
-                    viewAll = false
-                )
-            }
+            homeRows(home, PageRoute.Home, mixesTitle, context, retry.takeIf { !noRows })
             val local = state.local.filterNot { it.id == hero?.id }.take(3)
             if (local.isNotEmpty()) {
                 item {
@@ -334,8 +326,6 @@ fun ListenContent(
                 }
             }
             // Offline mode lists what is on the device, and none of the played tracks may be there.
-            val none = hero == null && recent.isEmpty() && state.albums.isEmpty() &&
-                state.local.isEmpty()
             if (state.settings.offline && none) {
                 if (!state.library.read) {
                     loadingItem()
@@ -345,10 +335,8 @@ fun ListenContent(
                     }
                 }
             }
-            // The pages of TIDAL can be missing below other rows. Without any row Home says so.
-            val pagesOfTidal = listOf(forYou, home)
-            val noRows = none && pagesOfTidal.all { it?.page?.modules.isNullOrEmpty() }
-            if (online && (noRows || pagesOfTidal.all { it?.page == null })) {
+            // Without any row Home says so, and while both pages load it shows the spinner.
+            if (online && (noRows || pagesOfTidal.all { it?.page == null && it?.error == null })) {
                 insteadOfRows(
                     statusOf(pagesOfTidal),
                     {
@@ -364,6 +352,24 @@ fun ListenContent(
                 }
             }
         }
+    }
+}
+
+/** The rows of one page of TIDAL, or why they are missing and a way to try again. */
+@UnstableApi
+private fun LazyListScope.homeRows(
+    entry: PageUi?,
+    route: PageRoute,
+    mixesTitle: String,
+    context: PageContext,
+    retry: ((PageRoute) -> () -> Unit)?
+) {
+    entry?.page?.let {
+        pageContent(it.tidied(mixesTitle), entry, route.key, context, viewAll = false)
+    }
+    val error = entry?.takeIf { it.page == null }?.error
+    if (error != null && retry != null) {
+        item(key = "failed:${route.key}") { ErrorCard(error, retry(route)) }
     }
 }
 

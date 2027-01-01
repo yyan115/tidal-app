@@ -155,6 +155,7 @@ app:io.github.yyan115.opentune.CleanUpBesideADownloadTest#aFileThatADownloadBegi
 app:io.github.yyan115.opentune.ConnectionWalkSecondTest#everyOrderOfEventsKeepsTheRules	334
 app:io.github.yyan115.opentune.ConnectionWalkTest#everyOrderOfEventsKeepsTheRules	369
 app:io.github.yyan115.opentune.ConnectionWalkTest#theWalkReachesEverySongOutcome	2
+app:io.github.yyan115.opentune.ControlNamesTest#everyControlThatMovesHasAName	246
 app:io.github.yyan115.opentune.ControlRulesTest#aSheetHasNoButtonThatClosesIt	2
 app:io.github.yyan115.opentune.ControlRulesTest#downloadOfAListIsOneButton	2
 app:io.github.yyan115.opentune.ControlRulesTest#theActionsOfAListOfTracksHaveTwoLooksAndEachHasOnePlace	5

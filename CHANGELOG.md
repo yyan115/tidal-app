@@ -326,6 +326,15 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Choices of dialogs and the sleep timer out of reach on a low screen
 - Words cut or broken on small phones and with large text
 - Buttons and centred lines that do not line up with large text
+- Disabled button brighter than a working one in the Obsidian theme
+- Sliders without a name for a screen reader
+- Flat twice in the equalizer list
+- Lyrics asking for a connection after a sign-out
+- From the album above a song without an album
+- Credits asking to try again without a Retry button
+- Home not saying that a part of it failed to load
+- Android 11 freeze logged without what the app was doing
+- No-results icon drawn without the top of its circle
 
 ## [0.8.5] - 2026-12-20
 
