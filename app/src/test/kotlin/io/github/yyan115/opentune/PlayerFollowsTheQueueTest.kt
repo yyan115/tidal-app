@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
@@ -39,6 +40,10 @@ import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PagesViewModel
 import io.github.yyan115.opentune.ui.PlaybackState
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -269,6 +274,140 @@ class PlayerFollowsTheQueueTest {
         } finally {
             turn.unlock()
         }
+    }
+
+    /** Plays the second of [tracks] for a moment, so that it is the saved song and its place. */
+    private fun leaveASavedQueue(tracks: List<Track>) {
+        tracks.forEach(stage.app.library::save)
+        stage.model.play(tracks, 1)
+        until("the saved song plays") { stage.player.isPlaying }
+        stage.pass(1_500)
+    }
+
+    /** Ends the app and starts it again while the saved queue is held back, and runs [then]. */
+    private fun startedAgainWithoutTheQueueYet(then: () -> Unit) = whileTheQueueIsHeldBack {
+        stage.restart(waits = false)
+        started.intValue++
+        stage.pass(1_000)
+        then()
+        stage.pass(500)
+    }
+
+    private val onHome get() = hasAnyAncestor(hasTestTag("home-list"))
+
+    /**
+     * Ends the app and starts it again while every worker for computing is busy, and runs [then].
+     * The saved queue is decoded on one of them, so it is not there yet, while the library can be
+     * read and Home shows what it holds.
+     */
+    private fun startedAgainWhileTheQueueIsStillDecoded(then: () -> Unit) {
+        val free = CountDownLatch(1)
+        val workers = maxOf(2, Runtime.getRuntime().availableProcessors())
+        repeat(workers) {
+            val _ = CoroutineScope(Dispatchers.Default).launch { free.await() }
+        }
+        try {
+            stage.restart(waits = false)
+            started.intValue++
+            then()
+            stage.pass(500)
+        } finally {
+            free.countDown()
+        }
+    }
+
+    @Test fun theCardOfHomePlaysTheSavedQueueWhileItIsStillBeingRead() {
+        val tracks = songs(3)
+        // Home and its card are there for a listener who is signed in.
+        val file = File(checkNotNull(Uri.parse(tracks[0].localUri).path))
+        StreamingTidal(file.readBytes()).connect(stage.app)
+        val taps = listOf(
+            "Play on the card" to hasContentDescription(text(R.string.player_play)),
+            "the cover of the card" to hasTestTag("continue-cover")
+        )
+        for ((what, tapped) in taps) {
+            leaveASavedQueue(tracks)
+            startedAgainWhileTheQueueIsStillDecoded {
+                until("$what: Home offers to go on") { shows(tapped.and(onHome)) }
+                compose.onNode(tapped.and(onHome)).performClick()
+            }
+            until("$what: the queue plays") { stage.player.isPlaying }
+            stage.pass(500)
+            assertEquals(what, tracks.map(Track::id), stage.queue)
+            assertEquals(what, 1, stage.player.currentMediaItemIndex)
+            stage.model.stopPlayback()
+            stage.model.closeAll()
+            until("$what: stopped") { stage.player.mediaItemCount == 0 }
+        }
+    }
+
+    @Test fun aSongQueuedWhileTheQueueIsStillBeingReadJoinsIt() {
+        val tracks = songs(3)
+        val added = tracks[0].copy(id = "local:added")
+        val ids = tracks.map(Track::id)
+        for ((next, expected) in listOf(
+            false to listOf(ids[0], ids[1], added.id, ids[2]),
+            true to listOf(ids[0], ids[1], added.id, ids[2])
+        )) {
+            val what = if (next) "Play next" else "Add to queue"
+            leaveASavedQueue(tracks)
+            startedAgainWithoutTheQueueYet { stage.model.queue(added, next) }
+            until("$what: the song is in the queue") { added.id in stage.queue }
+            stage.pass(1_000)
+            assertEquals(what, expected, stage.queue)
+            assertEquals("$what: the place", 1, stage.player.currentMediaItemIndex)
+            assertEquals("$what: nothing was asked to play", false, stage.player.playWhenReady)
+            stage.model.stopPlayback()
+            until("$what: stopped") { stage.player.mediaItemCount == 0 }
+        }
+    }
+
+    @Test fun shuffleAndRepeatStayForAListThatComesBeforeTheQueueIsBack() {
+        val tracks = songs(3)
+        val others = songs(5).map { it.copy(id = it.id + "-other") }
+        others.forEach(stage.app.library::save)
+        val lists = listOf<Pair<String, () -> Unit>>(
+            "a list of the screen" to { stage.model.play(others) },
+            "a list of a car" to {
+                val car = stage.controller()
+                car.setMediaItems(others.map { MediaItem.Builder().setMediaId(it.id).build() })
+                car.prepare()
+                car.play()
+            }
+        )
+        for ((what, play) in lists) {
+            leaveASavedQueue(tracks)
+            stage.player.shuffleModeEnabled = true
+            stage.player.repeatMode = Player.REPEAT_MODE_ALL
+            stage.pass(1_500)
+            startedAgainWithoutTheQueueYet(play)
+            until("$what: the list plays") {
+                stage.queue.size == others.size && stage.player.isPlaying
+            }
+            stage.pass(500)
+            assertTrue("$what: shuffle is off", stage.player.shuffleModeEnabled)
+            assertEquals("$what: repeat", Player.REPEAT_MODE_ALL, stage.player.repeatMode)
+            stage.player.shuffleModeEnabled = false
+            stage.player.repeatMode = Player.REPEAT_MODE_OFF
+            stage.model.stopPlayback()
+            until("$what: stopped") { stage.player.mediaItemCount == 0 }
+        }
+    }
+
+    @Test fun aPauseOfAHeadsetCountsWhileTheQueueIsStillBeingRead() {
+        val tracks = songs(3)
+        leaveASavedQueue(tracks)
+        startedAgainWithoutTheQueueYet {
+            // A Bluetooth headset sends Play and Pause, and a car does the same.
+            val headset = stage.controller()
+            headset.play()
+            stage.pass(300)
+            headset.pause()
+        }
+        until("the queue is back") { stage.queue == tracks.map(Track::id) }
+        stage.pass(2_000)
+        assertEquals("The player plays after the pause", false, stage.player.playWhenReady)
+        assertEquals(1, stage.player.currentMediaItemIndex)
     }
 
     // Fixes: Queue called empty and player closed by an event while the queue was brought back

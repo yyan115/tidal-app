@@ -1183,8 +1183,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         play(queue, start, source)
     }
 
-    /** Carries out [step] on the player, after a queue that is still being built. */
-    private fun withPlayer(step: (MediaController) -> Unit) {
+    /** Carries out [step] on the player, after a queue that is being built or brought back. */
+    internal fun withPlayer(step: (MediaController) -> Unit) {
         val player = controller ?: return
         steps.now { step(player) }
     }
@@ -2352,6 +2352,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val answer = player.sendCustomCommand(PlaybackCommands.Restore, Bundle.EMPTY)
+        // What the listener does meanwhile waits for the saved queue.
+        steps.later { val _ = ui.first { it.playback.known } }
         answer.addListener({
             val restored = runCatching {
                 answer.get().extras.getBoolean(PlaybackCommands.RESULT_RESTORED)
@@ -2361,15 +2363,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .getOrDefault(false)
             if (restored) {
-                ui.update { state ->
-                    state.copy(
-                        playback = state.playback.copy(
-                            source = savedQueue.source
-                        )
-                    )
-                }
+                ui.update { it.copy(playback = it.playback.copy(source = savedQueue.source)) }
             }
-            if (!restored || player.mediaItemCount > 0) updatePlayback(answered = true)
+            updatePlayback(answered = true)
         }, ContextCompat.getMainExecutor(app))
     }
 

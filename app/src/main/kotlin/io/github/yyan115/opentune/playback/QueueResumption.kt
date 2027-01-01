@@ -1,11 +1,14 @@
 package io.github.yyan115.opentune.playback
 
 import android.os.Bundle
+import android.os.Handler
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionResult
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import io.github.yyan115.opentune.OpenTuneApp
@@ -13,15 +16,20 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.SavedQueue
 import io.github.yyan115.opentune.data.Fault
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Brings back the queue of the last session into an empty player, so that playback that starts
- * without a screen has it: Bluetooth, a car and the resume control of Android ask through Media3,
- * the button of a headset and the widget through [SessionPlayer], and the screen asks when the app
- * starts. [SavedQueue] reads the queue that the service wrote.
+ * without a screen has it: a press of Play reaches it through [SessionPlayer], also the one of
+ * Bluetooth, a car or the resume control of Android, and the screen asks when the app starts.
+ * [SavedQueue] reads the queue that the service wrote.
+ *
+ * The queue is read beside the main thread. Until it is there, everyone who asks for it waits for
+ * the same return, and an empty player is not a player without a queue.
  */
 @UnstableApi
 class QueueResumption(
@@ -32,13 +40,23 @@ class QueueResumption(
 ) {
     private val files = SavedQueueFiles(app)
 
+    /** The return of the saved queue that is under way. */
+    private var returning: Deferred<Boolean>? = null
+
     private class Saved(val queue: SavedQueue.Restored, val items: List<MediaItem>)
 
     /**
-     * Answers [MediaSession.Callback.onPlaybackResumption]: the whole queue with the modes set to
-     * play it, or the one item that plays when Android only asks what it will be.
+     * Answers [MediaSession.Callback.onPlaybackResumption]: the one item that plays when Android
+     * only asks what it will be, and nothing when Android asks to play it. Media3 then presses
+     * play, and [SessionPlayer.play] brings the queue back for that press, where a pause that comes
+     * meanwhile counts.
      */
     fun resume(forPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+        if (forPlayback) {
+            return Futures.immediateFuture(
+                MediaSession.MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
+            )
+        }
         val answer = SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
         scope.launch {
             val saved = read()
@@ -46,26 +64,10 @@ class QueueResumption(
                 answer.setException(NoSuchElementException("no saved queue"))
                 return@launch
             }
-            if (!forPlayback) {
-                answer.set(
-                    MediaSession.MediaItemsWithStartPosition(
-                        listOf(saved.items[saved.queue.index]),
-                        0,
-                        saved.queue.positionMs
-                    )
-                )
-                return@launch
-            }
-            // The saved queue is in the order it was shuffled to, so shuffle is set before the
-            // tracks and does not shuffle them again.
-            player.shuffleModeEnabled = saved.queue.shuffle
-            player.repeatMode = saved.queue.repeat
-            // Media3 gives the songs to the player through the session, which hands the order on.
-            shuffled?.comes(saved.items.first(), beforeShuffle(saved.queue, saved.items))
             answer.set(
                 MediaSession.MediaItemsWithStartPosition(
-                    saved.items,
-                    saved.queue.index,
+                    listOf(saved.items[saved.queue.index]),
+                    0,
                     saved.queue.positionMs
                 )
             )
@@ -79,17 +81,34 @@ class QueueResumption(
      */
     fun restoreIfEmpty(): ListenableFuture<SessionResult> {
         val answer = SettableFuture.create<SessionResult>()
+        val handler = Handler(player.applicationLooper)
         scope.launch {
-            answer.set(restored(restore()))
+            val restored = restore()
+            // The session has posted the news of the queue by now, and the answer goes behind it,
+            // so that the one who asked has the queue when the answer arrives.
+            handler.post { answer.set(restored(restored)) }
         }.invokeOnCompletion { cause -> cause?.let(answer::setException) }
         return answer
     }
 
-    /** Does what [restoreIfEmpty] does, and answers whether the queue came back. */
+    /**
+     * Does what [restoreIfEmpty] does, and answers whether the queue came back. Who gives up
+     * waiting, as a pause does, leaves the return to the others.
+     */
     suspend fun restore(): Boolean {
-        val saved = if (player.mediaItemCount > 0) null else read()
-        // The player can be given a queue while the saved one is read.
-        if (saved == null || player.mediaItemCount > 0) return false
+        val underWay = returning?.takeIf { it.isActive }
+        return (underWay ?: scope.async { bringBack() }.also { returning = it }).await()
+    }
+
+    private suspend fun bringBack(): Boolean {
+        val saved = (if (player.mediaItemCount > 0) null else read()) ?: return false
+        // A car or a request by voice can give the player a list while the saved queue is read.
+        // Shuffle and repeat of the last session count for that list.
+        if (player.mediaItemCount > 0) {
+            if (saved.queue.shuffle) player.shuffleModeEnabled = true
+            if (saved.queue.repeat != Player.REPEAT_MODE_OFF) player.repeatMode = saved.queue.repeat
+            return false
+        }
         player.restore(saved.queue, saved.items)
         shuffled?.comes(saved.items.first(), beforeShuffle(saved.queue, saved.items))
         shuffled?.queueSet(saved.items)
