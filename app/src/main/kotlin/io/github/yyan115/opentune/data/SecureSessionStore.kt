@@ -109,6 +109,9 @@ class SecureSessionStore(context: Context, private val keySource: (() -> SecretK
 
     override fun read(): Session? = session.read()
 
+    /** Whether a session is stored, also one that cannot be read at the moment. */
+    val storesSession get() = preferences.contains("session")
+
     override fun write(session: Session) = this.session.write(session)
 
     override fun clear() = session.clear()

@@ -120,10 +120,10 @@ class AccountData(private val app: OpenTuneApp) {
      */
     private suspend fun goOn(signingIn: String? = null) {
         val open = read("sign-out that was cut off not read") { note.open() }.orEmpty()
-        for (account in open.filter { it != signingIn }) finish(account)
+        for (account in open.filter { it != signingIn }) finish(account, signingIn != null)
     }
 
-    private suspend fun finish(account: String) {
+    private suspend fun finish(account: String, signingIn: Boolean) {
         app.debugLog.add(DebugLog.Category.APP, "sign-out that was cut off goes on")
         val saved = read("saved songs of the account not read") {
             val ofAccount = app.library.cache(account, "favorites")
@@ -131,8 +131,13 @@ class AccountData(private val app: OpenTuneApp) {
             app.library.localTracks().filter { it.id in ofAccount }
         }
         forget(account, saved.orEmpty(), noted = true) {
-            // Without an account there is no session, and a sign-in that runs goes on.
-            if (account.isNotBlank() && app.tidal.accountId == account) app.tidal.signOut()
+            // A note counts only while no sign-in came after it, so a session that is stored and
+            // cannot be read at the moment is the one that was being signed out. A sign-in that
+            // runs writes its own over it. Without a session it goes on.
+            val unread = !signingIn && app.sessions.storesSession && app.sessions.read() == null
+            if (unread || (account.isNotBlank() && app.tidal.accountId == account)) {
+                app.tidal.signOut()
+            }
         }
     }
 

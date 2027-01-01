@@ -45,6 +45,9 @@ class AccountChangeTest {
 
     /** The requests whose path holds this text wait until the test lets them go. */
     @Volatile private var held = ""
+
+    /** Whether TIDAL says that the grant of a renewal is gone. */
+    @Volatile private var refused = false
     private var arrived = CountDownLatch(1)
     private var release = CountDownLatch(1)
 
@@ -62,7 +65,12 @@ class AccountChangeTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.requestUrl!!.encodedPath
                 if (path.startsWith("/oauth/")) {
-                    hold(path + " " + request.body.readUtf8())
+                    val asked = request.body.readUtf8()
+                    hold("$path $asked")
+                    if (refused && "grant_type=refresh_token" in asked) {
+                        return MockResponse().setResponseCode(400)
+                            .setBody("""{"error":"invalid_grant"}""")
+                    }
                     return MockResponse().setBody(
                         """{"access_token":"renewed","refresh_token":"r","expires_in":3600}"""
                     )
@@ -124,6 +132,21 @@ class AccountChangeTest {
         assertEquals("ended", folder.end())
         assertEquals("ended", renewing.end())
         assertEquals("Nothing of the first account was sent", emptyList<String>(), sent.toList())
+    }
+
+    @Test fun aRefusedRenewalDoesNotEndTheSessionOfASignInThatCameInBetween() = runBlocking {
+        // The same listener signs in again while TIDAL refuses the session from before.
+        store.value = session("token-from-before", "2", expired = true)
+        refused = true
+        held = "grant_type=refresh_token"
+        val search = async(Dispatchers.IO) { runCatching { client.search("song") } }
+        assertTrue("The token is asked for", arrived.await(10, TimeUnit.SECONDS))
+        val login = client.beginPkce()
+        client.completePkce(login, "tidal://login/auth?code=c&state=${login.state}")
+        release.countDown()
+        assertEquals("answered", search.end())
+        assertEquals(false, client.sessionExpired.value)
+        assertEquals("/v1/search with Bearer renewed", sent.last())
     }
 
     // Fixes: Action sent to the wrong TIDAL account when another one signs in without a sign-out
