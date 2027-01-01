@@ -59,6 +59,11 @@
    "branch": "licences-complete",
    "screens": ["LicencesPage"],
    "reason": "The licences name the Mozilla Public License and every shipped library and list."
+  },
+  {
+   "branch": "whole-words-with-large-text",
+   "screens": ["AddSongsSheet", "AddToPlaylistSheet", "AppearancePage", "DetailScreen", "LibraryScreen", "ListenScreen", "MoveToFolderDialog", "NowPlayingScreen", "OnDeviceScreen", "PageScreen", "PermissionsPage", "SearchScreen", "SetupScreen", "StatisticsPage", "WelcomeScreen"],
+   "reason": "Buttons, hints and lines of text are whole and aligned on small screens and with large text."
   }
  ]
 }

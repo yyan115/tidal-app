@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -631,7 +632,9 @@ private fun ArtistHeaderRow(
         ) {
             TuneOutlinedButton(onClick = {
                 ctx.vm.playArtistRadio(header.artist.id)
-            }) { Icon(OpenTuneIcons.Radio, stringResource(R.string.artist_radio)) }
+            }, modifier = Modifier.fillMaxHeight()) {
+                Icon(OpenTuneIcons.Radio, stringResource(R.string.artist_radio))
+            }
         }
         if (ctx.state.signedIn) {
             // Until the app has the list, it does not know whether the artist is followed.
@@ -724,6 +727,7 @@ private fun AlbumHeaderRow(
             DownloadAllButton(
                 tracks = { ctx.songsToDownload(routeKey, page, it) },
                 onDownload = ctx.vm::downloadAll,
+                modifier = Modifier.fillMaxHeight(),
                 enabled = ctx.hasSongsToDownload(page),
                 keeper = ctx.vm.listDownloads,
                 list = routeKey
@@ -805,6 +809,7 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
             DownloadAllButton(
                 tracks = { ctx.songsToDownload(routeKey, page, it) },
                 onDownload = ctx.vm::downloadAll,
+                modifier = Modifier.fillMaxHeight(),
                 enabled = ctx.hasSongsToDownload(page),
                 keeper = ctx.vm.listDownloads,
                 list = routeKey

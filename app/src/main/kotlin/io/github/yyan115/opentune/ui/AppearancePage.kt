@@ -32,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -41,12 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Track
@@ -108,11 +111,16 @@ fun AppearancePage(
                         contentAlignment = Alignment.Center
                     ) {
                         Box(Modifier.requiredSize(PreviewWidth, PreviewHeight).scale(scale)) {
-                            ThemePreview(
-                                ids[page],
-                                systemDark,
-                                selected = settings.theme == ids[page]
-                            )
+                            // The preview is a picture of a fixed size. It shows the screen with
+                            // text of the usual size, so that nothing of it is cut off.
+                            val density = Density(LocalDensity.current.density, fontScale = 1f)
+                            CompositionLocalProvider(LocalDensity provides density) {
+                                ThemePreview(
+                                    ids[page],
+                                    systemDark,
+                                    selected = settings.theme == ids[page]
+                                )
+                            }
                         }
                     }
                 }

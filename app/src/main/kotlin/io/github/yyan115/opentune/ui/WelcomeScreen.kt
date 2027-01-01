@@ -78,7 +78,7 @@ fun WelcomeScreen(onSignIn: () -> Unit, onLocalOnly: () -> Unit) {
                 modifier = Modifier.padding(
                     top = 8.dp
                 ).heightIn(min = 48.dp).testTag("welcome-local")
-            ) { Text(stringResource(R.string.welcome_local)) }
+            ) { Text(stringResource(R.string.welcome_local), textAlign = TextAlign.Center) }
             // One sentence for each line, both in the largest size at which the longer one fits.
             WelcomeNote(
                 listOf(
@@ -92,8 +92,8 @@ fun WelcomeScreen(onSignIn: () -> Unit, onLocalOnly: () -> Unit) {
 }
 
 /**
- * Lines of small text that each stay on one line. They share one font size, from 12 sp down to 8
- * sp, so that the longest line fits the width.
+ * Lines of small text that each stay on one line where they can. They share one font size, from
+ * 12 sp down to 8 sp, so that the longest line fits the width. Where none fits, they wrap at 12 sp.
  */
 @Composable
 private fun WelcomeNote(lines: List<String>, modifier: Modifier = Modifier) {
@@ -101,7 +101,7 @@ private fun WelcomeNote(lines: List<String>, modifier: Modifier = Modifier) {
     val base = MaterialTheme.typography.bodySmall
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val width = constraints.maxWidth
-        val size = remember(lines, width, base) {
+        val fitting = remember(lines, width, base) {
             (24 downTo 16).map { it / 2f }
                 .firstOrNull { size ->
                     lines.all {
@@ -113,15 +113,15 @@ private fun WelcomeNote(lines: List<String>, modifier: Modifier = Modifier) {
                         ).size.width <= width
                     }
                 }
-                ?: 8f
         }
+        // With large text on a narrow phone no small size fits, and the lines wrap instead.
+        val size = fitting ?: 12f
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
             lines.forEach {
                 Text(
                     it,
                     style = base.copy(fontSize = size.sp),
-                    maxLines = 1,
-                    softWrap = false,
+                    softWrap = fitting == null,
                     textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

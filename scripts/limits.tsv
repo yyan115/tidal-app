@@ -544,12 +544,12 @@ app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	compare	val artists
 app/src/main/kotlin/io/github/yyan115/opentune/ui/Screens.kt	compare	val listed = if (filter == 3	1	exempt	code
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	coerce	coerceAtLeast(0)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	coerce	coerceAtLeast(1)	1	exempt	screen
+app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	compare	if (LocalDensity.current.fontScale > 1.3f	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	compare	minutes >= 24	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	compare	minutes >= 60	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	const	SCROLL_TRIES = 30	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	cut	repeat(SCROLL_TRIES)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	cut	take(5)	1	exempt	screen
-app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	compare	if (LocalDensity.current.fontScale > 1.3f	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SettingsPages.kt	time	delay(30_000)	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/SourceDetails.kt	compare	it > 16	1	exempt	screen
 app/src/main/kotlin/io/github/yyan115/opentune/ui/TrackSwipe.kt	compare	derivedStateOf { state.offset.let { !it.isNaN() && abs(it) > 1f	1	exempt	screen

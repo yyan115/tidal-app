@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -55,21 +57,21 @@ fun AppDialog(
             tonalElevation = 0.dp
         ) {
             Column(Modifier.padding(24.dp)) {
-                // The title has the size of the headline of the theme, which is the size that
-                // Material gives to the title of a dialog.
-                if (title != null) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides MaterialTheme.colorScheme.onSurface
-                    ) {
-                        ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
-                            Box(Modifier.padding(bottom = 16.dp)) { title() }
+                // The title and the text scroll together when they are taller than the room, so
+                // that every choice can be reached and the actions stay on the screen.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    // The title has the size of the headline of the theme, which is the size that
+                    // Material gives to the title of a dialog.
+                    if (title != null) {
+                        CompositionLocalProvider(
+                            LocalContentColor provides MaterialTheme.colorScheme.onSurface
+                        ) {
+                            ProvideTextStyle(MaterialTheme.typography.headlineSmall) {
+                                Box(Modifier.padding(bottom = 16.dp)) { title() }
+                            }
                         }
                     }
-                }
-                // The text slot scrolls when it is taller than the screen, as for the settings of
-                // the scrobbling dialog.
-                if (text != null) {
-                    Box(Modifier.weight(1f, fill = false).heightIn(min = 0.dp)) {
+                    if (text != null) {
                         CompositionLocalProvider(
                             LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant
                         ) {

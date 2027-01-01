@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -195,15 +196,20 @@ fun MoveToFolderDialog(
         Text(stringResource(R.string.move_title, playlist.title))
     }, text = {
         Column {
+            // The names start on the line of the title above them.
             TextButton(onClick = {
                 onPick(TidalClient.ROOT_FOLDER)
                 onClose()
-            }) { Text(stringResource(R.string.folder_top_level)) }
+            }, contentPadding = FromTheStart, modifier = Modifier.widthIn(min = 1.dp)) {
+                Text(stringResource(R.string.folder_top_level))
+            }
             folders.filter { it.type == ReleaseType.FOLDER }.forEach { folder ->
                 TextButton(onClick = {
                     onPick(folder.id)
                     onClose()
-                }) { Text(folder.title) }
+                }, contentPadding = FromTheStart, modifier = Modifier.widthIn(min = 1.dp)) {
+                    Text(folder.title)
+                }
             }
             if (status == ListStatus.Loading) {
                 Box(Modifier.fillMaxWidth().height(96.dp)) { LoadingArea() }
@@ -221,7 +227,13 @@ fun MoveToFolderDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (status is ListStatus.Failed) {
-                    TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                    TextButton(
+                        onRetry,
+                        Modifier.widthIn(min = 1.dp),
+                        contentPadding = FromTheStart
+                    ) {
+                        Text(stringResource(R.string.action_retry))
+                    }
                 }
             }
         }

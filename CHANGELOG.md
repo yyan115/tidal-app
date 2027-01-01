@@ -323,6 +323,9 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Wrong song moved in the queue when a car or watch changed it during a drag
 - Counts read wrong on phones in other languages
 - Libraries and a list missing from the licences
+- Choices of dialogs and the sleep timer out of reach on a low screen
+- Words cut or broken on small phones and with large text
+- Buttons and centred lines that do not line up with large text
 
 ## [0.8.5] - 2026-12-20
 

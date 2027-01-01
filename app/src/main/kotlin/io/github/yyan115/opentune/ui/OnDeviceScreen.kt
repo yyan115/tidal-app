@@ -121,13 +121,9 @@ fun OnDeviceScreen(
             contentPadding = PaddingValues(bottom = 24.dp)
         ) {
             item {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                SharedRow(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp)) {
                     TuneOutlinedButton(
                         onClick = onAddFiles,
-                        modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 13.dp)
                     ) {
                         Icon(OpenTuneIcons.AudioFile, null, Modifier.size(18.dp))
@@ -140,7 +136,6 @@ fun OnDeviceScreen(
                     }
                     TuneOutlinedButton(
                         onClick = onAddFolder,
-                        modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 13.dp)
                     ) {
                         Icon(OpenTuneIcons.Folder, null, Modifier.size(18.dp))

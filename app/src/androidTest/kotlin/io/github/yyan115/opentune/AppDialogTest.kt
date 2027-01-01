@@ -1,8 +1,6 @@
 package io.github.yyan115.opentune
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -85,7 +84,7 @@ class AppDialogTest {
                     onDismissRequest = {},
                     title = { Text("Long text") },
                     text = {
-                        Column(androidx.compose.ui.Modifier.verticalScroll(rememberScrollState())) {
+                        Column {
                             repeat(120) {
                                 Text("Line $it of a text that is taller than the screen")
                             }
@@ -96,6 +95,8 @@ class AppDialogTest {
                 )
             }
         }
+        compose.onNodeWithText("Line 119 of a text that is taller than the screen")
+            .performScrollTo().assertIsDisplayed()
         compose.onNode(hasText("Save") and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText("Cancel") and hasClickAction()).assertIsDisplayed()
     }
