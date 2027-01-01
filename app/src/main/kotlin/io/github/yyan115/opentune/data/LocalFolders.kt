@@ -249,6 +249,10 @@ class LocalFolders(private val app: OpenTuneApp) {
         moved.forEach { access.release(Uri.parse(it)) }
     }
 
+    /** Whether the file with the key [key] is a download that the library has a song of. */
+    private fun isDownload(key: String) =
+        app.library.downloadTrackIdFor(key)?.let(app.library::get) != null
+
     /**
      * The song of [file] of the folder [folder], which holds the songs [noted]. The file is read
      * again when it changed, and when its song is gone from the library. Null for a file that is
@@ -264,10 +268,13 @@ class LocalFolders(private val app: OpenTuneApp) {
     ): String? {
         val entry = file.entry
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
-        val key = DocumentKey.of(uri.toString())
+        // The record of a file is under the key that the importer gave it, which for a file below
+        // Downloads is the key of its place and not of its address.
+        val key = app.importer.keyOf(uri)
         // A file that a download became is a track already, so a scan of the music folder does
         // not add it a second time. A download whose song is gone is listed as a file.
-        if (app.library.downloadTrackIdFor(key)?.let(app.library::get) != null) return null
+        val address = DocumentKey.of(uri.toString())
+        if (listOf(address, key).any { isDownload(it) }) return null
         val known = app.library.sourceFor(key)
         val song = known?.let { app.library.get(it.trackId) }
         // A file that the player cannot read has a record and no song, and no folder holds it. A

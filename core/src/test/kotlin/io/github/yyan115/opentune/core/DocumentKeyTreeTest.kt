@@ -30,6 +30,14 @@ class DocumentKeyTreeTest {
         )
     }
 
+    /** Android 10 names the folder Documents of the main storage as a volume of its own. */
+    @Test fun theFolderDocumentsOfAndroidTenIsOnTheMainStorage() {
+        val documents = DocumentLocation("primary", listOf("Documents", "Music"))
+        val tree = "content://com.android.externalstorage.documents/tree/home%3AMusic"
+        assertEquals(documents, DocumentKey.treeLocation(tree))
+        assertEquals(documents, DocumentKey.location("$tree/document/home%3AMusic"))
+    }
+
     @Test fun aProviderWithoutPathsHasNoLocation() {
         assertNull(
             DocumentKey.treeLocation(

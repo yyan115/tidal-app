@@ -51,12 +51,23 @@ object DocumentKey {
     fun treeLocation(uri: String): DocumentLocation? {
         val match = tree.find(uri) ?: return null
         val id = decode(match.groupValues[2])
+        return located(id)
+    }
+
+    /**
+     * The volume and the folders that an id of the storage provider names, such as
+     * primary:Music/OpenTune. Android 10 names the folder Documents of the main storage as a volume
+     * of its own, home.
+     */
+    private fun located(id: String): DocumentLocation? {
         val volume = id.substringBefore(':', "")
         if (volume.isEmpty() || ':' !in id) return null
-        return DocumentLocation(
-            volume,
-            id.substringAfter(':').split('/').filter(String::isNotEmpty)
-        )
+        val folders = id.substringAfter(':').split('/').filter(String::isNotEmpty)
+        return if (volume == "home") {
+            DocumentLocation("primary", listOf("Documents") + folders)
+        } else {
+            DocumentLocation(volume, folders)
+        }
     }
 
     /**
@@ -66,12 +77,6 @@ object DocumentKey {
     fun location(uri: String): DocumentLocation? {
         val match = document.find(uri)?.takeIf { it.groupValues[1] !in numbered }
             ?: return null
-        val id = decode(match.groupValues[2])
-        val volume = id.substringBefore(':', "")
-        if (volume.isEmpty() || ':' !in id) return null
-        return DocumentLocation(
-            volume,
-            id.substringAfter(':').split('/').filter(String::isNotEmpty)
-        )
+        return located(decode(match.groupValues[2]))
     }
 }
