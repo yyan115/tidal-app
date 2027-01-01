@@ -63,7 +63,8 @@ class PlaybackRecovery(
     private val now: () -> Long = SystemClock::elapsedRealtime,
     private val wait: suspend (ms: Long) -> Unit = { delay(it) },
     random: Random = Random.Default,
-    private val othersPlay: () -> Boolean = { false }
+    private val othersPlay: () -> Boolean = { false },
+    private val othersSpeak: () -> Boolean = { false }
 ) : AnalyticsListener {
     private val awake = LimitedLock(lock, AWAKE_LIMIT_MS, now)
     private val backoff = RetryBackoff(random = random)
@@ -124,6 +125,11 @@ class PlaybackRecovery(
         val error = player.playerError ?: return
         if (silent || kindOf(error) != PlaybackFailures.Kind.PASSING) return
         giveWayToOthers()
+        if (othersSpeak()) {
+            retry?.cancel()
+            backoff.reset()
+            return scheduleRetry(0)
+        }
         if (asked.left(error) != null) {
             if (retry?.isActive == true) return
             backoff.reset()
@@ -300,6 +306,16 @@ class PlaybackRecovery(
         }
     }
 
+    /** A short prompt of another app ends before the song that waits is tried again. */
+    private suspend fun letOthersFinish() {
+        val end = now() + OtherSounds.SHORT_SPEECH_MS
+        while (now() < end && player.playerError != null && player.playWhenReady && othersSpeak()) {
+            due = now() + STEP_MS
+            stayAwake()
+            wait(STEP_MS)
+        }
+    }
+
     /**
      * Prepares the player again after [ms], or stops trying when it is null. The waits start again
      * when playback resumes, the track changes, the connection returns or the listener presses
@@ -315,6 +331,7 @@ class PlaybackRecovery(
         due = now() + ms
         val planned = scope.launch {
             waitUntilDue()
+            letOthersFinish()
             giveWayToOthers()
             if (player.playerError == null || !player.playWhenReady) {
                 Log.i(
