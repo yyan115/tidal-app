@@ -3,7 +3,10 @@ package io.github.yyan115.opentune
 import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.yyan115.opentune.core.AppHttp
 import java.util.Base64
+import java.util.concurrent.CopyOnWriteArrayList
+import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -33,6 +36,36 @@ class FakeTidalTest {
     }
 
     private fun json(path: String) = JSONObject(ask(path).decodeToString())
+
+    private fun send(path: String, request: Request.Builder.() -> Request.Builder) {
+        val address = tidal.audioAddress.removeSuffix("audio/") + path
+        OkHttpClient().newCall(Request.Builder().url(address).request().build()).execute().close()
+    }
+
+    @Test fun theAppWaitsForTheFakeAsLongAsForTidal() {
+        assertEquals(AppHttp.READ_TIMEOUT_SECONDS * 1_000, tidal.http.readTimeoutMillis.toLong())
+    }
+
+    @Test fun aPlaylistThatTheAppMadeKeepsItsName() {
+        send("v1/users/${tidal.userId}/playlists") {
+            post(FormBody.Builder().add("title", "Morning drive").build())
+        }
+        val items = json("v1/users/${tidal.userId}/playlistsAndFavoritePlaylists")
+            .getJSONArray("items")
+        val title = items.getJSONObject(0).getJSONObject("playlist").getString("title")
+        assertEquals("Morning drive", title)
+    }
+
+    @Test fun aSongThatIsRemovedFromAPlaylistLeavesItAndTheOthersStay() {
+        tidal.playlists += "list-1"
+        tidal.playlistItems["list-1"] = CopyOnWriteArrayList(listOf(1, 2, 3))
+        send("v1/playlists/list-1/items/1") { delete() }
+        val songs = json("v1/playlists/list-1/items").getJSONArray("items")
+        val ids =
+            List(songs.length()) { songs.getJSONObject(it).getJSONObject("item").getInt("id") }
+        assertEquals(listOf(1, 3), ids)
+        assertEquals(listOf("list-1"), tidal.playlists.toList())
+    }
 
     @Test fun eachSongHasAStreamOfItsOwnAndItsBytesAreCounted() {
         tidal.audio["seg1.m4s"] = ByteArray(1_000)
