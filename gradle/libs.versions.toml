@@ -8,7 +8,7 @@ activity = "1.12.4"
 lifecycle = "2.10.0"
 media3 = "1.11.1"
 robolectric = "4.18.1"
-roborazzi = "1.82.0"
+roborazzi = "1.84.0"
 coroutines = "1.11.0"
 okhttp = "5.5.1"
 coil = "3.7.0"
@@ -21,7 +21,7 @@ ktlint = "1.8.0"
 detekt = "1.23.8"
 kover = "0.9.11"
 lincheck = "4.0"
-bouncycastle = "1.86"
+bouncycastle = "1.87"
 
 [libraries]
 lint-api = { module = "com.android.tools.lint:lint-api", version.ref = "lint" }
@@ -84,16 +84,16 @@ ktlint = { module = "com.pinterest.ktlint:ktlint-cli", version.ref = "ktlint" }
 # Libraries that the project does not ask for itself. Other libraries and the plugins bring them in a version with a known weakness or fault, and a constraint in the
 # build files raises them to one without it (scripts/known_weaknesses.py finds the weaknesses). An entry goes when the libraries that bring it ask for that version
 # or a newer one themselves. scripts/test_locked_libraries.py fails when the version here is not the one that the build uses.
-guava-android = { module = "com.google.guava:guava", version = "33.7.2-android" }
-guava-jre = { module = "com.google.guava:guava", version = "33.7.2-jre" }
+guava-android = { module = "com.google.guava:guava", version = "33.8.0-android" }
+guava-jre = { module = "com.google.guava:guava", version = "33.8.0-android" }
 bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
-commons-lang = { module = "org.apache.commons:commons-lang3", version = "3.20.0" }
+commons-lang = { module = "org.apache.commons:commons-lang3", version = "3.22.0" }
 freemarker = { module = "org.freemarker:freemarker", version = "2.3.35" }
 httpclient = { module = "org.apache.httpcomponents:httpclient", version = "4.5.14" }
 jdom = { module = "org.jdom:jdom2", version = "2.0.6.1" }
-jose4j = { module = "org.bitbucket.b_c:jose4j", version = "0.9.6" }
-jsoup = { module = "org.jsoup:jsoup", version = "1.23.2" }
+jose4j = { module = "org.bitbucket.b_c:jose4j", version = "0.9.7" }
+jsoup = { module = "org.jsoup:jsoup", version = "1.24.1" }
 # The back handling of activity and Compose. Before 1.2.0, a swipe back that reaches a menu after it has closed closes the app
 # (https://issuetracker.google.com/issues/515890298).
 navigationevent = { module = "androidx.navigationevent:navigationevent", version = "1.2.0" }
