@@ -32,7 +32,7 @@ class PictureTests(unittest.TestCase):
         self.assertIn("test.filter.includeTestsMatching(", build)
         # The coverage is measured in every run of the unit tests that draws no picture.
         self.assertIn("disabledForAll = drawsPictures", build)
-        self.assertNotIn("pictureTests", str(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["unit-tests"]["steps"]))
+        self.assertNotIn("pictureTests", str(yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["unit-test-parts"]["steps"]))
 
     def test_a_build_with_the_picture_tests_and_the_unit_tests_is_refused(self):
         # pictureTests turns testDebugUnitTest into the picture run, so a build with both names would pass without a unit test.

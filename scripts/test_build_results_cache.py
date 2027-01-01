@@ -34,7 +34,7 @@ class BuildResultsCache(unittest.TestCase):
         self.assertIn("github.sha", restore["with"]["key"])
         jobs = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]
         # The jobs of the unit tests and of the pictures compile what the build of main compiled, so they take the results too.
-        for key in ("build", "unit-tests", "pictures", "device-build"):
+        for key in ("build", "unit-test-parts", "pictures", "device-build"):
             steps = jobs[key]["steps"]
             uses = [step.get("uses") for step in steps]
             builds = [i for i, step in enumerate(steps) if "gradle_with_retry.sh" in step.get("run", "") or step.get("uses") == "./.github/actions/build-for-device-tests"]

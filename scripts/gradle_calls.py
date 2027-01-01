@@ -32,7 +32,7 @@ WITH_A_WORD = {"-x", "--exclude-task", "--tests"}
 # The tasks of a run of the workflow Build on request. It stands for every task that can be requested.
 REQUESTED = "${requested[@]}"
 # A property of the project can add libraries to a build. These do not.
-PROPERTIES = re.compile(r"android\.testInstrumentationRunnerArguments\..+|pictures\w+|fuzzDuration|libraryLocks")
+PROPERTIES = re.compile(r"android\.testInstrumentationRunnerArguments\..+|pictures\w+|fuzzDuration|libraryLocks|unitTestPart|coverageOfTheAppTests")
 
 
 class Unreadable(Exception):

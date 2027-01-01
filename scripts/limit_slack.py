@@ -49,7 +49,7 @@ MINIMUM_RUNS = 20
 MINIMUM_NIGHTS = 7
 DEVICE_RUNS = 3
 MARK = "Measured limit: "
-MUTATION, UNIT, BUILD = "Mutation tests", "Unit tests", "Build and lint"
+MUTATION, UNIT, BUILD = "Mutation tests", "Unit tests, part 4 of 4", "Build and lint"
 # The rule and the setting that a pattern of the registry looks for in a configuration of detekt.
 SETTING = re.compile(r"\\n  (\w+):.*?    (\w+): \(")
 RUNS_OF_DETEKT = {"main.yml": "Main", "composables.yml": "Composables", "tests.yml": "Tests"}

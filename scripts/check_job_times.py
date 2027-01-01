@@ -80,11 +80,14 @@ SELF = "Time budgets"
 # A line that a device job writes into its log, such as "Moment of the job: tests_ready 2026-12-22T05:24:35Z". The moments are:
 # apps_asked                  the job began to wait for the build cache of the build job
 # apps_came or apps_missed   the build cache was there, or the job stopped waiting and built the app itself
+# coverage_asked               the job began to wait for the coverage of the other job of the unit tests
+# coverage_came                the coverage was there
 # build_ended                  the build of the job ended, which takes everything from the build cache when it came
 # tests_ready                  the emulator was ready, so that the tests waited for nothing but the build
 # emulator_install_began and emulator_installed
 MOMENT = re.compile(r"Moment of the job: (\w+) (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)\s*$")
 WAIT = "Wait for the build"
+WAIT_FOR_COVERAGE = "Wait for the coverage of the other job"
 # The log of a job can be missing for some seconds after the job ended, and never for ten minutes. A run of the night reads the logs of hundreds of earlier
 # jobs, and the pauses for those without a log took minutes of it.
 LOG_ARRIVES_SECONDS = 600
@@ -197,6 +200,9 @@ def not_counted(job: dict, budgets: dict) -> dict[str, float]:
     lost = {name: took - services[name]["counted_seconds"] for name, took in service_times(job, budgets).items()}
     at = {name: moment(text).timestamp() for name, text in (job.get("moments") or {}).items()}
     left = at.get("apps_came", at.get("apps_missed"))
+    # The job did nothing while it waited, and what the other job took is counted there.
+    if source_of(job, budgets) and {"coverage_asked", "coverage_came"} <= at.keys():
+        lost[WAIT_FOR_COVERAGE] = at["coverage_came"] - at["coverage_asked"]
     if source_of(job, budgets) and left is not None and {"apps_asked", "build_ended", "tests_ready"} <= at.keys():
         # The tests started when the emulator was ready and the build had ended. Without the wait the build ends earlier, and with an install of the
         # usual length the emulator is ready earlier. What is lost is the time by which the later of the two moves.
@@ -212,6 +218,8 @@ def after_the_build(job: dict) -> float | None:
     """The seconds that a job needed after the build of the other job: its own build, which takes everything from the cache, and everything from the start of
     the tests. A job that built the app itself did the work of the other job a second time, so only the time from the start of its tests counts."""
     at = job.get("moments") or {}
+    if "coverage_came" in at:
+        return seconds(at["coverage_came"], job["completed_at"])
     if not {"build_ended", "tests_ready"} <= at.keys():
         return None
     return seconds(max(at["build_ended"], at["tests_ready"]), job["completed_at"]) + (seconds(at.get("apps_came"), at["build_ended"]) or 0.0)
@@ -219,8 +227,13 @@ def after_the_build(job: dict) -> float | None:
 
 def follow_ups(jobs: list[dict], budgets: dict) -> dict[int, tuple[int, float]]:
     """For each job that takes the build of another job: the id of that job and the seconds that the job needed after the build."""
-    by_name = {own_name(job["name"]): id(job) for job in jobs}
-    found = {id(job): (by_name.get(source_of(job, budgets)), after_the_build(job)) for job in jobs}
+    def source(job: dict) -> int | None:
+        """The job that this one takes from. A pattern can name several, and then the one that ended last is the one that was waited for."""
+        pattern = source_of(job, budgets)
+        of = [other for other in jobs if pattern and other is not job and fnmatch.fnmatchcase(own_name(other["name"]), pattern)]
+        return id(max(of, key=lambda other: other.get("completed_at") or "")) if of else None
+
+    found = {id(job): (source(job), after_the_build(job)) for job in jobs}
     return {key: (source, after) for key, (source, after) in found.items() if source is not None and after is not None}
 
 

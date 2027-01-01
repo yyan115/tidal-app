@@ -189,7 +189,7 @@ if [ -f "$file" ]; then cat "$file"; else echo "gh: Not Found (HTTP 404)" >&2; e
     # The report of a run
 
     def test_the_report_lists_every_limit_and_puts_those_with_slack_first(self):
-        self.jobs(1, [job("Mutation tests", 7, 11), job("Unit tests", 4, 12), job("Build and lint", 4, 13), job("Android 36 device tests, part 1 of 2", 6, 14)])
+        self.jobs(1, [job("Mutation tests", 7, 11), job("Unit tests, part 4 of 4", 4, 12), job("Build and lint", 4, 13), job("Android 36 device tests, part 1 of 2", 6, 14)])
         self.log(11, "Run python3 scripts/limit_slack.py measure mutation x", 'Measured limit: {"name": "Score", "value": 74}')
         self.log(12, 'Measured limit: {"name": "Coverage of core", "value": 95.73}', 'Measured limit: {"name": "Coverage of app", "value": 12.01}', "Measured limit: broken")
         self.log(13, 'Measured limit: {"name": "Lines", "value": 156}', 'Measured limit: {"name": "Throws", "value": 8}')
@@ -328,7 +328,10 @@ class Wiring(unittest.TestCase):
         self.jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8"))["jobs"]
 
     def runs_of(self, name: str) -> list[str]:
-        return [step["run"] for job in self.jobs.values() if job["name"] == name for step in job["steps"] if "run" in step]
+        """The commands of the job with this name, or of the part of a job in parts that has it."""
+        return [step["run"] for job in self.jobs.values() for part in job.get("strategy", {}).get("matrix", {}).get("part", [None])
+                if job["name"].replace("${{ matrix.part }}", str(part)) == name
+                for step in job["steps"] if "run" in step and (part is None or step.get("if") in (None, f"matrix.part == {part}"))]
 
     def test_each_job_measures_after_its_work(self):
         for name, work, measure in (
