@@ -58,7 +58,7 @@ class LostEmulators(unittest.TestCase):
         calls, summary = self.folder / "calls", self.folder / "summary.md"
         done = subprocess.run([sys.executable, str(SCRIPT), *arguments], capture_output=True, text=True, env={
             **os.environ, "PATH": f"{gh.parent}:{os.environ['PATH']}", "GH_RECORDS": str(self.folder / "records"), "GH_CALLS": str(calls),
-            "GITHUB_REPOSITORY": "owner/app", "GITHUB_STEP_SUMMARY": str(summary), **env})
+            "GITHUB_REPOSITORY": "owner/app", "GITHUB_STEP_SUMMARY": str(summary), "ASK_AGAIN_PAUSE": "0", **env})
         return done, calls.read_text().splitlines() if calls.exists() else [], summary.read_text() if summary.exists() else ""
 
     def test_the_test_that_ran_most_often_when_an_emulator_was_lost_comes_first_and_is_a_warning(self):

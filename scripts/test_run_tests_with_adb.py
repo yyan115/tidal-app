@@ -86,7 +86,7 @@ class WithAdb(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         for folder in ("scripts", "bin", "app/build/outputs/apk/debug", "app/build/outputs/apk/androidTest/debug", "logcat"):
             (self.root / folder).mkdir(parents=True)
-        for name in (SCRIPT.name, "lost_emulators.py", "run_device_tests.sh", "emulator_alive.sh"):
+        for name in (SCRIPT.name, "lost_emulators.py", "ask_again.py", "run_device_tests.sh", "emulator_alive.sh"):
             shutil.copy(SCRIPT.with_name(name), self.root / "scripts")
         shutil.copy(ROOT / "app" / "device-tests.properties", self.root / "app")
         (self.root / "app/build/outputs/apk/debug/app-debug.apk").touch()

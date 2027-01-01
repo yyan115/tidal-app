@@ -23,9 +23,10 @@ import json
 import os
 import pathlib
 import shutil
-import subprocess
 import sys
 import tempfile
+
+import ask_again
 
 WORKFLOW = "nightly.yml"
 BRANCH = "main"
@@ -39,7 +40,7 @@ def repository() -> list[str]:
 
 
 def gh(*arguments: str) -> str:
-    done = subprocess.run(["gh", *arguments, *repository()], capture_output=True, text=True)
+    done = ask_again.ask(["gh", *arguments, *repository()])
     if done.returncode:
         raise SystemExit(f"::error::gh {' '.join(arguments[:2])} failed: {(done.stderr or done.stdout).strip()}")
     return done.stdout
@@ -56,10 +57,10 @@ def download(run: str, folder: pathlib.Path, together: bool = True) -> None:
     """Downloads the records of a run, from the one artifact that holds all of them when together says so and the run has it. A run without records is no
     error: it is an older run, a run of only the download queues, or a run whose artifacts have expired."""
     for choice in ([["--name", TOGETHER]] if together else []) + [["--pattern", PATTERN]]:
-        done = subprocess.run(["gh", "run", "download", run, *choice, "--dir", str(folder / run), *repository()], capture_output=True, text=True)
+        done = ask_again.ask(["gh", "run", "download", run, *choice, "--dir", str(folder / run), *repository()])
         if not done.returncode:
             return
-        if not any(text in done.stderr + done.stdout for text in ("no artifact matches", "no valid artifacts")):
+        if not any(text in done.stderr + done.stdout for text in ask_again.FINAL):
             raise SystemExit(f"::error::The records of run {run} could not be downloaded: {(done.stderr or done.stdout).strip()}")
 
 

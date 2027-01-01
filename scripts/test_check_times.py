@@ -138,18 +138,22 @@ class Times(unittest.TestCase):
             self.assertIn("::notice title=Over the budget in this run::Build and lint took 9.5 min, over its budget of 9 min", done.stdout)
             self.assertNotIn("::Build of another kind", done.stdout)
 
-    def run_attempt(self, attempts: list[list[dict]], logs: dict[int, str] | None = None):
-        """Runs the check as the last attempt of a run on GitHub. The gh tool is a script that answers from files."""
+    def run_attempt(self, attempts: list[list[dict]], logs: dict[int, str] | None = None, first: list[list[dict]] | None = None):
+        """Runs the check as the last attempt of a run on GitHub. The gh tool is a script that answers from files. It answers the first listings of the
+        jobs from first, one after the other, as GitHub does while it has yet to list a job as ended."""
         answers = self.folder / "answers"
         answers.mkdir()
         for number, jobs in enumerate(attempts, 1):
             (answers / f"attempts-{number}").write_text("\n".join(json.dumps(item) for item in jobs))
         for number, log in (logs or {}).items():
             (answers / f"log-{number}").write_text(log)
+        for number, jobs in enumerate(first or [], 1):
+            (answers / f"first-{number}").write_text("\n".join(json.dumps(item) for item in jobs))
         tool = self.folder / "gh"
         tool.write_text(f'''#!/bin/sh
 for word; do case "$word" in
-  */attempts/*) cat "{answers}/attempts-$(echo "$word" | sed 's#.*attempts/\\([0-9]*\\)/.*#\\1#')" || exit 1 ;;
+  */attempts/*) echo . >> "{answers}/listings"; late="{answers}/first-$(wc -l < "{answers}/listings" | tr -d ' ')"
+    if [ -f "$late" ]; then cat "$late"; else cat "{answers}/attempts-$(echo "$word" | sed 's#.*attempts/\\([0-9]*\\)/.*#\\1#')" || exit 1; fi ;;
   */logs) cat "{answers}/log-$(echo "$word" | sed 's#.*jobs/\\([0-9]*\\)/.*#\\1#')" 2> /dev/null || echo "No moments." ;;
 esac; done
 ''')
@@ -161,8 +165,24 @@ esac; done
         (root / ".github" / "time-budgets.json").write_text(json.dumps(BUDGETS))
         done = subprocess.run([sys.executable, str(root / "scripts" / "check_job_times.py")], capture_output=True, text=True,
                               env={"PATH": f"{self.folder}:/usr/bin:/bin", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ID": "1", "GITHUB_RUN_ATTEMPT": str(len(attempts)),
-                                   "GITHUB_STEP_SUMMARY": str(summary)})
+                                   "GITHUB_STEP_SUMMARY": str(summary), "ASK_AGAIN_PAUSE": "0"})
         return done, summary.read_text() if summary.exists() else ""
+
+    # GitHub answered with 502 and listed a job that had ended as running, and the night was red for it.
+    def test_a_job_that_github_still_lists_as_running_is_listed_again(self):
+        ended = {**job("Build and lint", "00:00", "05:00"), "id": 1}
+        running = {**ended, "status": "in_progress", "conclusion": None, "completed_at": None}
+        done, summary = self.run_attempt([[ended]], first=[[running], [running]])
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("has not ended", done.stdout)
+        self.assertIn("**Build and lint**", summary)
+
+    def test_a_job_that_github_keeps_listing_as_running_fails_the_check(self):
+        running = {**job("Build and lint", "00:00", "05:00"), "id": 1, "status": "in_progress", "conclusion": None, "completed_at": None}
+        other = {**job("Release scripts", "00:00", "01:00"), "id": 2}
+        done, _ = self.run_attempt([[running, other]])
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        self.assertIn("::error::Build and lint has not ended", done.stdout)
 
     def test_a_job_that_was_over_its_budget_in_an_earlier_attempt_is_named_after_it_passed(self):
         first = [{**job("Build and lint", "00:00", "09:48"), "id": 1}, {**job("Android 36 device tests", "09:50", "10:00"), "id": 2}]
@@ -426,7 +446,7 @@ esac; done
         gh.chmod(0o755)
         code = f"import sys, time; time.sleep = lambda seconds: None; sys.path.insert(0, {str(FOLDER)!r}); import check_job_times; sys.exit(check_job_times.main([]))"
         return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={
-            "PATH": f"{gh.parent}:/usr/bin:/bin", "FAKE_GH": str(answers), "GITHUB_REPOSITORY": "owner/repository", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1"})
+            "PATH": f"{gh.parent}:/usr/bin:/bin", "FAKE_GH": str(answers), "GITHUB_REPOSITORY": "owner/repository", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1", "ASK_AGAIN_PAUSE": "0"})
 
     def test_the_logs_of_the_device_jobs_are_read_from_github(self):
         names = ["Android 36 device tests, part 1 of 8", "Android 36 device tests, part 2 of 8"]

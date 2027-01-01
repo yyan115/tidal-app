@@ -16,9 +16,10 @@ import io
 import json
 import os
 import pathlib
-import subprocess
 import sys
 import zipfile
+
+import ask_again
 
 LOG = pathlib.Path("build-log/lost-emulators.json")
 # The jobs with an emulator, by their keys in the workflows, and the largest number of jobs that each one starts. GitHub finds an artifact in all runs by its whole name,
@@ -38,7 +39,7 @@ def add(entry: dict, path: pathlib.Path = LOG) -> None:
 
 
 def gh(path: str) -> bytes:
-    done = subprocess.run(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"], capture_output=True)
+    done = ask_again.ask(["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"], text=False)
     if done.returncode:
         raise SystemExit(f"::error::gh api {path} failed: {(done.stderr or done.stdout).decode(errors='replace').strip()}")
     return done.stdout
