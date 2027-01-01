@@ -17,6 +17,10 @@ import androidx.test.platform.app.InstrumentationRegistry
  * https://github.com/android/android-test/commit/ea2ea81659, which no version has yet. This class
  * does the same and can go with the first version that has it.
  *
+ * After a change of the display the screen ends the way of AndroidX Test all the same. Android 15
+ * can be left without a window that has the focus by a screen that ends in the middle of a change
+ * to day, and the empty activity of AndroidX Test waits until the change is taken.
+ *
  * ActivityScenario takes the class from META-INF/services. Everything else is done by the
  * [invoker] of AndroidX Test, which is visible only in its own package.
  */
@@ -43,7 +47,8 @@ class DirectActivityInvoker private constructor(private val invoker: ActivityInv
     }
 
     override fun finishActivity(activity: Activity) {
-        if (forResult || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        val afterAChange = DisplaySettings.takeTheChange()
+        if (forResult || afterAChange || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             invoker.finishActivity(activity)
             return
         }

@@ -25,6 +25,9 @@ import org.junit.Test
 
 /** The end of the screen of a test, which every test with a screen waits for. */
 class ScreenEndTest {
+    @get:Rule(order = -3)
+    val display = DisplaySettings()
+
     @get:Rule val cleanup = LibraryCleanup()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -47,6 +50,32 @@ class ScreenEndTest {
      * renames its word for it fails on Android 10 and does not pass on the others by its silence.
      */
     @Test fun aScreenEndsWithoutAnotherOneBeforeIt() {
+        val others = emptyActivitiesOfAScreenThatEnds()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            awaitOne(others)
+        } else {
+            assertEquals("Empty activities over the screen", 0, others.get())
+        }
+    }
+
+    /**
+     * Android 15 was left without a window with the focus by a screen that ended in the middle of a
+     * change to day, so a screen that ends after a change has the empty activity before it.
+     */
+    @Test fun aScreenThatEndsAfterAChangeOfTheNightHasAnotherOneBeforeIt() {
+        display.night(true)
+        display.night(false)
+        awaitOne(emptyActivitiesOfAScreenThatEnds())
+    }
+
+    private fun awaitOne(others: AtomicInteger) {
+        val end = System.currentTimeMillis() + LIMIT_MILLIS
+        while (others.get() == 0 && System.currentTimeMillis() < end) Thread.sleep(50)
+        assertTrue("The empty activity before the screen was not heard", others.get() > 0)
+    }
+
+    /** Ends a screen, and counts the empty activities that show themselves, also later ones. */
+    private fun emptyActivitiesOfAScreenThatEnds(): AtomicInteger {
         val others = AtomicInteger()
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
@@ -63,16 +92,10 @@ class ScreenEndTest {
             assertTrue("The screen is still there", close().isDestroyed)
             // The word that an empty activity shows itself arrives with the ones after it.
             instrumentation.waitForIdleSync()
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-                val end = System.currentTimeMillis() + LIMIT_MILLIS
-                while (others.get() == 0 && System.currentTimeMillis() < end) Thread.sleep(50)
-                assertTrue("The empty activity of Android 10 was not heard", others.get() > 0)
-            } else {
-                assertEquals("Empty activities over the screen", 0, others.get())
-            }
         } finally {
             context.unregisterReceiver(receiver)
         }
+        return others
     }
 
     /** A method that a later AndroidX Test adds would go past this class without a sound. */
