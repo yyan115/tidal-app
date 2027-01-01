@@ -724,7 +724,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         // end. One that began earlier is done again.
         app.account.settled()
         val gone = app.account.gone
-        val local = withContext(Dispatchers.IO) { app.library.localTracks() }
+        val held = ui.value.local
+        val local = withContext(Dispatchers.IO) { app.library.localTracks().keeping(held) }
         val favorites = withContext(Dispatchers.IO) { app.library.favorites() }
         val recent = withContext(Dispatchers.IO) { app.library.recent() }
         val playlists = withContext(Dispatchers.IO) { app.library.playlists() }
@@ -741,7 +742,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // the list of saved songs names its parts.
                 favorites = SavedTracks.merge(favorites, cloudFavorites, pending).map { track ->
                     localById[track.id]?.copy(addedAt = track.addedAt) ?: track
-                },
+                }.keeping(it.favorites),
                 recent = recent,
                 localPlaylists = playlists,
                 deviceFolders = folders,
