@@ -1080,7 +1080,7 @@ fun OpenTuneRoot(
     }
     MusicVideo(state.video, state.settings.offline, vm::closeVideo)
     state.credits?.let { credits ->
-        CreditsSheet(credits, onClose = vm::dismissCredits, onPerson = { person ->
+        CreditsSheet(credits, vm::dismissCredits, onRetry = vm::showCredits, onPerson = { person ->
             vm.dismissCredits()
             openRelease(Release(person.id, person.name, "", type = ReleaseType.ARTIST))
         })

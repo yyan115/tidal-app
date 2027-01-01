@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -190,8 +192,7 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                 Switch(settings.equalizer, null)
             }
             val levels = List(info.bands) { settings.equalizerLevels.getOrNull(it) ?: 0 }
-            val presets = listOf(stringResource(R.string.eq_flat) to List(info.bands) { 0 }) +
-                info.presets.map { it.name to it.levels }
+            val presets = info.choices(stringResource(R.string.eq_flat))
             val customName = stringResource(R.string.eq_custom)
             val chosen = if (settings.equalizerUsesCustom) {
                 customName
@@ -317,7 +318,10 @@ fun EqualizerSheet(settings: Settings, onChange: (Settings) -> Unit, onClose: ()
                                 )
                             )
                         },
-                        Modifier.weight(1f),
+                        // The frequency beside the slider is its name for a screen reader.
+                        Modifier.weight(1f).semantics {
+                            contentDescription = frequencies[band]
+                        },
                         enabled = settings.equalizer
                     )
                     Text(

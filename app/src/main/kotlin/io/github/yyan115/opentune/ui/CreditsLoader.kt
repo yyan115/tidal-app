@@ -23,7 +23,7 @@ internal class CreditsLoader(
 
     fun show(kind: String, id: String, title: String) {
         load?.cancel()
-        ui.update { it.copy(credits = CreditsUi(title)) }
+        ui.update { it.copy(credits = CreditsUi(title, kind = kind, id = id)) }
         load = work.launch {
             try {
                 val credits = app.tidal.credits(kind, id)

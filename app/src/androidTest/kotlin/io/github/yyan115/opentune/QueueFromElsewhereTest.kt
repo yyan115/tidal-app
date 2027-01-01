@@ -13,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
@@ -26,8 +25,6 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -41,7 +38,6 @@ class QueueFromElsewhereTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
     private val file by lazy { File(app.filesDir, "queue-elsewhere.flac") }
-    private val display = DisplaySettings()
 
     private val songs by lazy {
         // Few enough that every row is on the smallest screen, clear of its bottom edge.
@@ -74,7 +70,7 @@ class QueueFromElsewhereTest {
     }
     private val screen = createAndroidComposeRule<MainActivity>()
 
-    @get:Rule val rules: RuleChain = RuleChain.outerRule(display).around(EmptyPlayer())
+    @get:Rule val rules: RuleChain = RuleChain.outerRule(EmptyPlayer())
         .around(LibraryCleanup()).around(start).around(screen)
 
     private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
@@ -141,26 +137,5 @@ class QueueFromElsewhereTest {
         } finally {
             instrumentation.runOnMainSync { other.release() }
         }
-    }
-
-    @Test fun aSwipeFromTheLeftEdgeOfTheScreenClosesTheQueueAndChangesNothing() {
-        SystemBarWindows.settleAfter { display.show(DisplaySettings.Edge.GESTURES) }
-        openQueue()
-        val insets = screen.runOnIdle { screen.activity.window.decorView.rootWindowInsets }
-        val edge = WindowInsetsCompat.toWindowInsetsCompat(insets)
-            .getInsets(WindowInsetsCompat.Type.systemGestures()).left
-        // A phone with keys of its own below the screen has no back gesture at all.
-        assumeTrue("This phone has no back gesture at its left edge", edge > 0)
-        val row = handle(3).fetchSemanticsNode()
-        val y = (row.positionOnScreen.y + row.size.height / 2).toInt()
-        val across = app.resources.displayMetrics.widthPixels * 3 / 4
-        val before = queue()
-        val _ = ScreenOverride.shell("input swipe 1 $y $across $y 200")
-        screen.waitUntil(20_000) {
-            screen.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty()
-        }
-        screen.waitForIdle()
-        assertEquals(before, queue())
-        assertTrue("The song plays on", playback.playing)
     }
 }

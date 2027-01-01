@@ -36,6 +36,14 @@ data class EqualizerInfo(
     data class Preset(val name: String, val levels: List<Int>)
     val bands get() = centerHz.size
 
+    /**
+     * What the list of presets offers: [flat] of the app first, and the presets of the phone
+     * without the one of the same name that some phones have.
+     */
+    fun choices(flat: String): List<Pair<String, List<Int>>> = (
+        listOf(flat to List(bands) { 0 }) + presets.map { it.name to it.levels }
+        ).distinctBy { it.first.lowercase() }
+
     companion object {
         /** Some devices fill the end of a preset name with NUL characters. */
         internal fun cleanName(raw: String): String =

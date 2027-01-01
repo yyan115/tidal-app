@@ -197,12 +197,28 @@ private fun MutableStateFlow<Long>.follow(player: Player) {
 private fun lengthOf(player: Player, song: Track?): Long =
     player.duration.takeIf { it > 0 } ?: song?.durationMs ?: 0
 
-enum class LyricsStatus { Idle, Loading, Ready, None, Offline, Error }
+enum class LyricsStatus {
+    Idle,
+    Loading,
+    Ready,
+    None,
+    Offline,
+    SignedOut,
+    Error;
+
+    companion object {
+        /** Why lyrics that are not stored cannot be asked for. */
+        fun unavailable(signedIn: Boolean) = if (signedIn) Offline else SignedOut
+    }
+}
 data class CreditsUi(
     val title: String,
     val loading: Boolean = true,
     val credits: List<Credit> = emptyList(),
-    val error: String? = null
+    val error: String? = null,
+    /** What was asked for, so that a load that failed can be asked again. */
+    val kind: String = "",
+    val id: String = ""
 )
 
 data class AppState(
@@ -1767,7 +1783,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 return@launch
             }
             if (ui.value.settings.offline || !app.tidal.signedIn) {
-                ui.update { it.copy(lyricsStatus = LyricsStatus.Offline) }
+                ui.update { it.copy(lyricsStatus = LyricsStatus.unavailable(app.tidal.signedIn)) }
                 return@launch
             }
             try {

@@ -140,7 +140,9 @@ class ChoiceSemanticsTest {
         compose.onNode(hasText("Custom") and hasClickAction()).performClick()
         compose.waitForIdle()
         val found = choice()
-        assertEquals("Presets that are radio buttons: $found", info!!.presets.size + 2, found.size)
+        // The presets of the list, each name once, and Custom.
+        val listed = info!!.choices("Flat").size + 1
+        assertEquals("Presets that are radio buttons: $found", listed, found.size)
         assertEquals(
             "Custom is selected: $found",
             listOf("Custom"),

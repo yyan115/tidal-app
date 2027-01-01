@@ -253,7 +253,8 @@ object OpenTuneIcons {
     val SearchOff by lazy {
         glyph(
             "NoResults",
-            "M17 16L21 20 M16.5 7A7.2 7.2 0 0 1 7 16.5 M4 4L20 20 M4 7A7.2 7.2 0 0 0 7 16.5"
+            "M17 16L21 20 M16.5 7A7.2 7.2 0 0 1 7 16.5 M4 4L20 20 M4 7A7.2 7.2 0 0 0 7 16.5 " +
+                "M4 7A7.2 7.2 0 0 1 16.5 7"
         )
     }
 }

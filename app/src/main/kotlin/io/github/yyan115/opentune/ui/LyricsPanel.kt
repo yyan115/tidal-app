@@ -73,6 +73,7 @@ fun LyricsPanel(state: AppState, vm: MainViewModel, modifier: Modifier = Modifie
                 Text(
                     when (state.lyricsStatus) {
                         LyricsStatus.Offline -> stringResource(R.string.lyrics_offline)
+                        LyricsStatus.SignedOut -> stringResource(R.string.error_sign_in_required)
                         LyricsStatus.Error -> stringResource(R.string.lyrics_error)
                         else -> stringResource(R.string.lyrics_none)
                     },
