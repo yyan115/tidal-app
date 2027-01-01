@@ -14,6 +14,7 @@ import io.github.yyan115.opentune.core.LocalPlaylist
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.time.Duration
 import kotlinx.coroutines.Job
@@ -84,13 +85,43 @@ class OwnChangeShowsAtOnceTest {
         }
     }
 
-    /** A reading that takes two seconds, after which the lists rest. */
-    private fun aLongReading() {
-        app.library.save(song)
+    /**
+     * Runs the app until a reading that has begun is over, without a step of the clock. A reading
+     * goes to a thread beside this one and back more than once. On a busy machine it still runs
+     * when what it reads is already shown.
+     */
+    private fun finishTheReading() {
+        repeat(STEPS_OF_A_READING) {
+            check(AppThreads.awaitFree()) { "The reading did not end" }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+    }
+
+    /**
+     * Lets the lists come to a calm: each reading that has begun ends, and its rest passes. How
+     * long they rest follows from the time that the machine took for the reading, so the clock
+     * passes the longest rest. A reading can begin when a rest ends, so this is done more than
+     * once.
+     */
+    private fun calm() {
+        repeat(ROUNDS_TO_A_CALM) {
+            finishTheReading()
+            shadowOf(Looper.getMainLooper()).idleFor(PAST_THE_LONGEST_REST)
+        }
+        finishTheReading()
+    }
+
+    /** A reading of [read] that takes two seconds, after which the lists rest. */
+    private fun aLongReading(what: String = "the song", read: Track = song) {
+        val main = shadowOf(Looper.getMainLooper())
+        calm()
+        app.library.save(read)
         // The changes are gathered, and then the reading begins and waits for this thread.
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+        main.idleFor(Duration.ofMillis(300))
         ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
-        shows("the song") { model.state.value.local.any { it.id == song.id } }
+        shows(what) { model.state.value.local.any { it.title == read.title } }
+        // What comes next meets the rest of this reading and not the end of the reading.
+        finishTheReading()
     }
 
     private fun songs() =
@@ -149,16 +180,21 @@ class OwnChangeShowsAtOnceTest {
         aLongReading()
         changes.forEachIndexed { index, (what, change, seen) ->
             // Each change meets lists that rest after a long reading of their own.
-            if (index > 0) {
-                app.library.save(song.copy(title = "Song $index"))
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
-                ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
-                shows("reading $index") {
-                    model.state.value.local.any { it.title == "Song $index" }
-                }
-            }
+            if (index > 0) aLongReading("reading $index", song.copy(title = "Song $index"))
             stored(change())
             shows(what, seen)
         }
+    }
+
+    private companion object {
+        /** More than the time of the longest rest of the lists and of the gathering before it. */
+        val PAST_THE_LONGEST_REST: Duration =
+            Duration.ofMillis(RefreshPace.waitAfter(60_000) + RefreshPace.GATHER_MS + 100)
+
+        /** A reading that begins on the way has its rest in the next round. */
+        const val ROUNDS_TO_A_CALM = 3
+
+        /** More than the times that one reading goes to another thread and back. */
+        const val STEPS_OF_A_READING = 5
     }
 }
