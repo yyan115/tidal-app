@@ -5,6 +5,7 @@ import io.github.yyan115.opentune.DisplaySettings.Edge
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.Description
@@ -57,5 +58,15 @@ class DisplaySettingsTest {
             failure.message?.substringBefore(':')
         )
         assertEquals(before, textAndNight())
+    }
+
+    /** The tests of the strip behind the buttons change the night right after the edge. */
+    @Test fun theSystemInterfaceStaysWhenTheNightComesRightAfterAnEdge() {
+        DisplaySettings.noButtons.let { assumeTrue(it, it == null) }
+        fun systemInterface() = SystemBarWindows.processes().single { "systemui" in it }
+        val before = systemInterface()
+        display.show(otherEdge())
+        SystemBarWindows.settleAfter { display.night("no" in textAndNight().last()) }
+        assertEquals(before, systemInterface())
     }
 }
