@@ -1257,9 +1257,13 @@ class LibraryStore internal constructor(
      * Takes the songs of [ids] out of the library and gives the addresses of their pictures. A song
      * of the service keeps its place in the library and loses its file only. The files go in one
      * step for all of them: a step for each one searches the tables that hold no index on the song
-     * once for every song, and a list on the screen waited minutes for thousands of songs.
+     * once for every song, and a list on the screen waited minutes for thousands of songs. [read]
+     * holds songs that are read already.
      */
-    private fun takeOut(ids: Collection<String>): List<String?> {
+    private fun takeOut(
+        ids: Collection<String>,
+        read: Map<String, Track> = emptyMap()
+    ): List<String?> {
         if (ids.isEmpty()) return emptyList()
         val db = writableDatabase
         db.execSQL("CREATE TEMP TABLE removing (id TEXT PRIMARY KEY)")
@@ -1269,10 +1273,15 @@ class LibraryStore internal constructor(
                 val _ = insert.executeInsert()
             }
         }
-        val covers = db.rawQuery(
-            "SELECT $SONG FROM tracks WHERE id IN (SELECT id FROM removing)",
-            null
-        ).use { rows -> buildList { while (rows.moveToNext()) add(track(rows)?.artwork) } }
+        // Reading thousands of songs takes a large part of the whole removal.
+        val covers = if (read.keys.containsAll(ids)) {
+            ids.map { read.getValue(it).artwork }
+        } else {
+            db.rawQuery(
+                "SELECT $SONG FROM tracks WHERE id IN (SELECT id FROM removing)",
+                null
+            ).use { rows -> buildList { while (rows.moveToNext()) add(track(rows)?.artwork) } }
+        }
         val others = db.rawQuery(
             "SELECT id FROM removing WHERE substr(id, 1, ${DEVICE_ID_PREFIX.length})<>?",
             arrayOf(DEVICE_ID_PREFIX)
@@ -1431,7 +1440,8 @@ class LibraryStore internal constructor(
             } else {
                 found.mapTo(LinkedHashSet()) { moved.renamed[it] ?: it }
             }
-            pictures = takeOut(lost - moved.followed - directTrackIds()) + moved.pictures
+            pictures = takeOut(lost - moved.followed - directTrackIds(), moved.read) +
+                moved.pictures
             if (!unchanged) {
                 if (complete) db.delete("folder_tracks", "folder_id=?", arrayOf(id))
                 present.forEach {

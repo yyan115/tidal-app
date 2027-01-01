@@ -9,13 +9,15 @@ import io.github.yyan115.opentune.core.isDeviceId
  * The songs whose files are gone and that found them again. [renamed] names for each new file the
  * song that it became, [followed] every song that found its file, [pictures] the pictures that
  * those songs had, and [byHand] the addresses of files that the listener had added by hand, whose
- * access is of no use any more.
+ * access is of no use any more. [read] holds every song whose file is gone, as it was read for
+ * the look for its file, so that none is read a second time when it leaves the library.
  */
 class MovedFiles(
     val renamed: Map<String, String> = emptyMap(),
     val followed: Set<String> = emptySet(),
     val pictures: List<String?> = emptyList(),
-    val byHand: List<String> = emptyList()
+    val byHand: List<String> = emptyList(),
+    val read: Map<String, Track> = emptyMap()
 )
 
 /**
@@ -48,7 +50,8 @@ internal fun LibraryStore.followMovedFiles(
         if (song.fileSize > 0) song else song.copy(fileSize = records[song.id]?.size ?: 0)
     fun isKnown(song: Track, file: Track) = SameFile.tagsTell(song, file) ||
         records[song.id]?.changed.let { it != null && it > 0 && it == records[file.id]?.changed }
-    val gone = songs(missing).map(::sized)
+    val read = songs(missing)
+    val gone = read.map(::sized)
     val wanted = gone.mapTo(HashSet()) { it.fileSize }
     // Only the files that can have the size of a lost one are read, because a folder can hold
     // thousands of others. A new file that fits comes before a copy that was there.
@@ -58,6 +61,8 @@ internal fun LibraryStore.followMovedFiles(
     val candidates = asStored(possible, fresh).map(::sized)
         .filter { it.fileSize > 0 && !it.isMissingFile }.sortedBy { it.id !in fresh }
         .groupByTo(HashMap()) { it.fileSize }
+    // No file can be a lost one, as in most scans that find files gone.
+    if (candidates.isEmpty()) return MovedFiles(read = read.associateBy(Track::id))
     val renamed = LinkedHashMap<String, Pair<Track, Track>>()
     val copies = LinkedHashMap<String, String>()
     // A song with a file of its name is served first, so that no other song takes that file.
@@ -86,7 +91,8 @@ internal fun LibraryStore.followMovedFiles(
         renamed.mapValues { it.value.first.id },
         followed,
         followers.filterNot { it.id in kept }.map { it.artwork },
-        followers.filter { it.id in direct }.mapNotNull { it.localUri }
+        followers.filter { it.id in direct }.mapNotNull { it.localUri },
+        read.associateBy(Track::id)
     )
 }
 
