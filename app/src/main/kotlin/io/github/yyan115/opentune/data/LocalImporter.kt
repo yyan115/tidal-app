@@ -65,7 +65,10 @@ class LocalImporter(
         val known = library.sourceFor(key)
         val id = known?.trackId ?: freeId(key)
         val previous = library.get(id)
-        val address = address(uri, direct, known, previous)
+        val own = ownAddress(direct, known, previous)
+        // A song whose own address no longer opens is one of its folder from now on.
+        val byHand = direct ||
+            (known?.direct == true && (own != null || previous?.localUri == null))
         val (name, bytes) = context.contentResolver.nameAndSize(uri) ?: (null to 0L)
         val filename = name ?: context.getString(R.string.import_default_title)
         val retriever = MediaMetadataRetriever()
@@ -102,7 +105,7 @@ class LocalImporter(
                 artwork = art ?: previous?.artwork?.takeIf {
                     File(Uri.parse(it).path.orEmpty()).exists()
                 },
-                durationMs = duration, localUri = address.toString(),
+                durationMs = duration, localUri = (own ?: uri).toString(),
                 quality = format.label.ifBlank { null },
                 addedAt = previous?.addedAt ?: System.currentTimeMillis(),
                 trackNumber = retriever.extractMetadata(
@@ -119,9 +122,7 @@ class LocalImporter(
                 fileName = name.orEmpty(),
                 fileSize = if (size > 0) size else bytes
             )
-            val source =
-                LocalSource(key, id, modified, size, VERSION, direct || known?.direct == true)
-            store(read, source, folder)
+            store(read, LocalSource(key, id, modified, size, VERSION, byHand), folder)
         } finally {
             retriever.release()
         }
@@ -167,10 +168,24 @@ class LocalImporter(
         .map { idFor(if (it == 0) key else "$key${Char(0)}$it") }
         .first { !library.holdsAnotherFile(it, key) }
 
-    /** A file that was added by hand keeps its own address when a scan finds it again. */
-    private fun address(uri: Uri, direct: Boolean, known: LocalSource?, previous: Track?): Uri {
-        val kept = previous?.localUri.takeIf { !direct && known?.direct == true }
-        return kept?.let(Uri::parse) ?: uri
+    /**
+     * The address of a file that was added by hand, which a scan that finds the file again keeps
+     * for as long as it opens. Android ends the access to an entry of the Audio list when its file
+     * is written anew, and the song then plays from the address of the scan. Null when that address
+     * is the one of the song.
+     */
+    private fun ownAddress(direct: Boolean, known: LocalSource?, previous: Track?): Uri? =
+        previous?.localUri.takeIf { !direct && known?.direct == true }?.let(Uri::parse)
+            ?.takeIf(::opens)
+
+    private fun opens(uri: Uri): Boolean = try {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false
+    } catch (error: Exception) {
+        context.logLine(
+            DebugLog.Category.APP,
+            "address of a picked file does not open: ${DebugLog.describe(error)}"
+        )
+        false
     }
 
     /** The key of the file at [uri], see [MediaPlaces]. */

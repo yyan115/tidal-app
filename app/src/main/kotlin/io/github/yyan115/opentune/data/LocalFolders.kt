@@ -159,19 +159,22 @@ class LocalFolders(private val app: OpenTuneApp) {
     }
 
     /**
-     * Scans every folder that was not scanned during the last [maxAgeMs], and every folder when
-     * files were read by an older importer.
+     * Scans every folder that was not scanned during the last [maxAgeMs], and every folder with a
+     * file that an older importer read. A folder that is away keeps such files, and the others are
+     * not scanned on its account.
      */
     fun rescanStale(maxAgeMs: Long = 24 * 3600_000L) {
         val _ = leftOverPictures
         val now = System.currentTimeMillis()
         app.library.joinFilesOfTheAudioList(app) { SavedQueueFiles(app).songIds(app.debugLog) }
         val _ = app.library.mergeFilesIntoDownloads { app.tidal.accountId }
-        val outdated = app.library.outdatedFiles(LocalImporter.VERSION).isNotEmpty()
+        val outdated = app.library.outdatedFiles(LocalImporter.VERSION).mapTo(HashSet(), Track::id)
         // A scan that lies ahead of the clock is one from a wrong clock, and is done again.
-        app.library.folders().filter { outdated || now - it.scannedAt !in 0..maxAgeMs }
-            .forEach(::rescan)
-        if (outdated) scope.launch { refreshFiles() }
+        app.library.folders().filter { folder ->
+            now - folder.scannedAt !in 0..maxAgeMs ||
+                app.library.folderTrackIds(folder.id).any(outdated::contains)
+        }.forEach(::rescan)
+        if (outdated.isNotEmpty()) scope.launch { refreshFiles() }
     }
 
     /**
