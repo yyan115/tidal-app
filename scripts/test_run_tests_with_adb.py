@@ -86,7 +86,7 @@ class WithAdb(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.root, True)
         for folder in ("scripts", "bin", "app/build/outputs/apk/debug", "app/build/outputs/apk/androidTest/debug", "logcat"):
             (self.root / folder).mkdir(parents=True)
-        for name in (SCRIPT.name, "lost_emulators.py", "ask_again.py", "run_device_tests.sh", "emulator_alive.sh"):
+        for name in (SCRIPT.name, "lost_emulators.py", "ask_again.py", "failed_tests.py", "run_device_tests.sh", "emulator_alive.sh"):
             shutil.copy(SCRIPT.with_name(name), self.root / "scripts")
         shutil.copy(ROOT / "app" / "device-tests.properties", self.root / "app")
         (self.root / "app/build/outputs/apk/debug/app-debug.apk").touch()
@@ -161,6 +161,7 @@ class RunTestsWithAdb(WithAdb):
         self.assertEqual(STACK, self.cases()["HomeTest#two"].find("failure").text)
         self.assertRegex(done.stdout, r"failed +\d+\.\d s  HomeTest#two")
         self.assertIn("3 tests, 1 failed, 0 skipped", done.stdout)
+        self.assertIn("::error title=Failed device test::HomeTest#two: java.lang.AssertionError: expected:<1> but was:<2>\n", done.stdout)
         # The run itself came to its end, so nothing else is wrong.
         self.assertNotIn("::error::", done.stdout)
 

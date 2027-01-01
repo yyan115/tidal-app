@@ -65,17 +65,16 @@ check_log PLAYER "^pause: audio focus lost to another app$" "The log says that a
 
 watch play > /dev/null
 until_player playing "$first" > /dev/null
-# Only the system may say that headphones were pulled out, so this needs the root of an emulator image without the Play Store.
-if adb root > /dev/null 2>&1 && adb wait-for-device && [ "$(adb shell id -u | tr -d '\r')" = "0" ]; then
+# Only the system may say that headphones were pulled out, so this needs the root of the emulator.
+if to_root; then
   adb shell am broadcast --receiver-foreground -a android.media.AUDIO_BECOMING_NOISY > /dev/null
   if until_player paused "$first" > /dev/null; then pass "Pause when headphones are pulled out"; else fail "Pause when headphones are pulled out"; fi
   check_log PLAYER "^pause: headphones disconnected$" "The log says that headphones were disconnected"
-else
-  echo "SKIP  Headphones that are pulled out: this emulator image gives no root"
 fi
 
-# Nothing of the log names a song or a file of the listener.
-if adb shell run-as "$pkg" cat files/debug/events.log | grep -qE "Outside Song|outside-songs|song[123]\.wav"; then fail "The log names no file"; else pass "The log names no file"; fi
+# Nothing of the log names a song or a file of the listener. A log that cannot be read names nothing, so that fails.
+log="$(adb shell run-as "$pkg" cat files/debug/events.log)"
+if [ -z "$log" ]; then fail "The log can be read"; elif grep -qE "Outside Song|outside-songs|song[123]\.wav" <<< "$log"; then fail "The log names no file"; else pass "The log names no file"; fi
 
 adb shell am force-stop "$pkg"
 adb shell pm clear "$pkg" > /dev/null

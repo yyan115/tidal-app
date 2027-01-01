@@ -110,7 +110,6 @@ for ((shard = first; shard <= last; shard++)); do
   EARLIER_FAILURE="$status" python3 "$(dirname "$0")/run_tests_with_adb.py" "${extra[@]}" matrixStride="$stride" matrixOffset="$offset" "${selection[@]}" 2>&1 | tee "$log"
   code="${PIPESTATUS[0]}"
   if [ "$code" -ne 0 ] && [ "$code" -ne "$lost" ]; then
-    [ -f scripts/failed_tests.py ] && python3 scripts/failed_tests.py app/build/outputs/androidTest-results
     [ -f scripts/device_crashes.py ] && timeout 30 adb logcat -b crash -d -v threadtime 2> /dev/null | python3 scripts/device_crashes.py
   fi
   # The next run replaces the reports, so each run keeps its own.

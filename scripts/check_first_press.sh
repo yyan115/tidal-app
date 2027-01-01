@@ -11,7 +11,7 @@ source scripts/outside_app.sh
 
 uid="$(adb shell run-as "$pkg" id -u | tr -d '\r')"
 # On Android 13 and earlier only the root of the emulator can end a process.
-adb root > /dev/null 2>&1 && adb wait-for-device
+to_root || exit 1
 
 # How often the debug log holds the text $1.
 times() { adb shell run-as "$pkg" cat files/debug/events.log | grep -c "$1"; }
