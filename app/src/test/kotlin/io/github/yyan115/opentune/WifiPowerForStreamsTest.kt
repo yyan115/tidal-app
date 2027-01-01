@@ -1,9 +1,11 @@
 package io.github.yyan115.opentune
 
+import android.net.Uri
 import android.net.wifi.WifiManager
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.Track
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -108,6 +110,15 @@ class WifiPowerForStreamsTest {
         val end = locks()
         assertTrue("the service ended: $end", end <= 0)
         assertEquals(end, held("files", stage.songs(2)))
+    }
+
+    /** A download whose memory card is out is streamed, and the queue still names its file. */
+    @Test fun aDownloadThatIsStreamedHoldsWifiPower() {
+        val away = stream().let {
+            it.copy(localUri = Uri.fromFile(File(folder.root, "card/${it.id}.flac")).toString())
+        }
+        stage.app.library.save(away)
+        assertEquals(1, held("a download that is away", listOf(away)))
     }
 
     // Fixes: Full Wi-Fi power held while songs on the phone play

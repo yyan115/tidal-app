@@ -1288,10 +1288,13 @@ class PlaybackService : MediaLibraryService() {
 
     /** [keepWifiForStreams] after a change of the queue or of the song that comes next. */
     private fun keepWifiForStreams(events: Player.Events) {
+        // Whether a download is streamed is known once its song loads.
         if (events.containsAny(
                 Player.EVENT_TIMELINE_CHANGED,
                 Player.EVENT_MEDIA_ITEM_TRANSITION,
-                Player.EVENT_REPEAT_MODE_CHANGED
+                Player.EVENT_REPEAT_MODE_CHANGED,
+                Player.EVENT_IS_LOADING_CHANGED,
+                Player.EVENT_PLAYBACK_STATE_CHANGED
             )
         ) {
             keepWifiForStreams()
@@ -1303,7 +1306,8 @@ class PlaybackService : MediaLibraryService() {
      * costs battery, and songs on the phone need none of it.
      */
     private fun keepWifiForStreams() {
-        val streams = !app.settings.state.value.offline && player.streamsSoon(::trackOf)
+        val streams = !app.settings.state.value.offline &&
+            player.streamsSoon(::trackOf, app.sources::streamsInPlaceOfItsFile)
         player.setWakeMode(if (streams) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL)
     }
 

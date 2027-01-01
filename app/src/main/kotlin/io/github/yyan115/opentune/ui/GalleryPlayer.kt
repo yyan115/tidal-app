@@ -535,7 +535,8 @@ fun NowPlayingScreen(
         }
     }
     if (source) {
-        SourceDetailsSheet(state.playback.quality, state.playingTrack, vm) { source = false }
+        val heard = state.playingTrack?.let { asHeard(it) }
+        SourceDetailsSheet(state.playback.quality, heard, vm) { source = false }
     }
     if (timer) SleepTimerSheet(state, vm) { timer = false }
 }

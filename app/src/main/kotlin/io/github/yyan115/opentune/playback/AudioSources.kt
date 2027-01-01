@@ -34,6 +34,7 @@ import io.github.yyan115.opentune.data.writeWhole
 import java.io.File
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import org.json.JSONObject
 
@@ -43,6 +44,11 @@ class AudioSources(private val app: OpenTuneApp) {
 
     /** What was asked of TIDAL for the songs that have an address from it now. */
     private val asked = OfTheLastSongs<Asked>()
+
+    /** The songs whose record names a file, and that are streamed because it is away or gone. */
+    private val inPlaceOfAFile: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    fun streamsInPlaceOfItsFile(id: String) = id in inPlaceOfAFile
     private val gains = OfTheLastSongs<Gains>()
 
     /** What the servers of the songs asked for, from their answers to the next try of a song. */
@@ -194,6 +200,7 @@ class AudioSources(private val app: OpenTuneApp) {
         val before = asked[track.id]
         // A file and a stream from the cache cost no data, whatever quality they were asked in.
         asked.remove(track.id)
+        inPlaceOfAFile.remove(track.id)
         fun note(category: DebugLog.Category, text: String) =
             app.debugLog.add(category, text, DebugLog.song(saved))
         saved.localUri?.let { local ->
@@ -218,6 +225,7 @@ class AudioSources(private val app: OpenTuneApp) {
                 app.library.removeLocal(saved.id)
             }
         }
+        if (track.localUri != null) inPlaceOfAFile.add(track.id)
         val taken = before?.takeIf { it.taken }
         if (taken != null && !app.settings.state.value.offline) {
             return askedAnew(track, saved, taken)
