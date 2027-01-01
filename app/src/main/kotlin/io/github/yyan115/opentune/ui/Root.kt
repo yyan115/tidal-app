@@ -1252,7 +1252,7 @@ private fun Messages(
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val inFront = lifecycle == Lifecycle.State.RESUMED
-    val unseen = state.messageWaits && (covered || windows.covering() || !inFront)
+    val unseen = state.order.waits && (covered || windows.covering() || !inFront)
     LaunchedEffect(state.message, unseen) {
         state.message?.takeUnless { unseen }?.let {
             snackbar.showSnackbar(it)

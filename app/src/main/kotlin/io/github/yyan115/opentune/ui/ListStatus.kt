@@ -35,11 +35,17 @@ sealed interface ListStatus {
  * [missingFolders] holds the playlist folders whose list is not there, each with the reason.
  */
 data class LibraryState(
+    /** Whether a reading of the library on the phone has ended. */
     val read: Boolean = false,
     val known: Set<LibraryList> = emptySet(),
     val error: String? = null,
-    val missingFolders: Map<String, ListStatus> = emptyMap()
-)
+    val missingFolders: Map<String, ListStatus> = emptyMap(),
+    /** Whether the last reading failed, so that the lists of the screens are not the library. */
+    val failed: Boolean = false
+) {
+    /** Whether the lists of the screens show what the library holds. */
+    val listed get() = read && !failed
+}
 
 /** The state once the app has the list [list] of the account. */
 internal fun AppState.knows(list: LibraryList) =
@@ -116,7 +122,7 @@ internal fun AppState.statusOf(
  */
 private fun AppState.statusOf(list: LibraryList, rows: List<Release>): ListStatus = when {
     rows.isNotEmpty() || list in library.known -> ListStatus.Known
-    !library.read -> ListStatus.Loading
+    !library.listed -> ListStatus.Loading
     !signedIn -> ListStatus.Known
     syncing -> ListStatus.Loading
     settings.offline -> ListStatus.Offline
