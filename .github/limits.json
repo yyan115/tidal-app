@@ -1,6 +1,12 @@
 {
  "limits": [
   {
+   "name": "Seconds that the unit tests of the app of one job may take",
+   "file": ".github/time-budgets.json",
+   "path": ["unit_tests", "part_seconds"],
+   "direction": "down"
+  },
+  {
    "name": "Time of the whole check in minutes",
    "file": ".github/time-budgets.json",
    "path": ["check_minutes"],
