@@ -27,7 +27,7 @@ class FileFacts(private val app: OpenTuneApp) {
             fileSize = listOf(
                 song.fileSize,
                 size,
-                app.library.sourceFor(DocumentKey.of(address))?.size ?: 0
+                app.library.sourceFor(app.importer.keyOf(Uri.parse(address)))?.size ?: 0
             ).firstOrNull { it > 0 } ?: 0
         )
     }

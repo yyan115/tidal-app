@@ -8,6 +8,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DocumentKey
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.LocalFolder
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -96,7 +97,7 @@ class FolderScanEndToEndTest {
     }
 
     private fun tracks() = app.library.folderTrackIds(folder.id).mapNotNull(app.library::get)
-    private fun fileName(track: io.github.yyan115.opentune.core.Track) =
+    private fun fileName(track: Track) =
         DocumentsContract.getDocumentId(Uri.parse(track.localUri!!)).substringAfterLast('/')
 
     @Test fun aScanFindsNestedFilesWithTheirFormatAndCoverAndSkipsTheRest() {
@@ -188,11 +189,32 @@ class FolderScanEndToEndTest {
             authority,
             "root/Album/01 Night Walk.flac"
         )
-        app.library.recordDownloadFile(DocumentKey.of(document.toString()), "2001")
+        app.library.saveDownload(
+            Track("2001", "Night Walk", "Artist", localUri = document.toString()),
+            DocumentKey.of(document.toString())
+        )
         try {
             scan()
             assertEquals(
                 setOf("02 Second Walk.flac", "Solo.flac"),
+                tracks().map(::fileName).toSet()
+            )
+        } finally {
+            app.library.removeDownloadFile("2001")
+        }
+    }
+
+    /** A repair of the library can lose the song of a download and keep the record of its file. */
+    @Test fun aDownloadWhoseSongIsGoneIsAddedByAScan() {
+        val document = DocumentsContract.buildDocumentUri(
+            authority,
+            "root/Album/01 Night Walk.flac"
+        )
+        app.library.recordDownloadFile(DocumentKey.of(document.toString()), "2001")
+        try {
+            scan()
+            assertEquals(
+                setOf("01 Night Walk.flac", "02 Second Walk.flac", "Solo.flac"),
                 tracks().map(::fileName).toSet()
             )
         } finally {
