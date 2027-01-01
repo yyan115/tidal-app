@@ -44,9 +44,9 @@ import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
+import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
-import io.github.yyan115.opentune.core.matchesSearch
 import kotlinx.coroutines.delay
 
 /**
@@ -299,7 +299,8 @@ fun AddSongsSheet(playlist: Release, state: AppState, vm: MainViewModel, onClose
         if (text.isBlank()) {
             emptyList()
         } else {
-            state.local.filter { matchesSearch(text, it.title, it.artist, it.album) }
+            val words = SearchWords(text)
+            state.local.filter { words.matches(it.searchText) }
         }
     }
     val results = (

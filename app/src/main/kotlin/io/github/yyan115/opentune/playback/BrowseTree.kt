@@ -10,8 +10,8 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SavedTracks
+import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.Track
-import io.github.yyan115.opentune.core.matchesSearch
 import io.github.yyan115.opentune.data.mayLoadPicture
 import io.github.yyan115.opentune.ui.songsOf
 
@@ -146,9 +146,10 @@ class BrowseTree(private val app: OpenTuneApp) {
         item.buildUpon().setMediaId("$ENTRY$parentId$SEPARATOR${item.mediaId}").build()
 
     suspend fun search(query: String): List<MediaItem> {
+        val words = SearchWords(query)
         val local = (
             app.library.localTracks() + app.library.favorites() + app.library.recent()
-            ).filter { matchesSearch(query, it.title, it.artist, it.album) }
+            ).filter { words.matches(it.searchText) }
         val remote = if (online()) {
             runCatching { app.tidal.search(query).tracks }.getOrElse {
                 if (it is kotlinx.coroutines.CancellationException) throw it

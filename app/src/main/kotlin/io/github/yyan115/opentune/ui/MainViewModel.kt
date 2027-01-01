@@ -46,13 +46,13 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.SearchResult
+import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.ServiceException
 import io.github.yyan115.opentune.core.Switches
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.TidalLink
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
-import io.github.yyan115.opentune.core.matchesSearch
 import io.github.yyan115.opentune.core.startingAt
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
@@ -420,6 +420,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pages = PageOpener(app, work, ui)
     private val copies = LibraryCopies(app, work)
     private val credits = CreditsLoader(app, work, ui)
+    private val searchNames = scope.keepSearchNamesReady(ui)
 
     /** The page of the last link that was tapped. */
     internal val linkPage = LinkPage(ui) {
@@ -1802,8 +1803,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (text.isEmpty()) return@launch
         val newest = listOnItsWay.chosen()
         val local = withContext(Dispatchers.IO) {
+            val words = SearchWords(text)
             (app.library.localTracks() + app.library.favorites() + app.library.recent()).filter {
-                matchesSearch(text, it.title, it.artist, it.album)
+                words.matches(it.searchText)
             }
         }
         val remote = if (app.tidal.signedIn && !ui.value.settings.offline) {

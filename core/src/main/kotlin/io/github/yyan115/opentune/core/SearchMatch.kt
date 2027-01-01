@@ -3,20 +3,50 @@ package io.github.yyan115.opentune.core
 import java.text.Normalizer
 
 /**
- * Whether one of [fields] holds [query], as a search of the songs on the device asks it. Capital
- * letters, the accents of Latin letters and spaces around the query make no difference, so that
- * what a keyboard types finds the name as it is written.
+ * What the listener looks for in the names on the device, made ready once and then compared with
+ * many entries. Capital letters, the accents of Latin letters and spaces around the query make no
+ * difference, so that what a keyboard types finds a name as it is written.
  */
-fun matchesSearch(query: String, vararg fields: String): Boolean {
-    val wanted = query.trim()
-    // Most names are found as they are, and only the others are taken apart.
-    if (fields.any { it.contains(wanted, ignoreCase = true) }) return true
-    val plain = plainLetters(wanted)
-    return fields.any { field ->
-        val folded = plainLetters(field)
-        // A name and a query that stay as they are were compared above.
-        (folded !== field || plain !== wanted) && folded.contains(plain, ignoreCase = true)
+class SearchWords(query: String) {
+    private val wanted = searchForm(query.trim())
+
+    /** The query with its signs as they were typed, where that is something else. */
+    private val typed = withoutCapitals(query.trim()).takeIf { it != wanted }
+
+    /** Whether one of the names in [searchText], see [Track.searchText], holds the query. */
+    fun matches(searchText: String) =
+        searchText.contains(wanted) || (typed != null && searchText.contains(typed))
+}
+
+/**
+ * [names] as a search compares them, one line each. A search field has one line, so that a query
+ * cannot run from one name into the next. A name that is stored with its signs apart from their
+ * letters, as a Mac writes a file name, stands here a second time as it is, so that a search for a
+ * part of it finds it.
+ */
+internal fun searchText(vararg names: String): String = names.joinToString("\n") { name ->
+    val plain = searchForm(name)
+    if (Normalizer.isNormalized(name, Normalizer.Form.NFC)) {
+        plain
+    } else {
+        plain + "\n" + withoutCapitals(name)
     }
+}
+
+/** [text] as it is compared: without the accents of its Latin letters and without capitals. */
+private fun searchForm(text: String): String = withoutCapitals(plainLetters(text))
+
+private fun withoutCapitals(text: String): String {
+    var folded: CharArray? = null
+    for (place in text.indices) {
+        // As Kotlin compares two signs without their case.
+        val sign = text[place].uppercaseChar().lowercaseChar()
+        if (sign != text[place]) {
+            val signs = folded ?: text.toCharArray().also { folded = it }
+            signs[place] = sign
+        }
+    }
+    return folded?.concatToString() ?: text
 }
 
 /** Letters that no rule of Unicode takes apart, as a keyboard of another language types them. */
@@ -35,6 +65,7 @@ private val PLAIN = mapOf(
     'œ' to "oe",
     'Œ' to "OE",
     'ß' to "ss",
+    'ẞ' to "SS",
     '’' to "'"
 )
 

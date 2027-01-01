@@ -115,6 +115,68 @@ class PlaylistPageStaysTest {
         assertEquals(emptyList<Int>(), empty)
     }
 
+    private var refused = false
+    private val held = java.util.concurrent.Semaphore(0)
+    private var holds = false
+    private val mine = Release("list", "Mine", "", ownerId = "9", type = ReleaseType.PLAYLIST)
+
+    /** A playlist of the account with three songs, whose answers a test refuses or holds. */
+    private fun servePlaylist() {
+        app.replaceTidal(
+            TidalClient(
+                { ClientIdentity("test", "test") },
+                object : SessionStore {
+                    override fun read() =
+                        Session("access", "refresh", Long.MAX_VALUE / 2, "9", "US")
+                    override fun write(session: Session) = Unit
+                    override fun clear() = Unit
+                },
+                answeringClient { chain ->
+                    val request = chain.request()
+                    val items = request.url.encodedPath.endsWith("playlists/list/items")
+                    val page = items && request.method == "GET" &&
+                        request.url.queryParameter("limit") != "1"
+                    if (page && holds) held.acquire()
+                    val offset = request.url.queryParameter("offset")?.toInt() ?: 0
+                    val songs = (1..3).drop(offset).take(
+                        request.url.queryParameter("limit")?.toInt() ?: 100
+                    ).joinToString(",") {
+                        """{"item":{"id":$it,"title":"Song $it","duration":30,
+                            "artists":[{"id":1,"name":"Artist"}]},"type":"track"}"""
+                    }
+                    Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
+                        .code(if (page && refused) 500 else 200).message("Answered")
+                        .header("ETag", "\"1\"")
+                        .body(
+                            """{"totalNumberOfItems":3,"items":[$songs]}""".toResponseBody(null)
+                        ).build()
+                }
+            )
+        )
+        model.open(mine)
+        waitFor("the songs") { shown() == listOf("1", "2", "3") }
+    }
+
+    @Test fun aReloadThatFailsLeavesTheSongsOnThePageAndSaysWhy() {
+        servePlaylist()
+        refused = true
+        val _ = model.removeFromPlaylist(mine, song("2"), 1)
+        waitFor("the failed load") {
+            model.state.value.opened.release?.error != null
+        }
+        assertEquals(listOf("1", "3"), shown())
+        assertEquals(model.state.value.opened.release?.error, model.state.value.message)
+    }
+
+    @Test fun aMovedSongStandsInItsPlaceBeforeThePageHasLoadedAgain() {
+        servePlaylist()
+        holds = true
+        val _ = model.moveInPlaylist(mine, 2, -1)
+        waitFor("the move on the page") { shown() == listOf("1", "3", "2") }
+        assertEquals(true, model.state.value.opened.release?.loading)
+        held.release(10)
+    }
+
     // Fixes the kind (table): Playlist opened in offline mode staying short after offline mode is off
     @Test fun anOpenPageFollowsOfflineModeBothWays() {
         app.settings.update { it.copy(offline = true) }
