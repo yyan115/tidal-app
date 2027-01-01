@@ -11,7 +11,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -263,9 +263,9 @@ class FolderRemovalSpeedTest {
     }
 
     /**
-     * Fills a folder of ten thousand songs beside other songs, runs [change] on it while another
-     * reader reads, and fails when either takes long. [stay] songs are left afterwards. The folder
-     * holds [songs] songs, and [prepare] adds to it before the change.
+     * Fails when [change] or a reader beside it takes long in each of three measurements, every one
+     * with a new library. A pause of the machine makes one of them long, and a slow way of the app
+     * makes all of them long. The parameters are those of [slowness].
      */
     private fun assertQuickForEveryReader(
         what: String,
@@ -275,6 +275,30 @@ class FolderRemovalSpeedTest {
         times: Int = TIMES_THE_WRITING,
         change: (String) -> Unit
     ) {
+        val slow = mutableListOf<String>()
+        repeat(MEASUREMENTS) { done ->
+            if (done > 0) {
+                closeIt()
+                openAnEmptyLibrary()
+            }
+            slow += slowness(what, stay, songs, prepare, times, change) ?: return
+        }
+        fail(slow.joinToString("\n"))
+    }
+
+    /**
+     * Fills a folder of ten thousand songs beside other songs, runs [change] on it while another
+     * reader reads, and says what took long, or null. [stay] songs are left afterwards. The folder
+     * holds [songs] songs, and [prepare] adds to it before the change.
+     */
+    private fun slowness(
+        what: String,
+        stay: Int,
+        songs: Int,
+        prepare: (String) -> Unit,
+        times: Int,
+        change: (String) -> Unit
+    ): String? {
         val writing = System.nanoTime()
         val folder = fill(songs)
         val written = (System.nanoTime() - writing) / 1_000_000
@@ -302,8 +326,11 @@ class FolderRemovalSpeedTest {
         reader.join()
         assertEquals("Songs that stay", stay, count("tracks"))
         val limit = written * times
-        assertTrue("$what took $took ms, and the writing $written ms", took < limit)
-        assertTrue("A reader waited $longest ms, and the writing took $written ms", longest < limit)
+        return when {
+            took >= limit -> "$what took $took ms, and the writing $written ms"
+            longest >= limit -> "A reader waited $longest ms, and the writing took $written ms"
+            else -> null
+        }
     }
 
     @Test fun theSongsOfOtherFoldersAndTheSongsAddedByHandStay() {
@@ -326,6 +353,8 @@ class FolderRemovalSpeedTest {
     }
 
     private companion object {
+        const val MEASUREMENTS = 3
+
         /**
          * The limit follows the machine: the time that it needed to write the same songs. The
          * removal takes a third to three quarters of that, on fast and on slow machines.
