@@ -14,9 +14,12 @@ class SilentDecoderException(message: String = "The decoder returned no audio") 
  */
 internal class SilentDecoder {
     private var first = C.TIME_UNSET
+    private var firstAtMs = 0L
     private var last = C.TIME_UNSET
-    private var firstRound = 0L
     private var answered = false
+
+    /** The last audio that the decoder got before the round of the player that runs now. */
+    private var answerable = C.TIME_UNSET
 
     /** The first audio of the song whose audio the decoder gets. */
     private var songFrom = C.TIME_UNSET
@@ -38,6 +41,7 @@ internal class SilentDecoder {
         first = C.TIME_UNSET
         last = C.TIME_UNSET
         answered = false
+        answerable = C.TIME_UNSET
         heard = C.TIME_UNSET
         waits = false
         anotherSong()
@@ -59,22 +63,38 @@ internal class SilentDecoder {
         return isFirst
     }
 
-    /**
-     * The decoder gets the audio at [timeUs] in the [round] of the player. Gives whether it has got
-     * so much without an answer that none will come. A working decoder holds a few blocks before it
-     * returns the first one. The player takes its answers once in each round, and then hands it as
-     * many blocks as it takes, so the blocks of the first round are not judged: the decoder had no
-     * chance to answer for them, and those of a file with long blocks hold more than ten seconds.
-     */
-    fun isSilentAfter(timeUs: Long, round: Long): Boolean {
+    /** A round of the player begins: it takes the answers of the decoder, then hands it audio. */
+    fun newRound() {
+        answerable = last
+    }
+
+    /** The decoder gets the audio at [timeUs], at [nowMs] on the clock of the player. */
+    fun got(timeUs: Long, nowMs: Long) {
         if (first == C.TIME_UNSET) {
             first = timeUs
-            firstRound = round
+            firstAtMs = nowMs
         }
         if (songFrom == C.TIME_UNSET) songFrom = timeUs
         last = timeUs
-        return !answered && round != firstRound && last - first > PATIENCE_US
     }
+
+    /**
+     * Whether the decoder has got so much audio without an answer that none will come, asked once
+     * the player has taken the answers of a round. A working decoder holds a few blocks before it
+     * returns the first one. Only the audio of the rounds before counts: the player takes the
+     * answers once at the start of a round and then hands over as many blocks as the decoder takes,
+     * and one that frees its inputs at once takes a whole song then. The decoder also has half a
+     * second for its first answer, as one of very long blocks is still busy with its first.
+     */
+    fun isSilent(nowMs: Long) = !answered && answerable != C.TIME_UNSET &&
+        answerable - first > PATIENCE_US && nowMs - firstAtMs >= FIRST_ANSWER_MS
+
+    /**
+     * The decoder returned a block for the audio at [atUs], which may be empty, as many decoders
+     * answer audio that they cannot read. Gives whether no block before it held audio while ten
+     * seconds of it went by: a decoder answers in the order of its audio, so none will.
+     */
+    fun isSilentUpTo(atUs: Long) = !answered && first != C.TIME_UNSET && atUs - first > PATIENCE_US
 
     /**
      * Whether the song ended without an answer, or without one for a long part at its end. A place
@@ -104,6 +124,9 @@ internal class SilentDecoder {
 
         /** A block can start a little before the last ten seconds of its song. */
         const val TAIL_US = 9_500_000L
+
+        /** A decoder answers its first audio long before this, also one of very long blocks. */
+        const val FIRST_ANSWER_MS = 500L
 
         /** A decoder that works answers long before this, and the app waits five seconds. */
         const val STILL_MS = 2_000L

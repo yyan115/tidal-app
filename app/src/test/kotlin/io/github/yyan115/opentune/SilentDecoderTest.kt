@@ -8,14 +8,23 @@ import org.junit.Test
 class SilentDecoderTest {
     private val decoder = SilentDecoder()
 
+    /** A round of the player in which the decoder gets the audio at [us], at [nowMs]. */
+    private fun round(vararg us: Long, nowMs: Long = 0) {
+        decoder.newRound()
+        us.forEach { decoder.got(it, nowMs) }
+    }
+
     /**
      * What the check says after audio of [length], in microseconds, that began at five seconds. The
-     * last of it reaches the decoder in a later round of the player than the first.
+     * last of it reaches the decoder in a later round of the player than the first, and the player
+     * asks for the answers once more behind it.
      */
     private fun after(length: Long): Pair<Boolean, Boolean> {
         decoder.started()
-        val _ = decoder.isSilentAfter(5_000_000, round = 1)
-        return decoder.isSilentAfter(5_000_000 + length, round = 2) to decoder.isSilentAtTheEnd()
+        round(5_000_000)
+        round(5_000_000 + length)
+        round()
+        return decoder.isSilent(500) to decoder.isSilentAtTheEnd()
     }
 
     @Test fun aDecoderHasTenSecondsForItsFirstAnswerAndHalfASecondAtTheEndOfASong() {
@@ -35,18 +44,39 @@ class SilentDecoderTest {
         )
     }
 
+    // The decoder of Android 10 frees the input of a damaged block at once, and the whole rest of
+    // a song went to it in the round in which its answer for the good block was still on its way.
+    // A decoder of very long blocks is still busy with its first one after a few rounds.
+    @Test fun theAudioOfARoundCountsOnceItsAnswersAreTakenAndTheFirstHadHalfASecond() {
+        round(0, 5_000_000, 11_000_000, 60_000_000)
+        assertEquals("In the same round", false, decoder.isSilent(60_000))
+        round()
+        val asked = listOf(499L, 500L).map(decoder::isSilent)
+        assertEquals(listOf(false, true), asked)
+        decoder.started()
+        round(0)
+        round(11_000_000, nowMs = 5_000)
+        val _ = decoder.returned()
+        round()
+        assertEquals("The answer came", false, decoder.isSilent(60_000))
+    }
+
+    @Test fun anAnswerForLateAudioWithoutOneBeforeItSaysThatThereIsNone() {
+        assertEquals("No audio yet", false, decoder.isSilentUpTo(60_000_000))
+        round(5_000_000)
+        val upTo = listOf(5_000_000L, 15_000_000L, 15_000_001L).map(decoder::isSilentUpTo)
+        assertEquals(listOf(false, false, true), upTo)
+        val _ = decoder.returned()
+        assertEquals("One block held audio", false, decoder.isSilentUpTo(60_000_000))
+    }
+
     @Test fun oneAnswerIsEnoughUntilTheDecoderStartsAgain() {
         val _ = after(1_000_000)
         val _ = decoder.returned()
-        assertEquals(false, decoder.isSilentAfter(60_000_000, 3) || decoder.isSilentAtTheEnd())
+        round(60_000_000)
+        round()
+        assertEquals(false, decoder.isSilent(60_000) || decoder.isSilentAtTheEnd())
         assertEquals(true to true, after(60_000_000))
-    }
-
-    /** The player hands a decoder all the blocks that it takes before it asks for an answer. */
-    @Test fun nothingCountsAgainstADecoderInTheRoundOfItsFirstAudio() {
-        val seen = listOf(0L, 60_000_000L).map { decoder.isSilentAfter(it, round = 7) }
-        assertEquals(listOf(false, false), seen)
-        assertEquals("The round after it", true, decoder.isSilentAfter(61_000_000, round = 8))
     }
 
     /**
@@ -60,10 +90,10 @@ class SilentDecoderTest {
         next: Boolean = false
     ): Pair<Boolean, Boolean> {
         decoder.started()
-        val _ = decoder.isSilentAfter(0, round = 1)
+        round(0)
         val _ = decoder.returned(0)
         if (next) decoder.anotherSong()
-        val _ = decoder.isSilentAfter(us, round = 1)
+        round(us)
         decoder.waits = waits
         return decoder.hasStopped(nowMs) to decoder.isSilentAtTheEnd()
     }

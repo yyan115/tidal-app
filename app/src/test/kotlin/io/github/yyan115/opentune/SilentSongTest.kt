@@ -299,6 +299,9 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
     /** Whether the decoder keeps every answer back. */
     var holds = false
 
+    /** Whether a decoder for float samples answers late while it takes audio fast, see [late]. */
+    var answersLate = false
+
     /** Whether a decoder for 16 bits takes no audio yet, as a slow one right after its start. */
     var slowToTake = false
 
@@ -392,7 +395,78 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
                 else -> result
             }
         } as MediaCodecAdapter
-        return chance?.let { byChance(standIn, it) } ?: standIn
+        val decoder = if (float && answersLate) late(standIn) else standIn
+        return chance?.let { byChance(decoder, it) } ?: decoder
+    }
+
+    /**
+     * A decoder that takes the answers of [decoder] as they are made, so that their inputs are free
+     * again, as one that drops the blocks that it cannot read. The player gets [FIRST_BLOCKS]
+     * blocks in at first, then as many as it likes, and the first answer when it asks the third
+     * time.
+     */
+    private fun late(decoder: MediaCodecAdapter): MediaCodecAdapter {
+        val made = ArrayDeque<Pair<Int, MediaCodec.BufferInfo>>()
+        var format = false
+        var blocks = 0
+        var asked = 0
+
+        fun take() {
+            while (true) {
+                val info = MediaCodec.BufferInfo()
+                val index = decoder.dequeueOutputBufferIndex(info)
+                when {
+                    index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> format = true
+                    index < 0 -> return
+                    else -> made.addLast(index to info)
+                }
+            }
+        }
+
+        fun answer(info: MediaCodec.BufferInfo): Int {
+            if (asked < LOOKS_BEFORE_AN_ANSWER) {
+                asked++
+                return MediaCodec.INFO_TRY_AGAIN_LATER
+            }
+            if (format) {
+                format = false
+                return MediaCodec.INFO_OUTPUT_FORMAT_CHANGED
+            }
+            val (index, held) = made.removeFirstOrNull()
+                ?: return MediaCodec.INFO_TRY_AGAIN_LATER
+            info.set(held.offset, held.size, held.presentationTimeUs, held.flags)
+            return index
+        }
+
+        return Proxy.newProxyInstance(
+            MediaCodecAdapter::class.java.classLoader,
+            arrayOf(MediaCodecAdapter::class.java)
+        ) { _, method, arguments ->
+            fun passed() = try {
+                method.invoke(decoder, *arguments.orEmpty())
+            } catch (failure: InvocationTargetException) {
+                throw failure.targetException
+            }
+            when (method.name) {
+                "dequeueOutputBufferIndex" -> answer(arguments[0] as MediaCodec.BufferInfo)
+
+                "dequeueInputBufferIndex" ->
+                    if (asked < LOOKS_BEFORE_AN_ANSWER &&
+                        blocks >= FIRST_BLOCKS
+                    ) {
+                        MediaCodec.INFO_TRY_AGAIN_LATER
+                    } else {
+                        passed()
+                    }
+
+                "queueInputBuffer" -> passed().also {
+                    blocks++
+                    take()
+                }
+
+                else -> passed()
+            }
+        } as MediaCodecAdapter
     }
 
     /** A decoder that answers late now and then, and puts empty blocks before some answers. */
@@ -578,6 +652,8 @@ internal class SilentPhone(private val context: Context, private val folder: Tem
         const val OTHER = 11_025
         const val STEP_MS = 100L
 
+        private const val FIRST_BLOCKS = 4
+        private const val LOOKS_BEFORE_AN_ANSWER = 2
         private const val BUFFER = 100_000
         private const val SMALL = 16
 

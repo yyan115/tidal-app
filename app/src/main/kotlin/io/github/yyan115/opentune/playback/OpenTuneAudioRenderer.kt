@@ -88,9 +88,6 @@ class OpenTuneAudioRenderer(
     /** The song for which the decoder in use was made without float samples, for a second try. */
     private var madeForSecondTry: Any? = null
 
-    /** How often the player has called [render]. */
-    private var round = 0L
-
     /** Whether the next flush is the one for a block that was too large for the decoder. */
     private var tooLarge = false
 
@@ -224,8 +221,7 @@ class OpenTuneAudioRenderer(
         // A second try is judged from where the first one was, also when the recovery of the player
         // gave its decoder more of the song before that.
         val from = onTheWay(decoding)?.let { streamOffsetUs + it.judgeFromUs }
-        val timeUs = maxOf(buffer.timeUs, from ?: buffer.timeUs)
-        if (silence.isSilentAfter(timeUs, round)) cannotRead()
+        silence.got(maxOf(buffer.timeUs, from ?: buffer.timeUs), clock.elapsedRealtime())
         super.onQueueInputBuffer(buffer)
     }
 
@@ -278,6 +274,9 @@ class OpenTuneAudioRenderer(
         isLastBuffer: Boolean,
         format: Format
     ): Boolean {
+        // A song that is silent for ten seconds is found by an answer for its later audio as well,
+        // when all of it went to the decoder before the player asked for the first answer.
+        if (codec != null && silence.isSilentUpTo(bufferPresentationTimeUs)) cannotRead()
         // The song after one that cannot be read waits until the player has heard of that.
         if (unreadable != null) return false
         val placeUs = bufferPresentationTimeUs - outputStreamOffsetUs
@@ -404,10 +403,12 @@ class OpenTuneAudioRenderer(
      * over. The errors are the ones that the player library reports for a buffer.
      */
     override fun render(positionUs: Long, elapsedRealtimeUs: Long) {
-        round++
+        silence.newRound()
         secondTry?.underway = true
         super.render(positionUs, elapsedRealtimeUs)
-        if (codec != null && silence.hasStopped(clock.elapsedRealtime())) cannotRead()
+        // The answers of this round are taken, so a silent decoder shows itself now.
+        val nowMs = clock.elapsedRealtime()
+        if (codec != null && (silence.isSilent(nowMs) || silence.hasStopped(nowMs))) cannotRead()
         try {
             reportUnreadable(positionUs)
             output.deliverWaiting()
