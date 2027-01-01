@@ -73,6 +73,21 @@ class ListenBrainzClient(
             )
         )
 
+    /** Shows the current track on the listener's profile. A failure is not worth a retry. */
+    fun playingNow(artist: String, title: String, album: String, durationMs: Long) {
+        post(
+            JSONObject().put("listen_type", "playing_now").put(
+                "payload",
+                JSONArray().put(
+                    JSONObject().put(
+                        "track_metadata",
+                        metadata(artist, title, album, durationMs, 0)
+                    )
+                )
+            )
+        )
+    }
+
     /**
      * Submits several listens at once. Throws [ServiceException] when the server rejects the token
      * or the listens and [IOException] when it cannot take them at the moment.

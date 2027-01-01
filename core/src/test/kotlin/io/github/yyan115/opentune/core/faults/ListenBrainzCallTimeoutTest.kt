@@ -33,7 +33,8 @@ class ListenBrainzCallTimeoutTest {
     private val listen = Listen(1_700_000_000, "Artist", "Title", "Album", 200_000, 3)
     private val calls = mapOf<String, (ListenBrainzClient) -> Any?>(
         "the check of a token" to { it.validate() },
-        "a listen" to { it.submit(listOf(it.listenJson(listen))) }
+        "a listen" to { it.submit(listOf(it.listenJson(listen))) },
+        "playing now" to { it.playingNow("Artist", "Title", "Album", 1_000) }
     )
 
     @Before fun setUp() {

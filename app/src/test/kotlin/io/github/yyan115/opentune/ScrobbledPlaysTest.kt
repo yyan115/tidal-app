@@ -5,7 +5,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.test.utils.robolectric.ShadowMediaCodecConfig
 import androidx.test.core.app.ApplicationProvider
@@ -14,6 +16,7 @@ import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.unresolvedItem
 import io.github.yyan115.opentune.ui.MainViewModel
+import java.io.File
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.crypto.KeyGenerator
@@ -38,8 +41,9 @@ import org.robolectric.shadows.ShadowSystemClock
 import org.robolectric.util.ReflectionHelpers
 
 /**
- * ListenBrainz gets a song only when it counts as played, which the settings and the README say.
- * A song that only starts, is skipped or waits paused in the queue stays on the phone.
+ * ListenBrainz gets a song as a listen only when it counts as played, and as the one playing now
+ * only once it is heard. A song that is left before its first sound or waits paused in the queue
+ * stays on the phone.
  */
 @UnstableApi
 @RunWith(RobolectricTestRunner::class)
@@ -82,6 +86,7 @@ class ScrobbledPlaysTest {
                 }
             )
         )
+        app.audioOutputs = { HeardOutput(it) }
         app.sessions.setScrobbleToken("token")
         app.settings.update { it.copy(scrobble = true) }
         service = Robolectric.buildService(PlaybackService::class.java).create()
@@ -100,22 +105,31 @@ class ScrobbledPlaysTest {
         models.clear()
         service.destroy()
         shadowOf(Looper.getMainLooper()).idle()
+        app.audioOutputs = { it }
+    }
+
+    private val listens get() = sent.filterNot { it.startsWith(NOW) }
+
+    /** Waits until the songs that were named as playing now are [songs], in this order. */
+    private fun named(vararg songs: String) {
+        fun names() = sent.filter { it.startsWith(NOW) }.map { it.removePrefix(NOW) }
+        until("${songs.toList()} are playing now", { "Sent: $sent" }) { names() == songs.toList() }
     }
 
     private val held get() = checkNotNull(PlaybackService.openSession).player
 
-    private fun until(what: String, done: () -> Boolean) {
+    private fun until(what: String, seen: () -> String = { "" }, done: () -> Boolean) {
         val end = System.nanoTime() + 30_000_000_000L
         while (!done()) {
-            assertTrue("Waited for: $what", System.nanoTime() < end)
+            assertTrue("Waited for: $what. ${seen()}", System.nanoTime() < end)
             // The player waits for the clock at times, so it goes on a little with each look.
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
             Thread.sleep(1)
         }
     }
 
-    private fun songs(vararg names: String) = names.map {
-        Track("local:$it", it, "Artist", "Album", localUri = sound)
+    private fun songs(vararg names: String, file: String = sound) = names.map {
+        Track("local:$it", it, "Artist", "Album", localUri = file)
     }
 
     private fun plays(name: String) = until("$name plays") {
@@ -129,52 +143,108 @@ class ScrobbledPlaysTest {
         plays(next)
     }
 
-    // Fixes: Songs sent to ListenBrainz when they start, before they count as played
-    @Test fun aSkippedSongIsNeverSent() {
-        model.play(songs("skipped", "heard", "last"), 0)
-        plays("skipped")
-        model.next()
+    // Fixes: Skipped songs and a paused queue shown as playing now on ListenBrainz
+    @Test fun aSongIsPlayingNowOnlyOnceItIsHeard() {
+        // A queue that came back waits paused, and its first song is left before it made a sound.
+        held.setMediaItems(songs("skipped", "heard", "last").map { unresolvedItem(it) })
+        held.prepare()
+        until("the queue waits") { held.playbackState == Player.STATE_READY }
+        held.seekToNextMediaItem()
+        held.play()
         plays("heard")
+        named("heard")
         playsToTheCountAndGoesOn("last")
+        named("heard", "last")
         until("the finished song arrived") { "single heard" in sent }
-        assertEquals(listOf("single heard"), sent.toList())
+        assertEquals(listOf("single heard"), listens)
     }
 
-    // Fixes the kind (table): Songs sent to ListenBrainz when they start, before they count as played
-    @Test fun nothingLeavesThePhoneForASongThatDoesNotCount() {
-        // What the listener does with songs that are not played long enough.
-        val actions = mapOf<String, () -> Unit>(
-            "a queue that waits paused" to {
+    // Fixes the kind (table): Skipped songs and a paused queue shown as playing now on ListenBrainz
+    @Test fun eachSongThatIsHeardIsNamedOnceAndCountsOnlyWhenPlayed() {
+        val short = Uri.fromFile(
+            Songs(File(app.filesDir, "short").apply { mkdirs() }, 1, 2).file("song-0")
+        ).toString()
+        // What the listener does, each with the songs that are named as playing now afterwards.
+        val actions = listOf<Pair<() -> Unit, List<String>>>(
+            {
                 held.setMediaItems(songs("a", "b").map { unresolvedItem(it) })
                 until("the queue") { held.mediaItemCount == 2 }
-            },
-            "a song that starts" to {
+            } to emptyList(),
+            {
                 model.play(songs("c", "d"), 0)
                 plays("c")
-            },
-            "a song that pauses and goes on" to {
-                model.play(songs("e", "f"), 0)
-                plays("e")
+            } to listOf("c"),
+            {
                 model.togglePlay()
                 until("paused") { !held.playWhenReady }
                 model.togglePlay()
-                plays("e")
-            },
-            "a skip to the next song and back" to {
-                model.play(songs("g", "h"), 0)
-                plays("g")
+                plays("c")
+            } to emptyList(),
+            {
                 model.next()
-                plays("h")
+                plays("d")
+            } to listOf("d"),
+            {
                 held.seekTo(0, 0)
-                plays("g")
-            }
+                plays("c")
+            } to listOf("c"),
+            {
+                // The second song follows the first one without a step of the listener.
+                model.play(songs("e", "f", file = short), 0)
+                plays("f")
+            } to listOf("e", "f")
         )
-        for (action in actions.values) action()
-        // One song that counts, so that the server has been reached after all of them.
+        val expected = mutableListOf<String>()
+        for ((action, named) in actions) {
+            action()
+            expected += named
+            named(*expected.toTypedArray())
+        }
+        // None of them was played long enough to count, and one song after them is.
         model.play(songs("counted", "after"), 0)
         plays("counted")
+        expected += "counted"
+        named(*expected.toTypedArray())
         playsToTheCountAndGoesOn("after")
         until("the finished song arrived") { "single counted" in sent }
-        assertEquals(listOf("single counted"), sent.toList())
+        assertEquals(listOf("single counted"), listens)
+        expected += "after"
+        named(*expected.toTypedArray())
+    }
+
+    /**
+     * A [TimedOutput] that says that it plays once its position moves, as the output of a phone
+     * does after each start and each step to another place.
+     */
+    private class HeardOutput(output: AudioOutput) : TimedOutput(output) {
+        private val listeners = CopyOnWriteArrayList<AudioOutput.Listener>()
+
+        @Volatile private var advancing = false
+
+        override fun addListener(listener: AudioOutput.Listener) {
+            listeners += listener
+            super.addListener(listener)
+        }
+
+        override fun getPositionUs(): Long = super.getPositionUs().also { position ->
+            if (position > 0 && !advancing) {
+                advancing = true
+                listeners.forEach { it.onPositionAdvancing(System.currentTimeMillis()) }
+            }
+        }
+
+        override fun flush() {
+            advancing = false
+            super.flush()
+        }
+
+        override fun pause() {
+            super.pause()
+            advancing = false
+        }
+    }
+
+    private companion object {
+        const val NOW = "playing_now "
     }
 }

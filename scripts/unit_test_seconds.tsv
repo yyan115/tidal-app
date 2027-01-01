@@ -719,8 +719,6 @@ app:io.github.yyan115.opentune.ScreenWindowsTest#aTestThatJudgesColoursTakesTheP
 app:io.github.yyan115.opentune.ScrobbleTokenKeyboardTest#noLetterOfTheTokenIsShownOrToldWhileItIsTyped	9
 app:io.github.yyan115.opentune.ScrobbleTokenKeyboardTest#theKeyboardIsToldThatTheTokenIsAPassword	8
 app:io.github.yyan115.opentune.ScrobbleTokenKeyboardTest#theTokenIsNotInTheSavedStateOfTheScreen	7
-app:io.github.yyan115.opentune.ScrobbledPlaysTest#aSkippedSongIsNeverSent	14
-app:io.github.yyan115.opentune.ScrobbledPlaysTest#nothingLeavesThePhoneForASongThatDoesNotCount	13
 app:io.github.yyan115.opentune.ScrobblingDialogTest#aServerWithoutHttpsIsRefusedByCheckAndBySave	11
 app:io.github.yyan115.opentune.ScrobblingDialogTest#aTokenWithASpecialCharacterIsRejectedByCheckAndBySave	7
 app:io.github.yyan115.opentune.ScrobblingDialogTest#onlyAnAddressThatARequestCanReachIsSaved	4
