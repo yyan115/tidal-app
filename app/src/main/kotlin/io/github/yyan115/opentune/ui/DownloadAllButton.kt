@@ -39,14 +39,16 @@ internal fun DownloadAllButton(
      * name of the list. A list that is there at once has its question here.
      */
     keeper: ListDownloads? = null,
-    list: String = ""
+    list: String = "",
+    /** The name of the list, which its question carries over whatever is open by then. */
+    name: String = ""
 ) {
     val scope = rememberCoroutineScope()
     val aiAllowed = LocalAiGate.current.allowed
     var pending by remember { mutableStateOf<List<Track>?>(null) }
     val start = {
         if (keeper != null) {
-            keeper.start(list, aiAllowed, tracks, onDownload)
+            keeper.start(list, name, aiAllowed, tracks, onDownload)
         } else {
             val _ = scope.launch {
                 val missing = BulkDownload.pending(tracks {}, aiAllowed)
@@ -88,19 +90,20 @@ internal fun DownloadAllButton(
 @Composable
 internal fun ListDownloadQuestion(state: AppState, vm: MainViewModel) {
     val asked = state.questions.downloads.firstOrNull() ?: return
-    DownloadQuestion(asked.songs.size, asked.cutShort, onDownload = {
+    DownloadQuestion(asked.songs.size, asked.name, asked.cutShort, onDownload = {
         vm.listDownloads.answered()
         val _ = vm.downloadAll(asked.songs)
     }, onDismiss = vm.listDownloads::answered)
 }
 
 /**
- * The question before the download of many songs. [cutShort] says why the list ends before its
- * end, when it does.
+ * The question before the download of many songs. [name] names the list when the question can come
+ * over another page, and [cutShort] says why the list ends before its end, when it does.
  */
 @Composable
 private fun DownloadQuestion(
     count: Int,
+    name: String = "",
     cutShort: String? = null,
     onDownload: () -> Unit,
     onDismiss: () -> Unit
@@ -110,6 +113,7 @@ private fun DownloadQuestion(
         title = { Text(countString(R.plurals.download_all_title, count, count)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (name.isNotBlank()) Text(name)
                 cutShort?.let { Text(it) }
                 Text(stringResource(R.string.download_all_text))
             }

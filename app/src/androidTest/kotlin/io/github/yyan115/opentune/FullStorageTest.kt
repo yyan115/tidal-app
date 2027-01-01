@@ -110,8 +110,8 @@ class FullStorageTest {
             list.rows(0, 10)
         )
         assertEquals(
-            "The audio could not be saved. Check available storage and retry.",
-            app.downloadErrorText("save")
+            "The audio could not be saved. Check available storage.",
+            app.downloadWaitingText("save")
         )
         assertEquals("Only the first song asked TIDAL for its address", 1, streams())
         assertTrue("No song is saved", songs.none(::saved))

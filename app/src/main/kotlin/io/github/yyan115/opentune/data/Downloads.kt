@@ -49,7 +49,9 @@ class Downloads(private val app: OpenTuneApp) {
         override fun next(run: DownloadRun): DownloadTurn? {
             if (offline || run.wifiOnly != wifiOnly) return null
             val track = another(run.doubts.songs)?.track ?: return null
-            return DownloadTurn(track) { current.value = DownloadTransfer(track.id, it) }.also {
+            return DownloadTurn(track) {
+                current.value = DownloadTransfer(track.id, it, track)
+            }.also {
                 it.progress(PartialDownload.progress(app, track.id))
             }
         }

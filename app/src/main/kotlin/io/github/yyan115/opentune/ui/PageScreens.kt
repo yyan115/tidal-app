@@ -730,7 +730,8 @@ private fun AlbumHeaderRow(
                 modifier = Modifier.fillMaxHeight(),
                 enabled = ctx.hasSongsToDownload(page),
                 keeper = ctx.vm.listDownloads,
-                list = routeKey
+                list = routeKey,
+                name = header.album.title
             )
         }
         Row(
@@ -812,7 +813,8 @@ private fun MixHeaderRow(header: MixHeader, ctx: PageContext, routeKey: String, 
                 modifier = Modifier.fillMaxHeight(),
                 enabled = ctx.hasSongsToDownload(page),
                 keeper = ctx.vm.listDownloads,
-                list = routeKey
+                list = routeKey,
+                name = header.mix.title
             )
         }
     }

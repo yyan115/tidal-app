@@ -136,7 +136,7 @@ class DownloadOutageTest {
         tidal.refuse = "playbackinfopostpaywall" to 503
         app.downloads.add(songs)
         screen.waitUntil(30_000) { list.held() && app.downloads.transfer.value == null }
-        assertStandsStill("TIDAL is temporarily unavailable. Try again shortly.")
+        assertStandsStill("TIDAL is temporarily unavailable.")
         tidal.refuse = null
         assertEverySongArrives()
     }
