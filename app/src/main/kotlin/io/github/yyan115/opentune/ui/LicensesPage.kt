@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 /** The pages that hold a licence text, with the asset file of each. */
 val LicenceDocuments: Map<SettingsPage, String> = linkedMapOf(
     SettingsPage.Apache to "Apache-2.0.txt",
+    SettingsPage.Mozilla to "MPL-2.0.txt",
     SettingsPage.Inter to "Inter-OFL.txt",
     SettingsPage.Serif to "Instrument-Serif-OFL.txt",
     SettingsPage.Space to "Space-Grotesk-OFL.txt",
@@ -60,6 +61,13 @@ fun licenceEntries(notices: String, appName: String): List<LicenceEntry> {
                 project,
                 R.string.licenses_apache,
                 SettingsPage.Apache
+            )
+
+            "MPL-2.0" -> LicenceEntry(
+                cells[0],
+                project,
+                R.string.licenses_mozilla,
+                SettingsPage.Mozilla
             )
 
             "OFL-1.1" -> FontPages[cells[0]]?.let {

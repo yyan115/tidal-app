@@ -80,6 +80,7 @@ enum class SettingsPage(@StringRes val title: Int) {
     Permissions(R.string.setup_title),
     DebugLog(R.string.debug_log),
     Apache(R.string.licenses_apache),
+    Mozilla(R.string.licenses_mozilla),
     Inter(R.string.licenses_inter),
     Serif(R.string.licenses_serif),
     Space(R.string.licenses_space),

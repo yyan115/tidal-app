@@ -402,6 +402,7 @@
     <string name="licenses_entry">%1$s · %2$s</string>
     <string name="licenses_ofl">SIL Open Font License 1.1</string>
     <string name="licenses_apache">Apache License 2.0</string>
+    <string name="licenses_mozilla">Mozilla Public License 2.0</string>
     <string name="licenses_inter">Inter</string>
     <string name="licenses_serif">Instrument Serif</string>
     <string name="login_no_browser">A browser is needed to sign in. Install one and try again.</string>
