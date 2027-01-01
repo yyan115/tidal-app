@@ -382,7 +382,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern new-tests-plan --pattern 'new-tests-ran-*' --dir ran
+          python3 scripts/ask_again.py gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern new-tests-plan --pattern 'new-tests-ran-*' --dir ran
           python3 scripts/tests_by_version.py judge ran
       # The budgets are in .github/time-budgets.json, with the budget of the whole run under the name of this workflow.
       - name: Every job kept within its time budget
