@@ -1408,6 +1408,11 @@ class LibraryStore internal constructor(
         }
     }
 
+    @Synchronized fun hasPlaylist(id: String): Boolean =
+        readableDatabase.rawQuery("SELECT 1 FROM playlists WHERE id=?", arrayOf(id)).use {
+            it.moveToFirst()
+        }
+
     @Synchronized fun hasFolder(id: String): Boolean =
         readableDatabase.rawQuery("SELECT 1 FROM local_folders WHERE id=?", arrayOf(id)).use {
             it.moveToFirst()

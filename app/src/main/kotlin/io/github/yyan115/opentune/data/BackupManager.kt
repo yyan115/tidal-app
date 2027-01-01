@@ -173,7 +173,9 @@ class BackupManager(private val app: OpenTuneApp) {
      * [open] gives the file twice: the first reading checks all of it and changes nothing, and the
      * second one merges it.
      */
-    fun restore(open: () -> InputStream): Summary {
+    fun restore(open: () -> InputStream): Summary = app.withCopyOfBackup(open, ::checkAndMerge)
+
+    private fun checkAndMerge(open: () -> InputStream): Summary {
         val names = HashMap<String, Int>()
         val own = HashMap<String, Track>()
         val played = HashMap<String, Long>()
@@ -262,7 +264,9 @@ class BackupManager(private val app: OpenTuneApp) {
 
     /** Puts [tracks] into the playlist with [title] that [places] has for it, or into a new one. */
     private fun merge(title: String, tracks: List<Track>, places: PlaylistPlaces) {
+        // The playlists of the phone were read at the start, and one can be deleted since.
         val existing = places.take(title, tracks.map(Track::id).toSet())
+            ?.takeIf { app.library.hasPlaylist(it.id) }
         // A repair of a damaged library can keep the place of a song and lose the song, which the
         // backup still has.
         val present = existing?.let { app.library.playlistTracks(it.id) }.orEmpty()
@@ -270,7 +274,8 @@ class BackupManager(private val app: OpenTuneApp) {
         // A restore that stops, such as at a full storage, leaves no playlist with a part of its
         // songs.
         val _ = app.library.addAllToPlaylist(tracks.filter { it.id !in present }) {
-            existing ?: app.library.createPlaylist(title)
+            existing?.takeIf { app.library.hasPlaylist(it.id) }
+                ?: app.library.createPlaylist(title)
         }
     }
 
@@ -336,6 +341,10 @@ class BackupManager(private val app: OpenTuneApp) {
             // The reader refuses text that is no JSON with an IOException of its own, which the
             // file cannot be told apart from by its type.
             throw source.failure ?: JSONException("The backup is damaged: ${damaged.message}")
+        } catch (damaged: JSONException) {
+            // An entry of the file of another app can fail before the file has said what it is.
+            checkFormat(head)
+            throw damaged
         }
         checkFormat(head)
         checkVersion(head)
@@ -383,7 +392,7 @@ class BackupManager(private val app: OpenTuneApp) {
     }
 
     /** An input that keeps the failure of the file, so that it is told from a damaged text. */
-    private class WatchedInput(input: InputStream) : FilterInputStream(input) {
+    internal class WatchedInput(input: InputStream) : FilterInputStream(input) {
         var failure: IOException? = null
             private set
 
