@@ -38,10 +38,17 @@ object DownloadRetry {
         // stop at the same place.
         is IOException -> !storageFailed(error)
 
-        is ServiceException -> error.status == 408 || error.status == 429 || error.status >= 500
+        // StreamManifest refuses an answer that the app cannot use with the status of a server
+        // error. The server is not at fault, and the next try gets the same answer.
+        is ServiceException ->
+            error.problem !in UNUSABLE &&
+                (error.status == 408 || error.status == 429 || error.status >= 500)
 
         else -> false
     }
+
+    /** The refusals of StreamManifest. */
+    private val UNUSABLE = setOf(Problem.STREAM_INVALID, Problem.STREAM_UNSUPPORTED)
 
     /**
      * What TIDAL answers for a song that it does not give, and for every song once the subscription

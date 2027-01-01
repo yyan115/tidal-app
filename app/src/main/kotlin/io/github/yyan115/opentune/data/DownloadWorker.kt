@@ -66,6 +66,11 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
     private var arrived = false
     private var next: NextJob? = null
 
+    private val waitedForRoom get() = inputData.getBoolean(Downloads.FOR_ROOM, false)
+
+    /** The runs in a row before this one in which the queue stood still. */
+    private val stoodStill get() = inputData.getInt(Downloads.STOOD_STILL, 0) + runAttemptCount
+
     companion object {
         /**
          * The share of the progress bar that the arrival of the segments takes. The rest is the
@@ -75,6 +80,9 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
 
         private const val OPEN_QUEUE_REQUEST = 1
         private const val NOTIFICATION_ID = 2100
+
+        /** The starts of a queue that stands still before its job is replaced by a later one. */
+        private const val QUICK_STARTS = 2
 
         /** Answers that say that the addresses of a stream ran out. */
         private val EXPIRED = setOf(401, 403, 404, 410)
@@ -103,6 +111,12 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
             try {
                 DownloadNetwork(app, wifiOnly, ::interrupt).use { workThrough(it) }
             } finally {
+                // Android stops a job that waited for room as soon as its storage is low again,
+                // long before it is full. After a song arrived, a job without that condition
+                // takes its place.
+                if (isStopped && arrived && waitedForRoom) {
+                    next = NextJob.after(android.os.SystemClock.elapsedRealtime() - began)
+                }
                 app.downloads.end(run, next)
             }
         }
@@ -398,10 +412,21 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      * that one comes back after longer and longer waits.
      */
     private fun waitForRoom(track: Track, error: Exception) {
-        if (arrived || !inputData.getBoolean(Downloads.FOR_ROOM, false)) {
+        if (arrived || !waitedForRoom) {
             next = NextJob.after(0, needsRoom = true)
         }
         hold(track, error)
+    }
+
+    /**
+     * The job that takes the place of this one while the queue stands still. After a song arrived
+     * the waits begin anew. A job that asks for another start waits ten seconds more each time, so
+     * after a few starts a job with a wait that doubles takes its place.
+     */
+    private fun following(): NextJob? = when {
+        arrived -> NextJob.after(0)
+        stoodStill >= QUICK_STARTS -> NextJob.standingStill(stoodStill, waitedForRoom)
+        else -> null
     }
 
     /**
@@ -410,7 +435,7 @@ class DownloadWorker(context: Context, parameters: WorkerParameters) :
      */
     private fun hold(track: Track, error: Exception, result: Result = Result.retry()) {
         ending = result
-        if (arrived && result == Result.retry() && next == null) next = NextJob.after(0)
+        if (result == Result.retry() && next == null) next = following()
         DownloadRetry.forgetAll()
         app.debugLog.add(
             DebugLog.Category.DL,

@@ -77,6 +77,15 @@ class MigrationNetworkTest {
         assertEquals(listOf(false to false), move("flac", listOf(phone)))
     }
 
+    @Test fun aJobThatMayNotShowItsNotificationMovesTheSongAllTheSame() {
+        val parts = FragmentedSongs.parts(FragmentedSongs.bytes(FragmentedSongs.both.first()))
+        DownloadStage(segments = true, picked = false, renames = true, parts).use {
+            it.makeOld()
+            val _ = it.migrate(notificationRefused = true)
+            assertEquals("The song has its file", false, it.old)
+        }
+    }
+
     @Test fun theJobThatMovesThemWaitsForTheNetworkOfTheDownloads() {
         val stage = PageStage(total = 1).also { it.connect() }
         stage.app.library.save(

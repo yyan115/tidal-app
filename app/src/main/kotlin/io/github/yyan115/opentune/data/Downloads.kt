@@ -277,7 +277,13 @@ class Downloads(private val app: OpenTuneApp) {
         if (offline || list.next() == null) return null
         val wifi = wifiOnly
         val job = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(workDataOf(WIFI_ONLY to wifi, FOR_ROOM to next.needsRoom))
+            .setInputData(
+                workDataOf(
+                    WIFI_ONLY to wifi,
+                    FOR_ROOM to next.needsRoom,
+                    STOOD_STILL to next.stoodStill
+                )
+            )
             .setConstraints(
                 Constraints.Builder().setRequiredNetworkType(
                     DownloadRequests.networkTypeFor(wifi)
@@ -362,5 +368,6 @@ class Downloads(private val app: OpenTuneApp) {
         const val WORK = "download-queue"
         const val WIFI_ONLY = "wifi_only"
         const val FOR_ROOM = "for_room"
+        const val STOOD_STILL = "stood_still"
     }
 }
