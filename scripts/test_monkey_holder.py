@@ -121,6 +121,7 @@ wait_for() { for ((i = 0; i < $1 * 10; i++)); do [ -f "$FAKE/$2" ] && return; sl
 case "$1:${2:-}" in
   install:*) echo Success ;;
   exec-out:*) printf 'picture' ;;
+  shell:echo) echo "$3" ;;
   logcat:-d) cat "$FAKE/crash.txt" ;;
   shell:id) cat "$FAKE/user" ;;
   shell:run-as) if [ "$4" = id ]; then echo 10123; else touch "$FAKE/over"; fi ;;
@@ -155,7 +156,7 @@ class HolderRun(unittest.TestCase):
     def run_script(self, **environment: str):
         env = {**os.environ, "PATH": f"{self.folder / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE": str(self.folder), "PACKAGE": PACKAGE, "RUNNER": RUNNER,
                "GITHUB_STEP_SUMMARY": "", "MONKEY_TEST_APK": "test.apk", "MONKEY_PAGES": "4", "MONKEY_GRACE_SECONDS": "0", "MONKEY_READY_SECONDS": "10", **environment}
-        done = subprocess.run([str(RUN), "app.apk", PACKAGE, "7", "5000", str(self.folder / "out")], capture_output=True, text=True, env=env, timeout=60)
+        done = subprocess.run([str(RUN), "app.apk", PACKAGE, "7", "5000", str(self.folder / "out")], cwd=self.folder, capture_output=True, text=True, env=env, timeout=60)
         result = self.folder / "out" / "TEST-monkey.xml"
         cases = {case.get("name"): case for case in ET.parse(result).getroot().iter("testcase")} if result.exists() else {}
         return done, cases

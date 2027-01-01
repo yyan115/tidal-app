@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import re
@@ -22,8 +23,10 @@ case "$1" in
   exec-out) printf 'picture' ;;
   root|wait-for-device) ;;
   shell)
+    [ ! -f "$FAKE/lost" ] || exit 1
     case "$2" in
-      monkey) sleep "$(cat "$FAKE/duration")"; cat "$FAKE/monkey.txt"; exit "$(cat "$FAKE/status")" ;;
+      echo) echo alive ;;
+      monkey) sleep "$(cat "$FAKE/duration")"; cat "$FAKE/monkey.txt"; [ ! -f "$FAKE/loses" ] || touch "$FAKE/lost"; exit "$(cat "$FAKE/status")" ;;
       dumpsys*) cat "$FAKE/front.txt" ;;
       ls*) echo anr_2026-12-21-18-29-22-509 ;;
       cat*) cat "$FAKE/traces.txt" ;;
@@ -48,8 +51,10 @@ class MonkeyRun(unittest.TestCase):
 
     def run_script(self, *arguments: str, environment: dict | None = None):
         arguments = arguments or ("app.apk", PACKAGE, "4242", "50", str(self.folder / "out"))
-        env = {**os.environ, "PATH": f"{self.folder / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE": str(self.folder), "GITHUB_STEP_SUMMARY": "", **(environment or {})}
-        return subprocess.run([str(SCRIPT), *arguments], capture_output=True, text=True, env=env, timeout=60)
+        env = {**os.environ, "PATH": f"{self.folder / 'bin'}{os.pathsep}{os.environ['PATH']}", "FAKE": str(self.folder), "GITHUB_STEP_SUMMARY": "",
+               "EMULATOR_READY_FILE": str(self.folder / "ready"), **(environment or {})}
+        (self.folder / "ready").touch()
+        return subprocess.run([str(SCRIPT), *arguments], cwd=self.folder, capture_output=True, text=True, env=env, timeout=60)
 
     def calls(self) -> list[str]:
         return (self.folder / "calls.log").read_text(encoding="utf-8").splitlines() if (self.folder / "calls.log").exists() else []
@@ -65,6 +70,28 @@ class MonkeyRun(unittest.TestCase):
         for name in ("monkey.txt", "TEST-monkey.xml", "summary.md", "focus.txt", "install.txt", "screens/final.png"):
             self.assertTrue((out / name).exists(), name)
         self.assertIn("Seed 4242, 50 events, 150 ms between events", done.stdout)
+
+    def test_an_emulator_that_is_lost_without_a_fault_of_the_app_takes_the_marker_back_and_writes_no_result(self):
+        (self.folder / "loses").touch()
+        (self.folder / "monkey.txt").write_text(CLEAN.split("Events injected")[0], encoding="utf-8")
+        out = self.folder / "out"
+        out.mkdir()
+        (out / "holder-over").touch()
+        done = self.run_script()
+        self.assertEqual(3, done.returncode, done.stdout + done.stderr)
+        self.assertFalse((self.folder / "ready").exists())
+        self.assertFalse((out / "TEST-monkey.xml").exists())
+        self.assertFalse((out / "screens/final.png").exists())
+        losses = json.loads((self.folder / "build-log" / "lost-emulators.json").read_text())
+        self.assertEqual(["the random touches"], [loss["test"] for loss in losses])
+
+    def test_a_crash_of_the_app_on_an_emulator_that_is_then_lost_fails_the_run(self):
+        (self.folder / "loses").touch()
+        (self.folder / "monkey.txt").write_text(CRASH, encoding="utf-8")
+        done = self.run_script()
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertTrue((self.folder / "ready").exists())
+        self.assertFalse((self.folder / "build-log").exists())
 
     def test_the_monkey_is_held_to_the_app_and_sends_touches_only(self):
         self.run_script()

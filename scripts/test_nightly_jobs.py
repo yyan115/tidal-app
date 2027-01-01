@@ -127,7 +127,8 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
             for script in (self.TESTS, self.EVENTS, self.PRESS):
                 code = codes.get(script.split("_")[1].removesuffix(".sh"), 0)
                 stand_in = folder / "scripts" / script
-                stand_in.write_text(f"#!/usr/bin/env bash\necho {script} >> started\necho \"$*\" >> arguments\n[ {code} != 3 ] || rm build-log/emulator-ready\nexit {code}\n", encoding="utf-8")
+                stand_in.write_text(f"#!/usr/bin/env bash\necho {script} >> started\necho \"$*\" >> arguments\necho \"${{EARLIER_FAILURE:-unset}}\" >> earlier\n"
+                                    f"[ {code} != 3 ] || rm build-log/emulator-ready\nexit {code}\n", encoding="utf-8")
                 stand_in.chmod(0o755)
             (folder / "commands.sh").write_text("\n".join(commands) + "\n", encoding="utf-8")
             # The script of the limits asks adb for its devices when a step ran out of its time.
@@ -142,6 +143,7 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
                 environment["PART"] = part
             done = subprocess.run(["bash", "-exo", "pipefail", "commands.sh"], cwd=folder, capture_output=True, text=True, timeout=60, env=environment)
             self.arguments = (folder / "arguments").read_text(encoding="utf-8").splitlines()
+            self.earlier = (folder / "earlier").read_text(encoding="utf-8").split()
             self.marker_left = (folder / "build-log" / "emulator-ready").exists()
             return done.returncode, (folder / "started").read_text(encoding="utf-8").splitlines()
 
@@ -160,6 +162,11 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
         # The first half of a pair has no check after its tests, so it ends green.
         self.assertEqual((0, [self.TESTS]), self.run_commands(part="1", gone=True))
 
+    def test_a_check_is_told_of_a_failure_before_it(self):
+        for codes, told in (({}, ["0", "0"]), ({"device": 1}, ["1", "1"]), ({"outside": 1}, ["0", "1"])):
+            self.run_commands(**codes)
+            self.assertEqual(told, self.earlier[1:], codes)
+
     def test_a_lost_emulator_ends_the_job_at_once_with_its_own_code(self):
         self.assertEqual((3, [self.TESTS]), self.run_commands(device=3))
 
@@ -175,6 +182,27 @@ class ChecksAfterTheDeviceTests(unittest.TestCase):
         for part in ("1", "2"):
             self.assertNotEqual(0, self.run_commands(part=part, device=1)[0], part)
             self.assertEqual((3, [self.TESTS]), self.run_commands(part=part, device=3), part)
+
+
+class LostEmulators(unittest.TestCase):
+    """Every script that a job starts on a ready emulator takes the marker back when the emulator is lost, so that the job starts the emulator again."""
+
+    def test_every_script_of_a_ready_emulator_takes_the_marker_back_after_a_loss(self):
+        started = set()
+        for name in ("check.yml", "nightly.yml"):
+            for job in yaml.safe_load((ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8"))["jobs"].values():
+                for step in job.get("steps", []):
+                    if step.get("uses") == "./.github/actions/run-on-emulator":
+                        lines = step["with"]["script"].splitlines()
+                        ready = "\n".join(lines[lines.index("touch build-log/emulator-ready") + 1:])
+                        started.update(re.findall(r"scripts/(\w+\.(?:sh|py))", ready))
+        # These run on the machine of the job and ask the emulator nothing.
+        started -= {"limit.sh", "build_in_background.sh", "check_test_times.py"}
+        self.assertLessEqual({"run_tests_with_adb.py", "check_outside_events.sh", "monkey_run.sh"}, started)
+        for name in sorted(started - {"emulator_alive.sh"}):
+            text = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+            text += "".join((ROOT / "scripts" / sourced).read_text(encoding="utf-8") for sourced in re.findall(r"^source scripts/(\w+\.sh)$", text, re.MULTILINE))
+            self.assertRegex(text, r"EMULATOR_READY_FILE|emulator_alive\.sh", name)
 
 
 class Halves(unittest.TestCase):

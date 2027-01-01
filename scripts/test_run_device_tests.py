@@ -224,6 +224,13 @@ exit 0
         self.assertEqual(["shardIndex=1", "shardIndex=2"], [re.search(r"shardIndex=\d+", call).group() for call in calls])
         self.assertIn("Shard 0 passed before the emulator was lost, so it does not run again.", self.output)
 
+    def test_a_shard_that_passed_before_the_emulator_was_lost_still_gets_the_screen_of_the_run(self):
+        code, calls, _ = self.run_script("ok", part="2", shards=8, passed=("1",), env={"EMULATOR_ATTEMPT": "2", "SCREEN": "1600x2560@320"})
+        self.assertEqual(0, code)
+        self.assertEqual([], calls)
+        self.assertIn("shell wm size 1600x2560", self.adb_calls)
+        self.assertIn("shell wm density 320", self.adb_calls)
+
     def test_a_first_start_runs_every_shard_whatever_an_earlier_job_left(self):
         for env in ({}, {"EMULATOR_ATTEMPT": "1"}):
             _, calls, _ = self.run_script("ok", shards=2, passed=("0", "1"), env=env)

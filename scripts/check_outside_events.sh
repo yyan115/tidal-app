@@ -79,5 +79,7 @@ if adb shell run-as "$pkg" cat files/debug/events.log | grep -qE "Outside Song|o
 
 adb shell am force-stop "$pkg"
 adb shell pm clear "$pkg" > /dev/null
+# A check that asks for what is not there, such as a line in a log, passes on a device that is gone.
+answers || exit 1
 [ "$failed" = 0 ] && echo "All outside checks passed." || echo "An outside check failed."
 exit "$failed"

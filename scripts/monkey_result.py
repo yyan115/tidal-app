@@ -14,9 +14,10 @@ With --holder, the output of the test that holds the app on the fake TIDAL, the 
 well (see scripts/monkey_holder.py). The checks then have a class name of their own, so that the record of the night keeps the two kinds of run apart.
 
 Usage: scripts/monkey_result.py --log FILE --events N --seed S --package P [--exit-code C] [--focus FILE] [--logcat FILE] [--anr-traces FILE]
-                                [--mapping FILE] [--junit FILE] [--summary FILE] [--seconds N] [--holder FILE --network FILE --crash-log FILE --pages N]
+                                [--mapping FILE] [--junit FILE] [--summary FILE] [--seconds N] [--holder FILE --network FILE --crash-log FILE --pages N] [--lost]
 The result file is written as the files of the device tests are, so that scripts/record_tests.py puts it into the record of the night. The script ends with
-1 when a check failed, and with 2 when its arguments or its input are wrong.
+1 when a check failed, and with 2 when its arguments or its input are wrong. With --lost, the emulator no longer answers. A run that names no crash and no app that
+did not answer says nothing about the app then, writes no result and ends with 3.
 """
 import argparse
 import collections
@@ -33,6 +34,8 @@ import xml.etree.ElementTree as ET
 import monkey_holder
 
 CLASS = "io.github.yyan115.opentune.Monkey"
+# The code of a run whose emulator was lost without a fault of the app.
+LOST = 3
 # What a touch can reach without starting an app: the windows of the system, such as the status bar and the notification shade, and the home screen, which the
 # button Home of a three-button bar brings to the front. The Monkey refuses every start of another app, so it can open nothing from these.
 SYSTEM = ("android", "com.android.systemui", "StatusBar", "NotificationShade", "NavigationBar")
@@ -332,6 +335,7 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("--network")
     parser.add_argument("--crash-log")
     parser.add_argument("--pages", type=int, default=1)
+    parser.add_argument("--lost", action="store_true", help="The emulator no longer answers.")
     options = parser.parse_args(arguments)
     log = pathlib.Path(options.log)
     if not log.is_file():
@@ -344,6 +348,10 @@ def main(arguments: list[str]) -> int:
     traces = pathlib.Path(options.anr_traces) if options.anr_traces else None
     threads = main_thread(traces.read_text(encoding="utf-8", errors="replace"), options.package) if traces and traces.is_file() else []
     holder = monkey_holder.read_holder(read_if_there(options.holder)) if options.holder else None
+    if options.lost and not (found.crashes or found.unanswered or logcat or holder and holder.frozen):
+        print(f"::warning title=Lost emulator::The emulator was lost during the random touches, after {found.begun} of {options.events} events. Neither the Monkey nor the log "
+              "of the emulator names a crash or an app that did not answer.")
+        return LOST
     # After a crash or an ANR the app is gone and the launcher is in front, so the last sample says nothing then.
     if found.aborted or found.crashes or found.unanswered or logcat:
         samples = samples[:-1]

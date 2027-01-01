@@ -27,7 +27,8 @@ Usage: scripts/run_tests_with_adb.py [NAME=VALUE...]
 Each NAME=VALUE is an argument of the test runner, such as class=io.github.yyan115.opentune.HomeTopTest, and takes the place of the one in app/device-tests.properties.
 The app and the test app are built before, with ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest. The data of the debug app on the device are lost.
 A device that is lost after every test has a result, while the files of the tests are copied, fails nothing and runs no test again. The script says which files are
-missing and writes the loss down as well.
+missing and writes the loss down as well. NEEDED_FILE names a file that the job judges afterwards. When a run without a failure loses it with its first device, the script
+ends with the code 3, and all tests run again on the new one.
 
 SCREEN_AFTER names a file for the size and the density of the display, as they are after the last test.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
@@ -490,16 +491,13 @@ def moment_of_loss(test: str | None, before: list[Case], again: bool = False) ->
 
 def record(device: Device, cases: list[Case], test: str | None, announced: int | None, arguments: list[str], words: str, back: tuple[float, float] | None) -> None:
     """Writes a loss of the device down in the record of the job."""
-    lost_emulators.add({
-        "run": os.environ.get("GITHUB_RUN_ID", ""), "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""), "android": os.environ.get("API", ""),
-        "start": os.environ.get("EMULATOR_ATTEMPT", ""), "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "test": test,
-        "announced": announced, "adb": words, "back_after": back[0] if back else None, "uptime": back[1] if back else None, "arguments": arguments,
-        "results": [case.record() for case in cases]})
+    lost_emulators.add(lost_emulators.entry(test, announced, words, back, arguments, [case.record() for case in cases]))
 
 
-def fetch_after_the_tests(device: Device, cases: list[Case], announced: int | None, arguments: list[str]) -> bool:
+def fetch_after_the_tests(device: Device, cases: list[Case], announced: int | None, arguments: list[str], good: bool) -> bool | None:
     """Fetches the files that the tests wrote, and returns whether the device still answers. Every test has its result by now, so a device that is lost here takes
-    only the files with it. No test runs again for them, and the loss fails nothing."""
+    only the files with it. No test runs again for them, and the loss fails nothing. When a good run loses the file of NEEDED_FILE with its first device, the result is
+    None, and the job starts the emulator again."""
     target = FILES / device.serial
     if device.fetch(target, seconds=180):
         return True
@@ -508,6 +506,14 @@ def fetch_after_the_tests(device: Device, cases: list[Case], announced: int | No
     back = device.comes_back(ended)
     if back and device.fetch(target, seconds=180):
         return True
+    needed = os.environ.get("NEEDED_FILE", "")
+    if needed and good and os.environ.get("EMULATOR_ATTEMPT") == "1" and not any(FILES.rglob(needed)):
+        # All tests run again on the new emulator, so the record keeps none of their results.
+        record(device, [], "the copy of the files", None, arguments, words, back)
+        say(f"::warning title=Lost emulator::The emulator was lost while the files of the tests were copied, and the job needs {needed}. "
+            "It starts an emulator again once and runs the tests again.")
+        pathlib.Path(os.environ.get("EMULATOR_READY_FILE", "build-log/emulator-ready")).unlink(missing_ok=True)
+        return None
     record(device, cases, "the copy of the files", announced, arguments, words, back)
     line = "Every test has a result. Files that the tests wrote, such as pictures, are missing, because the emulator did not give them."
     say(f"::warning title=Missing files::{line}")
@@ -639,13 +645,16 @@ def main(arguments: list[str]) -> int:
     if os.environ.get("SCREEN_AFTER"):
         # The job compares it with the screen of the run, also when the device is lost while the files are copied.
         pathlib.Path(os.environ["SCREEN_AFTER"]).write_text(device.screen(), encoding="utf-8")
-    if fetch_after_the_tests(device, cases, loss["announced"] if loss else run.announced, arguments):
-        device.uninstall()
     fault = " ".join(words for words in (run.fault() if left != 0 else "", ended) if words)
+    if loss and not fault and left is not None and left != 0 and run.announced != left:
+        fault = f"{left} tests had no result when the emulator was lost, and Android then announced {run.announced}."
+    fetched = fetch_after_the_tests(device, cases, loss["announced"] if loss else run.announced, arguments, not fault and not failed)
+    if fetched is None:
+        return LOST
+    if fetched:
+        device.uninstall()
     if loss:
         say(notes["lost emulator"])
-        if not fault and left is not None and left != 0 and run.announced != left:
-            fault = f"{left} tests had no result when the emulator was lost, and Android then announced {run.announced}."
     if fault:
         say(f"::error::{fault}")
     return 1 if fault or failed else 0

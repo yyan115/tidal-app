@@ -190,8 +190,8 @@ jobs:
             [ -f build-log/emulator-ready ] || exit "$code"
             [ "${PART:-2}" = 2 ] || exit "$code"
             [ "$code" -ne 0 ] || scripts/emulator_alive.sh
-            scripts/limit.sh 120 "The check of outside events" scripts/check_outside_events.sh || code=1
-            scripts/limit.sh 180 "The check of the first press of play" scripts/check_first_press.sh || code=1
+            scripts/limit.sh 120 "The check of outside events" env EARLIER_FAILURE=$code scripts/check_outside_events.sh || code=1
+            scripts/limit.sh 180 "The check of the first press of play" env EARLIER_FAILURE=$code scripts/check_first_press.sh || code=1
             exit "$code"
       - name: Upload device reports and screenshots
         if: always()
@@ -952,6 +952,8 @@ jobs:
         timeout-minutes: 110
         env:
           LONG_PLAY_MINUTES: ${{ inputs.long_play_minutes || '45' }}
+          # The next step judges this file. When a lost emulator takes it, the run starts again.
+          NEEDED_FILE: long-play.json
         with:
           api-level: ${{ matrix.api }}
           profile: pixel_6

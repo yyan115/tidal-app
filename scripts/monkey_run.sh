@@ -11,6 +11,9 @@
 # With MONKEY_TEST_APK, the test app of the same build, the debug app runs signed in to the fake TIDAL (see scripts/monkey_holder.sh). The run then fails as well
 # when the touches never opened the full player, when they reached fewer pages than MONKEY_PAGES, and when the app asked a server outside the phone.
 #
+# An emulator that is lost says nothing about the app. When it no longer answers and neither the Monkey nor the log of the emulator names a crash or an app that did not
+# answer, the marker of the ready emulator goes, the loss is written down, and the job starts the emulator again once and runs the Monkey again.
+#
 # Usage: scripts/monkey_run.sh APK PACKAGE SEED EVENTS OUTPUT_FOLDER [LOGCAT_FILE]
 # SEED is a whole number, and the same seed sends the same touches. MONKEY_THROTTLE is the pause between two events in milliseconds, 150 when it is not
 # set. MONKEY_MAPPING is the mapping file of the shrinking, which turns the names in a stack back into the names of the source.
@@ -23,8 +26,13 @@ apk="$1"; package="$2"; seed="$3"; events="$4"; out="$5"; logcat="${6:-}"
 throttle="${MONKEY_THROTTLE:-150}"
 shot_seconds="${MONKEY_SHOT_SECONDS:-60}"
 here="$(dirname "$0")"
+# A run on an emulator that was started again finds nothing of the run before, such as the file that ends the holder.
+rm -rf "${out:?}"/{screens,focus.txt,install.txt,monkey.txt,monkey.pid,anr-traces.txt,holder.txt,holder.pid,holder-over,uid.txt,network.txt,crash.txt,summary.md,TEST-monkey.xml}
 mkdir -p "$out/screens" || exit 1
 : > "$out/focus.txt"
+
+# Whether the emulator answers. One that stands still takes the connection and never answers.
+answers() { [ "$(timeout "${ALIVE_SECONDS:-15}" adb shell echo alive 2> /dev/null | tr -d '\r')" = alive ]; }
 
 installed="$(adb install -g -r "$apk" 2>&1 | tr -d '\r')"
 echo "$installed" > "$out/install.txt"
@@ -63,21 +71,35 @@ began=$SECONDS
     wait "$pause"
     number=$((number + 1))
     sample "$(printf '%03d' "$number")" "$((SECONDS - began))"
+    # The Monkey on an emulator that stands still would wait until the limit of the step, so its adb is ended after two questions without an answer.
+    answers || { sleep 5; answers; } || kill "$(cat "$out/monkey.pid" 2> /dev/null)" 2> /dev/null
   done
 ) > /dev/null 2>&1 &
 sampler=$!
 trap 'kill "$sampler" 2> /dev/null' EXIT
 
 echo "Seed $seed, $events events, $throttle ms between events. The same seed sends the same touches."
-adb shell monkey -p "$package" -s "$seed" --throttle "$throttle" \
-  --pct-touch 60 --pct-motion 28 --pct-pinchzoom 5 --pct-rotation 3 --pct-appswitch 4 \
-  --pct-trackball 0 --pct-nav 0 --pct-majornav 0 --pct-syskeys 0 --pct-flip 0 --pct-anyevent 0 \
-  -v -v "$events" 2>&1 | tee "$out/monkey.txt" | grep --line-buffered -E '^(:Monkey|\*\*|// |Events injected|##)|// Sending event #[0-9]*000$'
+{
+  adb shell monkey -p "$package" -s "$seed" --throttle "$throttle" \
+    --pct-touch 60 --pct-motion 28 --pct-pinchzoom 5 --pct-rotation 3 --pct-appswitch 4 \
+    --pct-trackball 0 --pct-nav 0 --pct-majornav 0 --pct-syskeys 0 --pct-flip 0 --pct-anyevent 0 \
+    -v -v "$events" &
+  echo "$!" > "$out/monkey.pid"
+  wait "$!"
+} 2>&1 | tee "$out/monkey.txt" | grep --line-buffered -E '^(:Monkey|\*\*|// |Events injected|##)|// Sending event #[0-9]*000$'
 code="${PIPESTATUS[0]}"
 seconds=$((SECONDS - began))
 kill "$sampler" 2> /dev/null
-sample final "$seconds"
-[ -z "${MONKEY_TEST_APK:-}" ] || "$here/monkey_holder.sh" stop "$package" "$out"
+lost=()
+if answers; then
+  sample final "$seconds"
+  [ -z "${MONKEY_TEST_APK:-}" ] || "$here/monkey_holder.sh" stop "$package" "$out"
+else
+  lost=(--lost)
+  # The test that holds the app ends with the emulator, and its script must not end the Monkey of the next start.
+  touch "$out/holder-over"
+  [ ! -f "$out/holder.pid" ] || kill "$(cat "$out/holder.pid")" 2> /dev/null
+fi
 
 # The Monkey cannot read the traces that Android writes for an app that does not answer, and says so. The emulators of the checks allow root, so the traces of
 # the ANR are read here: the newest file of the folder holds the stacks of the threads at the time of the ANR, also when the app has not woken since.
@@ -94,4 +116,10 @@ arguments=(--log "$out/monkey.txt" --events "$events" --seed "$seed" --package "
 [ -s "$out/anr-traces.txt" ] && arguments+=(--anr-traces "$out/anr-traces.txt")
 [ -n "${MONKEY_MAPPING:-}" ] && arguments+=(--mapping "$MONKEY_MAPPING")
 [ -n "${MONKEY_TEST_APK:-}" ] && arguments+=(--holder "$out/holder.txt" --network "$out/network.txt" --crash-log "$out/crash.txt" --pages "${MONKEY_PAGES:?Set MONKEY_PAGES to the pages that a run has to reach}")
-python3 "$here/monkey_result.py" "${arguments[@]}"
+python3 "$here/monkey_result.py" "${arguments[@]}" "${lost[@]}"
+judged=$?
+if [ "$judged" = 3 ]; then
+  python3 "$here/lost_emulators.py" --add "the random touches"
+  rm -f "${EMULATOR_READY_FILE:-build-log/emulator-ready}"
+fi
+exit "$judged"
