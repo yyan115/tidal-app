@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.media.AudioManager
 import android.net.Uri
@@ -41,6 +42,11 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class PlaybackWithoutScreenTest {
+    private companion object {
+        /** More than the time in which Android ends an app that has not kept its promise. */
+        const val PROMISE_MS = 15_000L
+    }
+
     @get:Rule(order = -4)
     val cleanup = LibraryCleanup()
 
@@ -66,11 +72,13 @@ class PlaybackWithoutScreenTest {
         started = System.currentTimeMillis()
         settingsBefore = app.settings.state.value
         app.settings.update { it.copy(offline = false, autoplay = true) }
-        player = MediaController.Builder(
-            context,
-            SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        ).buildAsync().get(20, TimeUnit.SECONDS)
+        player = connected()
     }
+
+    private fun connected() = MediaController.Builder(
+        context,
+        SessionToken(context, ComponentName(context, PlaybackService::class.java))
+    ).buildAsync().get(20, TimeUnit.SECONDS)
 
     @After fun disconnect() {
         instrumentation.runOnMainSync {
@@ -218,6 +226,39 @@ class PlaybackWithoutScreenTest {
         val opened = outputs.opened
         pressPlayOnTheWidget()
         assertPlaysAfterOnePress(opened)
+    }
+
+    /**
+     * The press starts the service with the promise that it moves to the foreground. With nothing
+     * to play it moves there and ends at once, and Android ends an app that ends it without the
+     * move. Android 10 to 13 keep the type of the foreground of a service that has left it, so
+     * only there can a service take itself for one that is in the foreground.
+     */
+    @Test fun theWidgetButtonAfterTheQueueWasEmptiedLeavesTheAppRunning() {
+        instrumentation.runOnMainSync {
+            player.setMediaItem(app.sources.unresolved(downloaded()))
+            player.prepare()
+            player.play()
+        }
+        await("the song plays") { onMain { player.isPlaying } }
+        instrumentation.runOnMainSync {
+            player.stop()
+            player.clearMediaItems()
+        }
+        await("the player is empty") { ids().isEmpty() }
+        await("the empty queue is saved") { savedQueue() == "[]" }
+        await("the player left the foreground") {
+            context.getSystemService(NotificationManager::class.java).activeNotifications.isEmpty()
+        }
+        // With no screen bound to it, the service ends as soon as it asks to, and the app with it
+        // when the promise is still open.
+        instrumentation.runOnMainSync { player.release() }
+
+        pressPlayOnTheWidget()
+
+        Thread.sleep(PROMISE_MS)
+        player = connected()
+        assertEquals("The press started nothing", emptyList<String>(), ids())
     }
 
     private fun savedQueue() = context
