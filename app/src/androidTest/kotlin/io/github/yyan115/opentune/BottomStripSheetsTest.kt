@@ -56,7 +56,7 @@ class BottomStripSheetsTest {
 
     @Before fun prepare() {
         DisplaySettings.noButtons.let { assumeTrue(it, it == null) }
-        SystemBarWindows.settleAfter { display.show(DisplaySettings.Edge.BUTTONS) }
+        display.show(DisplaySettings.Edge.BUTTONS)
         val file = File(app.filesDir, "strip-test.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"

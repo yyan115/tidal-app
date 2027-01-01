@@ -193,15 +193,25 @@ class DisplaySettings(
         }
     }
 
-    /** Puts the [edge] on the screen, in the place of the others of its kind. */
+    /**
+     * Puts the [edge] on the screen, in the place of the others of its kind, and waits until the
+     * bars of the system are done with it.
+     *
+     * The change of the navigation reaches the bar of Android 12 as a message of its own. When the
+     * next change of the screen, such as the night, takes that bar away before it has read the
+     * message, the system interface ends with a NullPointerException in NavigationBar and starts
+     * again, and Android takes the screen of the app away for a moment.
+     */
     fun show(edge: Edge) {
         looks = STAYS
         check(edge != Edge.CAMERA || hasCamera) { "Android 12 crashes with this camera" }
         if (edge == Edge.BUTTONS) noButtons?.let { error(it) }
         if (edge == Edge.CAMERA) show(Edge.GESTURES)
         if (edge.overlay in shown()) return
-        change("enable-exclusive --category ${edge.overlay}")
-        check(edge.overlay in shown()) { "Android has no overlay ${edge.overlay}" }
+        SystemBarWindows.settleAfter {
+            change("enable-exclusive --category ${edge.overlay}")
+            check(edge.overlay in shown()) { "Android has no overlay ${edge.overlay}" }
+        }
     }
 
     /** Turns the screen by a number of quarters and keeps it there. */
