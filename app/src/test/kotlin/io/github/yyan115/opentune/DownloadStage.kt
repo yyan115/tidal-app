@@ -5,10 +5,12 @@ import android.database.sqlite.SQLiteException
 import android.os.Looper
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
+import com.google.common.util.concurrent.Futures
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.Session
@@ -137,6 +139,10 @@ class DownloadStage(
 
     /** Whether the job of the next run is one that waited until Android had room. */
     @Volatile var forRoom = false
+
+    /** What the job of the next run was queued with, in the place of [forRoom], and its starts. */
+    var input: Data? = null
+    var starts = 1
 
     /** What the last run of the job told Android. */
     var result: ListenableWorker.Result? = null
@@ -305,7 +311,9 @@ class DownloadStage(
     fun run(at: (Int) -> Unit = {}) {
         val running = TestListenableWorkerBuilder<DownloadWorker>(app)
             // The name of Downloads.FOR_ROOM, which the code before the fix does not have.
-            .setInputData(workDataOf("for_room" to forRoom)).build()
+            .setInputData(input ?: workDataOf("for_room" to forRoom))
+            .setRunAttemptCount(starts)
+            .build()
         worker = running
         pass(at) {
             try {
@@ -360,11 +368,22 @@ class DownloadStage(
         DownloadMigration(app).move(app.library.get(song.id)!!)
     }
 
-    /** Runs the job that moves downloads of earlier versions, and says what it told Android. */
-    fun migrate(): ListenableWorker.Result? {
+    /**
+     * Runs the job that moves downloads of earlier versions, and says what it told Android. With
+     * [notificationRefused], Android lets the job show no notification, as it does from version 12
+     * on for a job that starts while the app is in the background.
+     */
+    fun migrate(notificationRefused: Boolean = false): ListenableWorker.Result? {
         var told: ListenableWorker.Result? = null
-        pass({
-        }) { told = TestListenableWorkerBuilder<MigrateDownloadsWorker>(app).build().doWork() }
+        val builder = TestListenableWorkerBuilder<MigrateDownloadsWorker>(app)
+        if (notificationRefused) {
+            builder.setForegroundUpdater { _, _, _ ->
+                Futures.immediateFailedFuture(
+                    IllegalStateException("Not allowed to start a foreground service")
+                )
+            }
+        }
+        pass({}) { told = builder.build().doWork() }
         return told
     }
 
@@ -443,6 +462,8 @@ class DownloadStage(
         trouble = { null }
         retryAfter = null
         forRoom = false
+        input = null
+        starts = 1
         codec = { "mp4a.40.2" }
         connect()
     }
