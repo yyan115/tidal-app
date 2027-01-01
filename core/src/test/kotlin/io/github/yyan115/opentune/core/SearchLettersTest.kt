@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.core
 
+import java.text.Normalizer
 import java.util.Random
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -26,6 +27,32 @@ class SearchLettersTest {
             String(CharArray(1 + random.nextInt(8)) { signs[random.nextInt(signs.length)] })
         }.take(20_000)
         assertEquals(emptyList<String>(), differing(names))
+    }
+
+    private fun apart(text: String) = Normalizer.normalize(text, Normalizer.Form.NFD)
+
+    @Test fun aNameStoredWithItsSignsApartIsFoundByAPartOfIt() {
+        // Each name with a part that a search finds in it, as it is typed.
+        val parts = mapOf(
+            "がんばれ" to "か",
+            "Ещё раз" to "Еще",
+            "한글" to Char(0x1112).toString(),
+            "أحمد" to Char(0x0627).toString(),
+            "Déjà" to "deja"
+        )
+        val lost = parts.filterNot { (name, part) ->
+            SearchWords(part).matches(searchText(apart(name)))
+        }.keys
+        assertEquals(emptySet<String>(), lost)
+        // The signs of a part can be apart as well, as in a name that is copied from a file.
+        val start = apart("がんば").dropLast(1)
+        assertEquals(true, SearchWords(start).matches(searchText(apart("がんばれ"))))
+    }
+
+    @Test fun theCapitalSharpSIsFoundAsTheSmallOne() {
+        listOf("strasse", "straße", "STRAẞE").forEach {
+            assertEquals(it, true, SearchWords(it).matches(searchText("STRAẞE")))
+        }
     }
 
     @Test fun aNameThatStaysIsNotCopied() {

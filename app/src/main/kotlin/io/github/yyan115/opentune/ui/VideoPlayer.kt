@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.core.util.Consumer
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
@@ -117,6 +118,14 @@ private fun VideoPlayerOverlay(
     var position by remember(player) { mutableLongStateOf(player.currentPosition) }
     var duration by remember(player) { mutableLongStateOf(0) }
     var inPip by remember { mutableStateOf(activity?.isInPictureInPictureMode == true) }
+    // Android can go on reporting the small window at full size, after a start that met the video
+    // on its way into it while the screen turned. A resumed activity is not the small window.
+    var stale by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(activity) {
+        stale = activity?.isInPictureInPictureMode == true
+        inPip = false
+        onPauseOrDispose {}
+    }
     DisposableEffect(video) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -139,7 +148,7 @@ private fun VideoPlayerOverlay(
         onStopOrDispose {
             // Android 17 can stop the activity for a moment on its way into the small window. It
             // tells that the window is there only after such a stop, and before any other one.
-            val shrinks = activity?.isInPictureInPictureMode == true && !inPip
+            val shrinks = activity?.isInPictureInPictureMode == true && !inPip && !stale
             video.hidden(forAMoment = shrinks || activity?.isChangingConfigurations == true)
         }
     }
@@ -152,6 +161,7 @@ private fun VideoPlayerOverlay(
     DisposableEffect(activity) {
         val listener = Consumer<androidx.core.app.PictureInPictureModeChangedInfo> {
             inPip = it.isInPictureInPictureMode
+            stale = false
         }
         activity?.addOnPictureInPictureModeChangedListener(listener)
         onDispose { activity?.removeOnPictureInPictureModeChangedListener(listener) }

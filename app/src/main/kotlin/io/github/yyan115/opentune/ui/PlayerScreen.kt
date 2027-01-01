@@ -36,11 +36,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -98,9 +98,10 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     val entries = remember { mutableStateListOf<QueueEntry>() }
     var nextUid by remember { mutableLongStateOf(0L) }
     var dragged by remember { mutableStateOf<Long?>(null) }
-    var dragStart by remember { mutableIntStateOf(-1) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val listState = rememberLazyListState()
+    // The row that is dragged holds the functions of the drawing in which it was made.
+    val latest by rememberUpdatedState(queue)
     // The sheet shows its own copy while a row is dragged. The player gets one move when the row is
     // dropped.
     LaunchedEffect(queue, dragged) {
@@ -171,10 +172,9 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     }
     fun drop() {
         val uid = dragged ?: return
-        val end = entries.indexOfFirst { it.uid == uid }
-        if (dragStart >= 0 && end >= 0 && end != dragStart) vm.moveQueue(dragStart, end)
+        val order = entries.map { it.uid to it.track.id }
+        queueMove(order, uid, latest.map(Track::id))?.let { (from, to) -> vm.moveQueue(from, to) }
         dragged = null
-        dragStart = -1
         dragOffset = 0f
     }
     // The sheet opens full, and a drag down closes it. A sheet that opens at part of the screen
@@ -412,8 +412,6 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                                         detectDragGestures(
                                             onDragStart = {
                                                 dragged = entry.uid
-                                                dragStart =
-                                                    entries.indexOfFirst { it.uid == entry.uid }
                                                 dragOffset = 0f
                                             },
                                             onDragEnd = { drop() },
@@ -507,6 +505,32 @@ private fun LeaveWhenLetGo(
 
 private const val ROWS_PER_SECOND = 10
 private const val NANOS_PER_SECOND = 1_000_000_000f
+
+/**
+ * The move that puts the song with [held] behind the song that it was dropped behind, as places in
+ * [now], or null when there is nothing to move. A car or a watch can change the queue under the
+ * finger, so the songs of the rows in [shown] are looked up in the queue as it is now. Each row has
+ * the number of its place when the queue was read and the id of its song.
+ */
+internal fun queueMove(
+    shown: List<Pair<Long, String>>,
+    held: Long,
+    now: List<String>
+): Pair<Int, Int>? {
+    // Two places of one song are told apart by which of them comes first.
+    fun place(row: Pair<Long, String>): Int {
+        val earlier = shown.count { it.second == row.second && it.first < row.first }
+        return now.indices.filter { now[it] == row.second }.getOrElse(earlier) { -1 }
+    }
+    val dropped = shown.indexOfFirst { it.first == held }
+    val from = if (dropped < 0) -1 else place(shown[dropped])
+    if (from < 0) return null
+    val above = shown.subList(0, dropped).asReversed().firstNotNullOfOrNull { row ->
+        place(row).takeIf { it >= 0 }
+    } ?: -1
+    val to = if (above < from) above + 1 else above
+    return (from to to).takeIf { to != from }
+}
 
 /**
  * How fast the list moves under the row with [uid] that is held [offset] pixels from its place, in

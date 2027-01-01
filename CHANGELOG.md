@@ -319,6 +319,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Change of a saved song lost while an earlier one was on its way to TIDAL
 - Saved songs missing after their list changed on TIDAL while it loaded
 - Songs missing from an open playlist of the phone after a backup is restored
+- Music video without buttons after the screen turned on the way to the small window
+- Wrong song moved in the queue when a car or watch changed it during a drag
 
 ## [0.8.5] - 2026-12-20
 

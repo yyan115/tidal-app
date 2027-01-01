@@ -33,6 +33,9 @@ data class Track(
     val fileName: String = "",
     val fileSize: Long = 0
 ) {
+    /** The title, the artist and the album as a search compares them, see [SearchWords]. */
+    val searchText: String by lazy { searchText(title, artist, album) }
+
     /** A file that the listener added from the device. It has no TIDAL page, lyrics or radio. */
     val isFile get() = isDeviceId(id)
 
@@ -86,7 +89,10 @@ data class Release(
     val ai: Boolean = false,
     /** Whether TIDAL marks the album as explicit. Only albums carry the mark. */
     val explicit: Boolean = false
-)
+) {
+    /** The title and the artist as a search compares them, see [SearchWords]. */
+    val searchText: String by lazy { searchText(title, artist) }
+}
 
 enum class ReleaseType { ALBUM, PLAYLIST, ARTIST, MIX, VIDEO, FOLDER }
 

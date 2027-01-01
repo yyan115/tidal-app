@@ -500,6 +500,7 @@ io.github.yyan115.opentune.SearchFieldTest#theSearchTabHasItsPlaceholder	25
 io.github.yyan115.opentune.SearchFieldTest#theSearchTabShowsTheButtonThatClearsTheText	24
 io.github.yyan115.opentune.SearchFieldTest#theSheetForAddingSongsClearsItsTextWithTheSameButton	50
 io.github.yyan115.opentune.SearchFieldTest#theSheetForAddingSongsHasThePlaceholderSearch	32
+io.github.yyan115.opentune.SearchSpeedTest#aKeyIsAsQuickAsAPlainComparisonForEveryScript	263
 io.github.yyan115.opentune.SectionActionsTest#newPlaylistHasNoArrow	23
 io.github.yyan115.opentune.SectionActionsTest#viewAllKeepsItsArrow	16
 io.github.yyan115.opentune.SeekBarTest#theDotHasTheWidthOfItsHeightAndSitsInsideTheLine	27

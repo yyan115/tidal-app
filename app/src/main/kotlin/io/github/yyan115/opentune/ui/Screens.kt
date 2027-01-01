@@ -83,11 +83,11 @@ import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SearchResult
+import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.label
-import io.github.yyan115.opentune.core.matchesSearch
 import io.github.yyan115.opentune.data.BulkDownload
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.downloadErrorText
@@ -146,7 +146,8 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
         if (query.isBlank()) {
             emptyList()
         } else {
-            state.local.filter { matchesSearch(query, it.title, it.artist, it.album) }
+            val words = SearchWords(query)
+            state.local.filter { words.matches(it.searchText) }
         }
     }
     val result = state.search
@@ -648,7 +649,8 @@ fun LibraryContent(
             }
         )
     }
-    fun matches(vararg fields: String) = text.isBlank() || matchesSearch(text, *fields)
+    val words = remember(text) { SearchWords(text) }
+    fun matches(searchText: String) = text.isBlank() || words.matches(searchText)
     // A list is sorted when the library or the order changes. A download that runs draws the screen
     // again at every step of its progress, and a list of thousands of songs is not sorted for that.
     val trackOrder = remember { LibraryOrder<Track>({ it.title }, { it.artist }) }
@@ -658,21 +660,21 @@ fun LibraryContent(
     }
     val tracks = if (filter == 0) {
         remember(saved, sort, text) {
-            trackOrder.of(saved, sort).filter { matches(it.title, it.artist, it.album) }
+            trackOrder.of(saved, sort).filter { matches(it.searchText) }
         }
     } else {
         emptyList()
     }
     val albums = if (filter == 1) {
         remember(state.albums, sort, text) {
-            albumOrder.of(state.albums, sort).filter { matches(it.title, it.artist) }
+            albumOrder.of(state.albums, sort).filter { matches(it.searchText) }
         }
     } else {
         emptyList()
     }
     val artists = if (filter == 2) {
         remember(state.artists, text) {
-            state.artists.filter { matches(it.title) }.sortedBy { it.title.lowercase() }
+            state.artists.filter { matches(it.searchText) }.sortedBy { it.title.lowercase() }
         }
     } else {
         emptyList()
