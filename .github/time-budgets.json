@@ -64,6 +64,9 @@
   }
  },
  "test_seconds": 40,
+ "unit_tests": {
+  "part_seconds": 360
+ },
  "tests": {},
  "nightly": {
   "check_minutes": 96,

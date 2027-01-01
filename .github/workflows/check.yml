@@ -824,3 +824,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/limit_slack.py report
+      # Unlike the times of the jobs, this one fails: it takes the speed of the runner out, and names the classes and tests that grew.
+      - name: Take the reports of the unit tests
+        if: always() && needs.unit-test-parts.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'unit-test-results-part-*' --dir unit-reports
+      - name: The unit tests keep their time
+        if: always() && needs.unit-test-parts.result == 'success'
+        run: python3 scripts/check_unit_times.py unit-reports
