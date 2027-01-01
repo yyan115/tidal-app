@@ -56,6 +56,7 @@ import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.startingAt
 import io.github.yyan115.opentune.core.wellFormed
 import io.github.yyan115.opentune.core.withSaved
+import io.github.yyan115.opentune.countText
 import io.github.yyan115.opentune.data.AccountData
 import io.github.yyan115.opentune.data.AccountHolder
 import io.github.yyan115.opentune.data.DebugLog
@@ -329,7 +330,7 @@ private object SentAgain : CoroutineContext.Element, CoroutineContext.Key<SentAg
 /** What the listener is told after picking single files, or null when there is nothing to tell. */
 private fun importNotice(context: Context, imported: Int, alreadyThere: Int, noRoom: Int): String? {
     val said = listOfNotNull(
-        context.resources.getQuantityString(R.plurals.notify_files_added, imported, imported)
+        context.countText(R.plurals.notify_files_added, imported, imported)
             .takeIf { imported > 0 },
         context.getString(R.string.notify_files_no_room).takeIf { noRoom > 0 }
     )
@@ -1400,7 +1401,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             if (account != app.tidal.accountId || ui.value.settings.offline) return
             if (refused > 0) {
                 notify(
-                    app.resources.getQuantityString(
+                    app.countText(
                         R.plurals.notify_favorites_refused,
                         refused,
                         refused
@@ -1993,12 +1994,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             notify(
                 app.getString(
                     R.string.notify_restored,
-                    app.resources.getQuantityString(
+                    app.countText(
                         R.plurals.playlist_count,
                         summary.playlists,
                         summary.playlists
                     ),
-                    app.resources.getQuantityString(
+                    app.countText(
                         R.plurals.stats_listens,
                         summary.plays,
                         summary.plays
@@ -2255,7 +2256,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     playlist.title to app.library.playlistTracks(playlist.id).size
                 }
                 notify(
-                    app.resources.getQuantityString(
+                    app.countText(
                         R.plurals.notify_queue_saved,
                         count,
                         count,

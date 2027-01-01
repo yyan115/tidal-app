@@ -41,7 +41,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -50,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.data.logFault
 import io.github.yyan115.opentune.playback.EqualizerInfo
@@ -109,7 +109,7 @@ fun SleepTimerSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
             listOf(15, 30, 45, 60, 90).forEach { minutes ->
                 SettingRow(
                     OpenTuneIcons.Timer,
-                    pluralStringResource(R.plurals.sleep_minutes, minutes, minutes),
+                    countString(R.plurals.sleep_minutes, minutes, minutes),
                     onClick = {
                         vm.setSleepTimer(minutes)
                         onClose()

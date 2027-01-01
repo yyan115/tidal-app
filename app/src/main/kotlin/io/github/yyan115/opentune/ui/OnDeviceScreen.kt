@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +46,7 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.LocalFolder
 
 private enum class DeviceSort(@androidx.annotation.StringRes val label: Int) {
@@ -198,7 +198,7 @@ fun OnDeviceScreen(
                                         scan.found
                                     )
 
-                                    else -> pluralStringResource(
+                                    else -> countString(
                                         R.plurals.track_count,
                                         folder.trackCount,
                                         folder.trackCount

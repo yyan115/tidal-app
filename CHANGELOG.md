@@ -321,6 +321,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Songs missing from an open playlist of the phone after a backup is restored
 - Music video without buttons after the screen turned on the way to the small window
 - Wrong song moved in the queue when a car or watch changed it during a drag
+- Counts read wrong on phones in other languages
 
 ## [0.8.5] - 2026-12-20
 

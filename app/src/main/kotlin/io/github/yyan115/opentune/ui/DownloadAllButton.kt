@@ -13,11 +13,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.BulkDownload
 import kotlinx.coroutines.launch
 
@@ -107,7 +107,7 @@ private fun DownloadQuestion(
 ) {
     AppDialog(
         onDismissRequest = onDismiss,
-        title = { Text(pluralStringResource(R.plurals.download_all_title, count, count)) },
+        title = { Text(countString(R.plurals.download_all_title, count, count)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 cutShort?.let { Text(it) }

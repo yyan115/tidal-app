@@ -64,7 +64,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -88,6 +87,7 @@ import io.github.yyan115.opentune.core.TidalClient
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
 import io.github.yyan115.opentune.core.label
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.BulkDownload
 import io.github.yyan115.opentune.data.openOrLog
 import io.github.yyan115.opentune.downloadErrorText
@@ -1146,7 +1146,7 @@ fun DetailScreen(
                             val count = state.tracksIn(release)
                             Text(
                                 count?.let {
-                                    pluralStringResource(R.plurals.track_count, it, it)
+                                    countString(R.plurals.track_count, it, it)
                                 }.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant

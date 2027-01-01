@@ -12,6 +12,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SavedTracks
 import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.countText
 import io.github.yyan115.opentune.data.mayLoadPicture
 import io.github.yyan115.opentune.ui.songsOf
 
@@ -58,7 +59,7 @@ class BrowseTree(private val app: OpenTuneApp) {
             folder(
                 "lp:${it.id}",
                 it.title,
-                app.resources.getQuantityString(
+                app.countText(
                     R.plurals.track_count,
                     it.trackIds.size,
                     it.trackIds.size

@@ -64,7 +64,6 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -97,6 +96,7 @@ import io.github.yyan115.opentune.core.ArtworkSize
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.takeLastWholeSigns
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.DebugLog
 import io.github.yyan115.opentune.data.logLine
 import io.github.yyan115.opentune.playback.asOfflineMode
@@ -860,7 +860,7 @@ fun TrackListTitle(
             if (count == null) {
                 stringResource(R.string.label_tracks)
             } else {
-                pluralStringResource(R.plurals.track_count, count, count)
+                countString(R.plurals.track_count, count, count)
             },
             Modifier.weight(1f).testTag("track-count"),
             style = AppFonts.title(27, 32)
