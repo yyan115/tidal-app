@@ -20,7 +20,7 @@ import org.json.JSONObject
 data class Download(val track: Track, val failed: Boolean = false, val error: String? = null)
 
 /** The download that runs now and how far it came. */
-data class DownloadTransfer(val trackId: String, val percent: Int)
+data class DownloadTransfer(val trackId: String, val percent: Int, val track: Track? = null)
 
 /**
  * The stored queue of downloads: the ones that wait, in the order in which they were queued, and
@@ -116,6 +116,15 @@ class DownloadList(private val library: LibraryStore) {
             ).use { if (it.moveToFirst()) read(it) else null }
         }
         return if (found?.failed == true) askedLongestAgo(except) else found
+    }
+
+    /** The download that shows why the queue stands still, or null while it goes on. */
+    fun stalled(): Download? = reading {
+        rawQuery(
+            "SELECT $COLUMNS FROM download_queue " +
+                "WHERE failed=0 AND error IS NOT NULL AND NOT $NOTED ORDER BY position LIMIT 1",
+            null
+        ).use { if (it.moveToFirst()) read(it) else null }
     }
 
     /** How many downloads TIDAL was asked for since the queue stands still. */

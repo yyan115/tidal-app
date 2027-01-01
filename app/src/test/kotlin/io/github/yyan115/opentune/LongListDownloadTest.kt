@@ -141,6 +141,21 @@ class LongListDownloadTest {
         assertEquals(meanwhile.map { it.first to 30 }, downloaded)
     }
 
+    /** The question comes over whatever the listener looks at by then. */
+    @Test fun theQuestionAboutAListNamesTheList() {
+        compose.runOnIdle {
+            model.closeAll()
+            model.openPage(PageRoute.mix("1", "Night drives"))
+        }
+        compose.waitForIdle()
+        await { compose.onAllNodesWithTag("download-all").fetchSemanticsNodes().isNotEmpty() }
+        val question = asked { compose.runOnIdle { model.closeDetail() } }
+        val named = compose.onAllNodes(
+            hasText("Night drives") and hasAnyAncestor(hasTestTag("app-dialog"))
+        ).fetchSemanticsNodes().size
+        assertEquals(true to 1, question to named)
+    }
+
     @Test fun aSecondTapWhileTheListIsOnItsWayAsksForItOnce() {
         val question = asked { tap() }
         assertEquals(true to 1, question to stage.restAsked)
