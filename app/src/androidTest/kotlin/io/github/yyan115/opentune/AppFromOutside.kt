@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
@@ -94,12 +95,16 @@ class AppFromOutside(val name: String) {
     fun find(label: String): Thing? = find(Regex.fromLiteral(label))
 
     /** Waits until [met] is true, and says what the screen shows when it stays false. */
-    fun waitUntil(what: String, seconds: Int = 30, met: () -> Boolean) {
+    fun waitUntil(what: String, seconds: Int = 30, met: () -> Boolean) =
+        waitUntil({ what }, seconds, met)
+
+    /** The same with words that name what was seen last. */
+    fun waitUntil(what: () -> String, seconds: Int = 30, met: () -> Boolean) {
         val end = SystemClock.elapsedRealtime() + seconds * 1_000
         while (!met()) {
             if (SystemClock.elapsedRealtime() > end) {
                 throw AssertionError(
-                    "$what: not within $seconds s. The screen shows ${shown()}"
+                    "${what()}: not within $seconds s. The screen shows ${shown()}"
                 )
             }
             Thread.sleep(POLL_MS)
@@ -144,6 +149,28 @@ class AppFromOutside(val name: String) {
         touch(place.exactCenterX(), place.exactCenterY())
     }
 
+    /** Touches the seek bar of the open player at [part] of its length. */
+    fun touchTheSeekBar(part: Float) {
+        var bar: AccessibilityNodeInfo? = null
+        waitUntil("The seek bar") {
+            forgetTheScreen()
+            bar = automation.windows.mapNotNull { it.root }
+                .firstNotNullOfOrNull { first(it) { node -> node.rangeInfo != null } }
+            bar != null
+        }
+        val place = Rect().also(checkNotNull(bar)::getBoundsInScreen)
+        touch(place.left + place.width() * part, place.exactCenterY())
+    }
+
+    /** The first node at or below [node] that is [wanted]. */
+    private fun first(
+        node: AccessibilityNodeInfo,
+        wanted: (AccessibilityNodeInfo) -> Boolean
+    ): AccessibilityNodeInfo? = node.takeIf(wanted)
+        ?: (0 until node.childCount).firstNotNullOfOrNull { index ->
+            node.getChild(index)?.let { first(it, wanted) }
+        }
+
     fun touch(x: Float, y: Float) = swipe(x, y, x, y, TOUCH_MS)
 
     /**
@@ -179,6 +206,61 @@ class AppFromOutside(val name: String) {
         send(MotionEvent.ACTION_DOWN, 0)
         for (after in STEP_MS until ms step STEP_MS) send(MotionEvent.ACTION_MOVE, after)
         send(MotionEvent.ACTION_UP, ms)
+    }
+
+    /** Moves the list up until the thing with [label] is there. */
+    fun scrollTo(label: String, times: Int = 12) {
+        val screen = Rect()
+        waitUntil("A window of the app") {
+            automation.rootInActiveWindow?.getBoundsInScreen(screen) != null
+        }
+        repeat(times) {
+            val found = find(label)?.place
+            if (found != null && found.bottom < screen.bottom * 0.8f) return
+            swipe(
+                screen.exactCenterX(),
+                screen.height() * 0.7f,
+                screen.exactCenterX(),
+                screen.height() * 0.35f,
+                400
+            )
+        }
+        val _ = waitFor(label, 2)
+    }
+
+    /**
+     * Writes [text] into the field that has the focus, one letter after another. Each waits until
+     * the field shows the one before, as the eyes of a listener do. A whole text at once came out
+     * of the keyboard of Android 10 with its letters in another order.
+     */
+    fun type(text: String) {
+        waitUntil("A field for '$text'") {
+            automation.windows.mapNotNull { it.root }.any { root ->
+                root.packageName == name && first(root) { it.isEditable && it.isFocused } != null
+            }
+        }
+        for (end in 1..text.length) {
+            shell("input text ${text[end - 1].toString().replace(" ", "%s")}")
+            val _ = waitFor(text.take(end))
+        }
+    }
+
+    fun back() {
+        shell("input keyevent KEYCODE_BACK")
+    }
+
+    /** How many points of the screen have a colour that is [wanted]. */
+    fun points(wanted: (red: Int, green: Int, blue: Int) -> Boolean): Int {
+        val picture = checkNotNull(DisplayPicture.asItIs()) { "No picture of the screen" }
+        val points = picture.copy(Bitmap.Config.ARGB_8888, false)
+        val row = IntArray(points.width)
+        val found = (0 until points.height).sumOf { y ->
+            points.getPixels(row, 0, points.width, 0, y, points.width, 1)
+            row.count { wanted(Color.red(it), Color.green(it), Color.blue(it)) }
+        }
+        picture.recycle()
+        points.recycle()
+        return found
     }
 
     fun shown(): String = things().joinToString(" | ") { it.toString() }

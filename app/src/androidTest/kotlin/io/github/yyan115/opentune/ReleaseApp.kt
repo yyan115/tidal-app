@@ -24,6 +24,7 @@ import org.junit.runners.model.Statement
 @UnstableApi
 class ReleaseApp : TestRule {
     val app = AppFromOutside("io.github.yyan115.opentune")
+    val ears = Ears(app)
     val tidal = FakeTidal(signedIn = false)
     val network = TidalOnTheNetwork(tidal, { file("server.der") }, { file("server-key.der") })
 
@@ -37,12 +38,14 @@ class ReleaseApp : TestRule {
     override fun apply(base: Statement, description: Description): Statement {
         val test = object : Statement() {
             override fun evaluate() {
-                stock()
+                ToneSongs.stock(tidal)
                 answerToTheSignIn(false)
                 val began = app.shell("date +%s")
                 try {
                     app.shell("input keyevent KEYCODE_HOME")
                     app.clear()
+                    // An earlier run of the same test left it, and Android would ask about it.
+                    app.shell("rm -f /sdcard/Download/$BACKUP")
                     base.evaluate()
                     assertEquals("Requests without an answer", emptyList<String>(), network.unknown)
                 } catch (failure: Throwable) {
@@ -65,15 +68,6 @@ class ReleaseApp : TestRule {
                 whole.evaluate()
             }
         }
-    }
-
-    /** Gives the account music, two saved songs among it, with the covers under their names. */
-    private fun stock() {
-        MadeUpTidal(tidal).stock()
-        tidal.rewrite = null
-        tidal.slow = null
-        tidal.tracks.clear()
-        tidal.tracks.addAll(listOf(2, 3))
     }
 
     /** The crashes of the release app since [began], a time in seconds. */
@@ -107,8 +101,21 @@ class ReleaseApp : TestRule {
         val _ = app.waitFor("The Hits")
     }
 
+    /** Opens the album of the tone songs with a link of TIDAL. */
+    fun openTheAlbum() = openLink("album/${ToneSongs.ALBUM}")
+
+    fun openLink(place: String) {
+        app.shell(
+            "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE " +
+                "-d https://tidal.com/$place -p ${app.name}"
+        )
+    }
+
     companion object {
         /** Where scripts/check_release_app.sh puts the files of a run. */
         const val FOLDER = "/data/local/tmp/release-app"
+
+        /** The name that the app gives to a backup. */
+        const val BACKUP = "opentune-backup.json"
     }
 }

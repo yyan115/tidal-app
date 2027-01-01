@@ -175,6 +175,7 @@ class DeviceTestRulesTest {
             "LiveServiceTest.kt",
             "PlaybackSoakLiveTest.kt",
             "PlayerLayoutTest.kt",
+            "ReleaseAppTest.kt",
             "ScreenOverrideTest.kt"
         )
         val shared = File("src/sharedTest/kotlin").walkTopDown().filter { it.extension == "kt" }
