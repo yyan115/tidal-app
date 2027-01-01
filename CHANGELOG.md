@@ -335,6 +335,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Home not saying that a part of it failed to load
 - Android 11 freeze logged without what the app was doing
 - No-results icon drawn without the top of its circle
+- Song removed from the queue, or track changed, by the back gesture
 
 ## [0.8.5] - 2026-12-20
 

@@ -51,7 +51,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -253,8 +252,8 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                     val moveDown = stringResource(R.string.queue_move_down, track.title)
                     val remove = stringResource(R.string.queue_remove, track.title)
                     val dismiss = rememberSwipeToDismissBoxState()
-                    var touched by remember { mutableStateOf(false) }
-                    LeaveWhenLetGo(dismiss, { touched }, { dragged == null }) {
+                    var finger by remember { mutableStateOf(Finger.Lifted) }
+                    LeaveWhenLetGo(dismiss, { finger }, { dragged == null }) {
                         removeRow(entry.uid)
                     }
                     SwipeToDismissBox(
@@ -266,7 +265,7 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
                             if (lifted) {
                                 translationY = dragOffset
                             }
-                        }.onTouched { touched = it },
+                        }.onFinger { finger = it },
                         // The cross sits on the side that the row uncovers, whichever way the
                         // row moves.
                         backgroundContent = {
@@ -463,33 +462,24 @@ fun QueueSheet(state: AppState, vm: MainViewModel, onClose: () -> Unit) {
     }
 }
 
-/** Reports whether a finger is on the element, before the children of the element handle it. */
-private fun Modifier.onTouched(changed: (Boolean) -> Unit): Modifier = pointerInput(Unit) {
-    awaitPointerEventScope {
-        while (true) {
-            changed(awaitPointerEvent(PointerEventPass.Initial).changes.any { it.pressed })
-        }
-    }
-}
-
 /**
  * Calls [leave] when a row is let go on its way out, so that the song is gone at once and does not
- * wait for the end of the swipe. The row comes back when [allowed] is false, which it is while a
- * row is dragged to another place.
+ * wait for the end of the swipe. The row comes back when Android took the gesture over, and when
+ * [allowed] is false, which it is while a row is dragged to another place.
  */
 @Composable
 private fun LeaveWhenLetGo(
     state: SwipeToDismissBoxState,
-    touched: () -> Boolean,
+    finger: () -> Finger,
     allowed: () -> Boolean,
     leave: () -> Unit
 ) {
     LaunchedEffect(state) {
         while (true) {
             snapshotFlow {
-                state.targetValue != SwipeToDismissBoxValue.Settled && !touched()
+                state.targetValue != SwipeToDismissBoxValue.Settled && finger() != Finger.Down
             }.first { it }
-            if (allowed()) {
+            if (finger() == Finger.Lifted && allowed()) {
                 leave()
                 break
             }

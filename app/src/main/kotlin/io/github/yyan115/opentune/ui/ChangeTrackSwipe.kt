@@ -13,6 +13,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -59,6 +60,7 @@ fun SwipeToChangeTrack(
     // The side that the new track comes from, as -1 or 1. It is 0 while no change is waiting for
     // the new track.
     var entering by remember { mutableFloatStateOf(0f) }
+    var finger by remember { mutableStateOf(Finger.Lifted) }
     LaunchedEffect(trackKey) {
         if (entering != 0f) {
             val side = entering
@@ -73,6 +75,7 @@ fun SwipeToChangeTrack(
                 translationX = offset.value
                 alpha = 1f - .6f * (abs(offset.value) / width).coerceIn(0f, 1f)
             }
+            .onFinger { finger = it }
             .draggable(
                 rememberDraggableState { delta ->
                     val next = offset.value + delta
@@ -88,15 +91,15 @@ fun SwipeToChangeTrack(
                 onDragStarted = { offset.stop() },
                 onDragStopped = { velocity ->
                     scope.launch {
-                        when (
-                            PlayerGestures.swipe(
-                                offset.value,
-                                velocity / width,
-                                width.toFloat(),
-                                change.hasNext,
-                                change.hasPrevious
-                            )
-                        ) {
+                        val swipe = PlayerGestures.swipe(
+                            offset.value,
+                            velocity / width,
+                            width.toFloat(),
+                            change.hasNext,
+                            change.hasPrevious
+                        )
+                        // Android ends a drag in the same way when it takes the gesture over.
+                        when (if (finger == Finger.TakenOver) Swipe.Stay else swipe) {
                             Swipe.Next -> {
                                 entering = 1f
                                 offset.animateTo(-width.toFloat(), tween(110))
