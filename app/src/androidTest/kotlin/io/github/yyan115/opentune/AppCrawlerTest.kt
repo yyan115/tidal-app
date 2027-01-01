@@ -224,7 +224,11 @@ class AppCrawlerTest {
         val seen = linkedSetOf<String>()
         val problems = mutableListOf<String>()
         // The first screen is the one that the Back key must not be pressed on, so it is read when
-        // its list has loaded.
+        // its list has loaded. On a slow phone the screen stands still for a moment before the
+        // songs are in it, and the crawler would never meet that screen again.
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("track-count").fetchSemanticsNodes().isNotEmpty()
+        }
         val rootSignature = settledSignature()
         fun inspect(path: String) {
             val signatureNow = signature()
