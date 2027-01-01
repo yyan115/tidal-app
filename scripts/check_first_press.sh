@@ -139,5 +139,7 @@ if ends_by_itself; then pass "The player ends after a press with no saved queue"
 
 adb shell am force-stop "$pkg"
 adb shell pm clear "$pkg" > /dev/null
+# A check that asks for what is not there, such as a line in a log, passes on a device that is gone.
+answers || exit 1
 [ "$failed" = 0 ] && echo "One press was enough each time." || echo "One press was not enough."
 exit "$failed"

@@ -2,6 +2,10 @@
 # The part that the checks from outside the app share: scripts/check_outside_events.sh and scripts/check_first_press.sh read it in with "source". It installs
 # the debug app and the stand-in for other apps, gives the app three songs, starts to play them, and holds the functions that press buttons and look.
 # It clears the data of the debug app, so it runs on an emulator only.
+#
+# The emulator can be lost in a check as it can in the tests, which says nothing about the app. When a script fails and the emulator no longer answers, the marker of the
+# ready emulator goes, the loss is written down and the job starts the emulator again once and runs the checks again. A check that had failed before keeps the job red,
+# and so does a test that had failed before, which the job says with EARLIER_FAILURE set to another number than 0.
 
 pkg=io.github.yyan115.opentune.debug
 code=io.github.yyan115.opentune
@@ -9,7 +13,28 @@ standin=$code.standin
 apk=app/build/outputs/apk/debug/app-debug.apk
 standin_apk="${STANDIN_APK:-build-log/standin.apk}"
 work="$(mktemp -d)"
-trap 'adb uninstall "$standin" > /dev/null 2>&1; rm -rf "$work"' EXIT
+failed=0
+
+# Whether the emulator answers. The wait is short, because scripts/limit.sh ends a script by force ten seconds after its limit.
+answers() { [ "$(timeout "${ALIVE_SECONDS:-5}" adb shell echo alive 2> /dev/null | tr -d '\r')" = alive ]; }
+# Whether no check has failed and no test before the checks.
+clean() { [ "$failed" = 0 ] && [ "${EARLIER_FAILURE:-0}" = 0 ]; }
+
+end() {
+  local code=$?
+  if [ "$code" != 0 ] && clean && ! answers; then
+    python3 scripts/lost_emulators.py --add "${0##*/}"
+    rm -f "${EMULATOR_READY_FILE:-build-log/emulator-ready}"
+    echo "::warning title=Lost emulator::The emulator was lost during ${0##*/}."
+  else
+    timeout 30 adb uninstall "$standin" > /dev/null 2>&1
+  fi
+  rm -rf "$work"
+  exit "$code"
+}
+trap end EXIT
+# Without these a script that scripts/limit.sh ends would reach its end with the status 0.
+trap 'exit 143' INT TERM
 
 [ -f "$apk" ] || { echo "$apk is missing. Build it with ./gradlew :app:assembleDebug"; exit 1; }
 [ "$(adb shell getprop ro.boot.qemu | tr -d '\r')$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != "" ] || { echo "This is not an emulator."; exit 1; }
@@ -51,9 +76,13 @@ watch() { answer -a "$standin.COMMAND" -p "$standin" --es command "$1" --es app 
 # takes longer than half a second, and the button of a headset is such a key on a slow emulator.
 home() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME > /dev/null; }
 
-failed=0
 pass() { echo "PASS  $1"; }
-fail() { echo "FAIL  $1"; failed=1; }
+fail() {
+  echo "FAIL  $1"
+  # The checks after a device that is gone say nothing about the app, so the script ends, and its end tells whether the emulator was lost.
+  ! clean || answers || exit 1
+  failed=1
+}
 
 # Asks the stand-in until the player is in the wanted state, and prints the title that it shows.
 until_player() {

@@ -526,6 +526,26 @@ class LostEmulator(WithAdb):
         self.assertEqual(self.ALL, set(self.cases()))
         self.assertEqual([("the copy of the files", 3, 3)], [(one["test"], one["announced"], len(one["results"])) for one in self.losses()])
 
+    def test_a_file_that_the_job_needs_and_that_is_lost_with_the_emulator_runs_all_tests_again(self):
+        (self.root / "pictures").write_text("long-play.json\n")
+        (self.root / "nopull").touch()
+        done = self.start(1, THREE + THE_END, NEEDED_FILE="long-play.json")
+        self.assertEqual(3, done.returncode, done.stdout + done.stderr)
+        self.assertFalse(self.marker.exists())
+        self.assertIn("::warning title=Lost emulator::The emulator was lost while the files of the tests were copied, and the job needs long-play.json.", done.stdout)
+        self.assertEqual([("the copy of the files", None, [])], [(one["test"], one["announced"], one["results"]) for one in self.losses()])
+        (self.root / "nopull").unlink()
+        again = self.start(2, THREE + THE_END)
+        self.assertEqual(0, again.returncode, again.stdout + again.stderr)
+        self.assertEqual(2, sum(call.startswith("shell am instrument") for call in self.calls()))
+
+    def test_a_needed_file_that_is_lost_with_the_second_emulator_fails_nothing_else(self):
+        (self.root / "pictures").write_text("long-play.json\n")
+        (self.root / "nopull").touch()
+        done = self.start(2, THREE + THE_END, NEEDED_FILE="long-play.json")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertTrue(self.marker.exists())
+
     def test_a_failed_test_stays_failed_when_the_files_cannot_be_copied(self):
         (self.root / "pictures").write_text("home.png\n")
         (self.root / "nopull").touch()
