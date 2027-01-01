@@ -66,6 +66,7 @@ import io.github.yyan115.opentune.data.DownloadRequests
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.MigrateDownloadsWorker
 import io.github.yyan115.opentune.data.PickedAccess
+import io.github.yyan115.opentune.data.PickedBackup
 import io.github.yyan115.opentune.data.RefreshPace
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.data.addAllToPlaylist
@@ -1946,40 +1947,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @IgnorableReturnValue
     internal fun exportBackup(destination: Uri, write: (java.io.OutputStream) -> Unit) =
         scope.launch(Dispatchers.IO) {
-            var opened = false
             try {
-                app.contentResolver.openOutputStream(destination, "wt")!!.use {
-                    opened = true
-                    write(it)
-                }
+                PickedBackup(app, destination).save(write)
                 notify(app.getString(R.string.notify_backup_saved))
             } catch (error: Exception) {
-                // A cut file looks like a backup to the listener, so it does not stay.
-                if (opened) discardCutBackup(destination)
                 logged(error, Fault.BACKUP_FAILED)
                 notify(app.getString(R.string.notify_backup_failed))
             }
         }
-
-    /**
-     * Removes the file that a failed write left at [destination]. A provider that refuses the
-     * removal gets an empty file instead, which no restore takes for a backup. When that fails as
-     * well, the file stays and the debug log says so.
-     */
-    private fun discardCutBackup(destination: Uri) {
-        val removed = try {
-            android.provider.DocumentsContract.deleteDocument(app.contentResolver, destination)
-        } catch (error: Exception) {
-            logged(error, Fault.BACKUP_FAILED, "cut file not removed")
-            false
-        }
-        if (removed) return
-        try {
-            app.contentResolver.openOutputStream(destination, "wt")?.close()
-        } catch (error: Exception) {
-            logged(error, Fault.BACKUP_FAILED, "cut file not emptied")
-        }
-    }
 
     /** The size of a file in bytes, or -1 when the provider of the file does not tell it. */
     private fun sizeOf(source: Uri): Long {
