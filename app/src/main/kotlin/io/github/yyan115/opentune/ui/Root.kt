@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -78,6 +77,7 @@ import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.openOrLog
 import kotlinx.coroutines.launch
 
@@ -997,7 +997,7 @@ fun OpenTuneRoot(
                 onDismissRequest = { cancelAllDownloads = false },
                 title = {
                     Text(
-                        pluralStringResource(
+                        countString(
                             R.plurals.downloads_cancel_all_title,
                             cancellable,
                             cancellable

@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +59,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.RepeatWindow
 import java.text.DateFormat
 import java.util.Date
@@ -94,11 +94,11 @@ enum class SettingsPage(@StringRes val title: Int) {
 fun repeatWindowText(minutes: Int): String {
     val parts = RepeatWindow.parts(minutes)
     return listOfNotNull(
-        parts.days.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.window_days, it, it) },
-        parts.hours.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.window_hours, it, it) },
+        parts.days.takeIf { it > 0 }?.let { countString(R.plurals.window_days, it, it) },
+        parts.hours.takeIf { it > 0 }?.let { countString(R.plurals.window_hours, it, it) },
         parts.minutes.takeIf {
             it > 0
-        }?.let { pluralStringResource(R.plurals.window_minutes, it, it) }
+        }?.let { countString(R.plurals.window_minutes, it, it) }
     ).joinToString(" ")
 }
 
@@ -494,8 +494,8 @@ fun StatisticsPage(vm: MainViewModel) {
 @Composable
 fun StatisticsContent(stats: ListeningStats?, days: Int, onDays: (Int) -> Unit) {
     val ranges = listOf(
-        7 to pluralStringResource(R.plurals.stats_days, 7, 7),
-        30 to pluralStringResource(R.plurals.stats_days, 30, 30),
+        7 to countString(R.plurals.stats_days, 7, 7),
+        30 to countString(R.plurals.stats_days, 30, 30),
         365 to stringResource(R.string.stats_year),
         0 to stringResource(R.string.stats_all)
     )
@@ -558,7 +558,7 @@ fun StatisticsLists(stats: ListeningStats) {
         Text(
             stringResource(
                 R.string.stats_summary,
-                pluralStringResource(R.plurals.stats_listens, stats.plays, stats.plays),
+                countString(R.plurals.stats_listens, stats.plays, stats.plays),
                 stringResource(R.string.stats_duration, stats.hours.toInt(), stats.minutes.toInt())
             ),
             style = MaterialTheme.typography.titleMedium

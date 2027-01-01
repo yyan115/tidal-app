@@ -244,7 +244,7 @@ class LoadingRulesTest {
     )
 
     @Test fun everyNumberOnAPageIsKnownWhenItShows() {
-        val found = sources.flatMap { placesOf("pluralStringResource", code(it)) }
+        val found = sources.flatMap { placesOf("countString", code(it)) }
             .map { it.function }.toSet()
         assertEquals(
             "A number is not shown before it is known, and a zero says that nothing is there. " +

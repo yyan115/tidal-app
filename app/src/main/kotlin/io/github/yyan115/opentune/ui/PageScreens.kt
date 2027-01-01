@@ -44,7 +44,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +67,7 @@ import io.github.yyan115.opentune.core.TextModule
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.TrackListModule
 import io.github.yyan115.opentune.core.takeWholeSigns
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.BulkDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -704,7 +704,7 @@ private fun AlbumHeaderRow(
             header.releaseDate.takeWholeSigns(4).takeIf(String::isNotBlank),
             header.trackCount.takeIf {
                 it > 0
-            }?.let { pluralStringResource(R.plurals.track_count, it, it) },
+            }?.let { countString(R.plurals.track_count, it, it) },
             header.durationMs.takeIf { it > 0 }?.let {
                 stringResource(R.string.album_minutes, (it / 60_000).coerceAtLeast(1).toInt())
             }

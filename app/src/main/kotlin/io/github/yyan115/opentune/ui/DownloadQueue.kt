@@ -27,13 +27,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.countString
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.data.DownloadList
 import io.github.yyan115.opentune.data.DownloadTransfer
@@ -149,10 +149,10 @@ fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> 
         },
         (queue.waiting - 1).takeIf {
             it > 0
-        }?.let { pluralStringResource(R.plurals.downloads_waiting, it, it) },
+        }?.let { countString(R.plurals.downloads_waiting, it, it) },
         queue.failed.takeIf {
             it > 0
-        }?.let { pluralStringResource(R.plurals.downloads_failed, it, it) }
+        }?.let { countString(R.plurals.downloads_failed, it, it) }
     ).joinToString(" · ")
     OutlinedCard(
         onClick = onClick,

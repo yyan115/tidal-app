@@ -25,13 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.TidalClient
+import io.github.yyan115.opentune.countString
 
 /** A playlist folder in the library. */
 @Composable
@@ -65,7 +65,7 @@ fun FolderRow(folder: Release, onOpen: () -> Unit, onRename: () -> Unit, onDelet
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             Text(
-                pluralStringResource(
+                countString(
                     R.plurals.folder_summary,
                     folder.subtitle.toIntOrNull() ?: 0,
                     folder.subtitle.toIntOrNull() ?: 0

@@ -35,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +46,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.core.SearchWords
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.isDevicePlaylist
+import io.github.yyan115.opentune.countString
 import kotlinx.coroutines.delay
 
 /**
@@ -114,7 +114,7 @@ fun PlaylistListRow(
                     LocalBadge(Modifier.padding(end = 6.dp))
                     val count = playlist.subtitle.toIntOrNull() ?: 0
                     Text(
-                        pluralStringResource(R.plurals.track_count, count, count),
+                        countString(R.plurals.track_count, count, count),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
