@@ -106,7 +106,9 @@ class DownloadsOnACardTest {
 
     /** Opens the app, waits until it has looked at every download, and lets [then] use it. */
     private fun start(then: (MainViewModel) -> Unit = {}) {
-        app.library.saveDownload(last, "last-key")
+        // Saved with its old date, so that it is the last one that the app looks at.
+        app.library.save(last)
+        assertEquals(last.id, app.library.localTracks().last().id)
         ActivityScenario.launch(MainActivity::class.java).use { screen ->
             await("the app has looked at its downloads") {
                 app.library.get(last.id)?.onDevice == false

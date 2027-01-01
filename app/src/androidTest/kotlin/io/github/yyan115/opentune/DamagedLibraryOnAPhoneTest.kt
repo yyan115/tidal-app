@@ -196,8 +196,8 @@ class DamagedLibraryOnAPhoneTest {
             val factory = ViewModelProvider.AndroidViewModelFactory(app)
             model = ViewModelProvider(screens, factory)[MainViewModel::class.java]
         }
-        // The page of the statistics reads the plays of all time.
-        val _ = runCatching { runBlocking { model.listeningStats(0) } }
+        // Reading the plays of all time finds the damage.
+        val _ = runCatching { app.library.listeningTotals(0) }
         val told = app.getString(R.string.notify_library_damaged)
         until("No message about the library") { model.state.value.message == told }
         until("The playlist is gone") {
