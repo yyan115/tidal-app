@@ -532,6 +532,8 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      # The compiled build scripts and code of the newest build of main, where they did not change. The changes and their tests always run.
+      - uses: ./.github/actions/build-results-cache
       - name: Change the code of the core module in small ways and run its tests on each change
         run: scripts/gradle_with_retry.sh --no-daemon :core:pitest
       - name: Measure the score

@@ -216,10 +216,16 @@ tasks.register<JavaExec>("pitest") {
     // The changes run the tests in processes of their own, which ask no outside server either.
     val closed = tasks.test.get().systemProperties.filterKeys { "roxy" in it || "hosts" in it }
         .map { "-D${it.key}=${it.value}" }.joinToString(",")
+    // Each of these processes runs code that it has just loaded and ends soon, so the second
+    // compiler of Java and a collector of garbage with threads of its own take more time than
+    // they give. The flags change how fast the tests run and not what they do.
+    // Without the second compiler Java makes room for 48 MB of compiled code only, so the room
+    // is named.
+    val quick = "-XX:+UseSerialGC,-XX:TieredStopAtLevel=1,-XX:ReservedCodeCacheSize=256m"
     argumentProviders.add {
         listOf(
             "--classPath" to tested.files.joinToString(","),
-            "--jvmArgs" to closed,
+            "--jvmArgs" to "$closed,$quick",
             // Only the code of the module is changed, and not its tests.
             "--mutableCodePaths" to changed.files.joinToString(","),
             "--sourceDirs" to sources.asPath,
