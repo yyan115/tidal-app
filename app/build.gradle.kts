@@ -32,7 +32,11 @@ abstract class CopyNotices : DefaultTask() {
     }
 }
 val copyNotices = tasks.register<CopyNotices>("copyNotices") {
-    notices.from(rootProject.file("LICENSE"), rootProject.file("docs/licenses/Apache-2.0.txt"))
+    notices.from(
+        rootProject.file("LICENSE"),
+        rootProject.file("docs/licenses/Apache-2.0.txt"),
+        rootProject.file("docs/licenses/MPL-2.0.txt")
+    )
 }
 // The manifest of the release app after the merge with those of its libraries, which
 // MergedManifestRulesTest reads.

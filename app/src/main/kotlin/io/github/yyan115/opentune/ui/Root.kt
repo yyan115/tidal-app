@@ -607,6 +607,7 @@ fun OpenTuneRoot(
                                         }
 
                                         SettingsPage.Apache,
+                                        SettingsPage.Mozilla,
                                         SettingsPage.Inter,
                                         SettingsPage.Serif,
                                         SettingsPage.Space,

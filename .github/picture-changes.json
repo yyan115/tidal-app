@@ -54,6 +54,11 @@
    "branch": "artist-in-the-download-queue",
    "screens": ["DownloadQueuePage"],
    "reason": "The rows of the download queue name the artist between the title and the state."
+  },
+  {
+   "branch": "licences-complete",
+   "screens": ["LicencesPage"],
+   "reason": "The licences name the Mozilla Public License and every shipped library and list."
   }
  ]
 }
