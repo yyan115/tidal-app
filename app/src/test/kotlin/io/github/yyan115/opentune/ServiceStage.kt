@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Looper
 import android.os.SystemClock
 import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
@@ -110,15 +112,50 @@ class ServiceStage : ExternalResource() {
         }
     }
 
-    /** Lets the time of the player and of the screen go on for [ms]. */
+    /**
+     * Lets the time of the player and of the screen go on for [ms]. Each step waits until the
+     * playback thread has done what became due, and sleeps only while another thread of the player
+     * has work. The work that the app started on its other threads has ended at the return, so a
+     * test can say that a thing did not happen.
+     */
     fun pass(ms: Long) {
         val end = SystemClock.elapsedRealtime() + ms
-        while (SystemClock.elapsedRealtime() < end) step()
+        while (SystemClock.elapsedRealtime() < end) stepWithThePlayer()
+        // A test that holds a request back on purpose keeps a thread busy, so the wait is short.
+        val _ = AppThreads.awaitFree(SETTLE_MS)
+        step()
     }
 
     private fun step() {
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+        shadowOf(Looper.getMainLooper()).idleFor(STEP)
         Thread.sleep(1)
+    }
+
+    private fun stepWithThePlayer() {
+        val main = shadowOf(Looper.getMainLooper())
+        main.idleFor(STEP)
+        val engine = engine()
+        if (engine != null && engine.playbackLooper.thread.isAlive) {
+            // Returns when the playback thread has done all that is due.
+            shadowOf(engine.playbackLooper).idle()
+            main.idle()
+            if (atRest(engine)) return
+        }
+        // A thread beside the player has to finish first, such as the one that loads a song.
+        Thread.sleep(1)
+    }
+
+    private fun atRest(player: Player) = !player.isLoading &&
+        (
+            player.isPlaying || player.playbackState == Player.STATE_IDLE ||
+                player.playbackState == Player.STATE_ENDED
+            )
+
+    /** The player below the one that the session shows, or null when no service runs. */
+    private fun engine(): ExoPlayer? {
+        var player: Player? = PlaybackService.openSession?.player
+        while (player is ForwardingPlayer) player = player.wrappedPlayer
+        return player as? ExoPlayer
     }
 
     /** Songs on the device that play for [seconds], with the ids "local:song-0" and on. */
@@ -169,5 +206,10 @@ class ServiceStage : ExternalResource() {
         ).buildAsync()
         until("the controller is connected") { future.isDone }
         return future.get().also(controllers::add)
+    }
+
+    private companion object {
+        val STEP: Duration = Duration.ofMillis(20)
+        const val SETTLE_MS = 100L
     }
 }
