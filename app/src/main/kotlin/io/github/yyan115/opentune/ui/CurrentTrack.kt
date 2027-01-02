@@ -1,5 +1,8 @@
 package io.github.yyan115.opentune.ui
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
+import io.github.yyan115.opentune.OpenTuneApp
 import io.github.yyan115.opentune.core.Track
 
 /**
@@ -15,6 +18,18 @@ fun AppState.current(tracks: List<Track>): List<Track> {
     if (tracks.isEmpty()) return tracks
     val saved = local.associateBy(Track::id)
     return tracks.map { saved[it.id] ?: it }
+}
+
+/**
+ * [track] as it is heard. A download whose file is away or gone is streamed, and no file of it
+ * plays then.
+ */
+@androidx.media3.common.util.UnstableApi
+@Composable
+fun asHeard(track: Track): Track {
+    val app = LocalContext.current.applicationContext as OpenTuneApp
+    val streamed = app.sources.streamsInPlaceOfItsFile(track.id)
+    return if (streamed) track.copy(localUri = null) else track
 }
 
 /** The song that plays, as its saved record. */
