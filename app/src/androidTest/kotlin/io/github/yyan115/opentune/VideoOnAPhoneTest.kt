@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Release
@@ -22,6 +23,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.VideoState
 import io.github.yyan115.opentune.ui.VideoStateKey
 import io.github.yyan115.opentune.ui.VideoViewModel
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -124,8 +126,20 @@ class VideoOnAPhoneTest {
         if (compose.onAllNodes(hasContentDescription(again)).fetchSemanticsNodes().isEmpty()) {
             compose.onNodeWithTag("video-player").performClick()
         }
+        // Where the video stands at each start is kept as it happens, so a late look finds it.
+        val starts = CopyOnWriteArrayList<Long>()
+        compose.runOnUiThread {
+            val videos = ViewModelProvider(compose.activity)[VideoViewModel::class.java]
+            val player = videos.open(video, offline = false).player
+            player.addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (isPlaying) starts += player.currentPosition
+                }
+            })
+        }
         press(R.string.video_play)
-        compose.waitUntil(20_000) { plays() && (state()?.position ?: 9_000) < 3_000 }
+        compose.waitUntil(20_000) { starts.isNotEmpty() }
+        assertTrue("The video started again at ${starts.first()} ms", starts.first() < 3_000)
     }
 
     // Fixes: Music video starting over after a change to dark mode or of the text size

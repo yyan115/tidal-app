@@ -23,6 +23,10 @@ class ClosedKeyboard : ExternalResource() {
         )
         fun shown(window: View) =
             ViewCompat.getRootWindowInsets(window)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        var windows = 0
+        instrumentation.runOnMainSync { windows = WindowInspector.getGlobalWindowViews().size }
+        // This rule stands inside the one of the screen, so that it closes the keyboard over it.
+        check(windows > 0) { "The screen ended before the keyboard was closed" }
         // A field that keeps the focus can ask for the keyboard once more.
         instrumentation.runOnMainSync {
             WindowInspector.getGlobalWindowViews().forEach { it.findFocus()?.clearFocus() }

@@ -41,7 +41,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 
 /**
  * Walks the screens that a listener without an account sees and saves a picture of each one, in the
@@ -57,9 +59,81 @@ class ScreenTourTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    // The songs of a test are in the library before its screen starts, so that the first reading
+    // of the library has them.
+    @get:Rule(order = -1)
+    val songs = TestRule { base, test ->
+        object : Statement() {
+            override fun evaluate() {
+                if (test.methodName == "tour") saveTheSongsOfTheTour()
+                if (test.methodName == "swipeToQueue") saveTheSongsOfTheSwipe()
+                base.evaluate()
+            }
+        }
+    }
+
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+    private lateinit var tracks: List<Track>
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+
+    private val target get() =
+        InstrumentationRegistry.getInstrumentation().targetContext.applicationContext as OpenTuneApp
+
+    private fun saveTheSongsOfTheTour() {
+        val file = File(target.filesDir, "tour.flac")
+        InstrumentationRegistry.getInstrumentation().context.assets.open(
+            "night-walk.flac"
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        tracks = listOf(
+            "Night Walk" to "Local audio checks",
+            "Glass Rooms" to "Local audio checks",
+            "Slow Tide" to "Salt and Glass"
+        ).mapIndexed {
+                index,
+                (title, album)
+            ->
+            Track(
+                "local:tour-$index",
+                title,
+                if (index < 2) {
+                    "Harbour Lights"
+                } else {
+                    "Maren Vale"
+                },
+                album,
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC · 24-bit · 96.0 kHz · 2304 kbps"
+            )
+        }
+        tracks.forEach(target.library::save)
+        target.library.playlists().filter {
+            it.title == "Evening"
+        }.forEach { target.library.deletePlaylist(it.id) }
+        val playlist = target.library.createPlaylist("Evening")
+        target.library.addToPlaylist(playlist.id, tracks[0])
+    }
+
+    private fun saveTheSongsOfTheSwipe() {
+        val file = File(target.filesDir, "tour.flac")
+        InstrumentationRegistry.getInstrumentation().context.assets.open(
+            "night-walk.flac"
+        ).use { input -> file.outputStream().use(input::copyTo) }
+        tracks = listOf("Night Walk", "Glass Rooms", "Slow Tide").mapIndexed { index, title ->
+            Track(
+                "local:tour-swipe-$index",
+                title,
+                "Harbour Lights",
+                "Local audio checks",
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC"
+            )
+        }
+        tracks.forEach(target.library::save)
+    }
 
     @Before fun onlyWhenAsked() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("screenTour") == "true")
@@ -111,37 +185,6 @@ class ScreenTourTest {
             model.settings { it.copy(theme = "dark", offline = false, welcomeDone = true) }
         }
         val file = File(app.filesDir, "tour.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        val tracks = listOf(
-            "Night Walk" to "Local audio checks",
-            "Glass Rooms" to "Local audio checks",
-            "Slow Tide" to "Salt and Glass"
-        ).mapIndexed {
-                index,
-                (title, album)
-            ->
-            Track(
-                "local:tour-$index",
-                title,
-                if (index < 2) {
-                    "Harbour Lights"
-                } else {
-                    "Maren Vale"
-                },
-                album,
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC · 24-bit · 96.0 kHz · 2304 kbps"
-            )
-        }
-        tracks.forEach(app.library::save)
-        app.library.playlists().filter {
-            it.title == "Evening"
-        }.forEach { app.library.deletePlaylist(it.id) }
-        val playlist = app.library.createPlaylist("Evening")
-        app.library.addToPlaylist(playlist.id, tracks[0])
         compose.waitUntil(10_000) {
             model.state.value.local.size >= 3 &&
                 model.state.value.localPlaylists.any { it.title == "Evening" }
@@ -347,22 +390,6 @@ class ScreenTourTest {
     }
 
     @Test fun swipeToQueue() {
-        val file = File(app.filesDir, "tour.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        val tracks = listOf("Night Walk", "Glass Rooms", "Slow Tide").mapIndexed { index, title ->
-            Track(
-                "local:tour-swipe-$index",
-                title,
-                "Harbour Lights",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC"
-            )
-        }
-        tracks.forEach(app.library::save)
         compose.runOnIdle {
             model.clearQueue()
             model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) }

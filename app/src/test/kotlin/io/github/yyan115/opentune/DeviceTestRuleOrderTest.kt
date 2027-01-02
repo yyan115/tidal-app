@@ -34,6 +34,25 @@ class DeviceTestRuleOrderTest {
     }
 
     /**
+     * The rule of the screen closes its screen at its end, and a keyboard that is closed after that
+     * closes over what comes next. So the rule that closes the keyboard stands inside it.
+     */
+    @Test fun theKeyboardClosesWhileTheScreenOfItsTestIsThere() {
+        val field = Regex("""@get:Rule(?:\(order=(-?\d+)\))?val\w+=(\w+)""")
+        val outside = File("src/androidTest/kotlin").walkTopDown().filter {
+            it.extension == "kt"
+        }.filter { file ->
+            val orders = field.findAll(SourceText.squeeze(file.readText())).associate {
+                it.groupValues[2] to it.groupValues[1].ifEmpty { "-1" }.toInt()
+            }
+            val screen = orders.entries.firstOrNull { it.key.endsWith("ComposeRule") }?.value
+            val keyboard = orders["ClosedKeyboard"]
+            screen != null && keyboard != null && keyboard <= screen
+        }.map { it.name }.toList()
+        assertTrue("These tests close the keyboard after their screen: $outside", outside.isEmpty())
+    }
+
+    /**
      * A screen that ends under an open keyboard lets the keyboard take the Back key of the next
      * test.
      */
