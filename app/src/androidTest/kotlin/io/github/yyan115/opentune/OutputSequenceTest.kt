@@ -28,6 +28,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -49,8 +50,11 @@ class OutputSequenceTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private val app get() = compose.activity.application as OpenTuneApp
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
     private class Kind(val asset: String, val mime: String?, val highResolution: Boolean)
@@ -72,6 +76,30 @@ class OutputSequenceTest {
         !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
     }
 
+    /** The songs are in the library before the screen starts, so its first reading has them. */
+    @get:Rule(order = -1)
+    val songs = object : ExternalResource() {
+        override fun before() {
+            queue = kinds.filter { canDecode(it.mime) }.map { kind ->
+                val file = File(app.filesDir, "sequence-${kind.asset}")
+                InstrumentationRegistry.getInstrumentation().context.assets.open(
+                    kind.asset
+                ).use { input -> file.outputStream().use(input::copyTo) }
+                val track = Track(
+                    "local:sequence-${kind.asset}",
+                    kind.asset,
+                    "Sequence",
+                    "Local audio checks",
+                    durationMs = 12_000,
+                    localUri = Uri.fromFile(file).toString(),
+                    quality = "test"
+                )
+                app.library.save(track)
+                kind to track
+            }
+        }
+    }
+
     @Before fun prepare() {
         compose.runOnIdle {
             model.clearQueue()
@@ -88,23 +116,6 @@ class OutputSequenceTest {
             }
         }
         OutputPolicy.state.clear()
-        queue = kinds.filter { canDecode(it.mime) }.map { kind ->
-            val file = File(app.filesDir, "sequence-${kind.asset}")
-            InstrumentationRegistry.getInstrumentation().context.assets.open(
-                kind.asset
-            ).use { input -> file.outputStream().use(input::copyTo) }
-            val track = Track(
-                "local:sequence-${kind.asset}",
-                kind.asset,
-                "Sequence",
-                "Local audio checks",
-                durationMs = 12_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "test"
-            )
-            app.library.save(track)
-            kind to track
-        }
         assumeTrue("The system decodes too few kinds of file for a sequence", queue.size >= 4)
         compose.waitUntil(10_000) { model.state.value.local.size >= queue.size }
         compose.awaitThePlayer(model)
