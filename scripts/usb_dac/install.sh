@@ -49,6 +49,8 @@ chcon u:object_r:system_lib_file:s0 names/libaudiohal@7.1.so
 for folder in vendor/etc vendor/etc/permissions vendor/lib64/hw; do chcon \$(ls -Zd /\$folder | cut -d' ' -f1) \$folder; done
 for folder in vendor/etc vendor/lib64/hw; do mount -t overlay usb-dac -o lowerdir=/mnt/usb-dac/\$folder:/\$folder /\$folder; done
 chmod 755 $there/software_dac
+# An output holds the DAC until it has been silent for this time, which is three seconds by itself, and the other output does not open before.
+setprop ro.audio.flinger_standbytime_ms 100
 stop
 setprop sys.boot_completed 0
 setprop ctl.restart vendor.audio-hal
