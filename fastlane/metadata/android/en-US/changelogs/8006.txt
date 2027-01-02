@@ -1,0 +1,10 @@
+- Download button on mix and radio pages
+- Artist name in the download queue
+
+- Shorter messages when TIDAL refuses a song
+- Picture in picture icon on the video button
+- Failed download keeping its place in the queue when it is tried again
+- Same loading indicator and search field on every page
+- ListenBrainz turned off at the first sign-in after a sign-out in 0.8.5 or earlier
+
+- Seek bar without effect in songs downloaded in AAC

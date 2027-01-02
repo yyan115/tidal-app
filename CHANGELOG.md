@@ -4,6 +4,8 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 
 ## [Unreleased]
 
+## [0.8.6] - 2027-01-03
+
 ### Added
 
 - Download button on mix and radio pages
