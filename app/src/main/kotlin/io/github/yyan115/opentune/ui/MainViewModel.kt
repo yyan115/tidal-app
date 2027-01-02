@@ -792,10 +792,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 app.sessions.clearPkce()
                 app.debugLog.add(Category.APP, DebugLog.SIGNED_IN)
                 ui.update { it.copy(signedIn = true, signingIn = false, error = null) }
-                notify(app.getString(R.string.settings_connected))
-                sync()
-                // The permissions page comes once, after the first sign-in.
+                // The permissions page comes once, after the first sign-in. The message waits.
                 settings { if (it.setupShown) it else it.copy(setupPending = true) }
+                notify(app.getString(R.string.settings_connected), waits = true)
+                sync()
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 app.debugLog.fault(Fault.SIGN_IN_FAILED, null, error)
