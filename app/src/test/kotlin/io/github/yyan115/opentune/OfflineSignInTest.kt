@@ -86,6 +86,18 @@ class OfflineSignInTest {
         until("the answer of the sign-in") { !model.state.value.signingIn }
     }
 
+    @Test fun aSignInThatIsOnlyStartedLeavesOfflineModeAsAConnectedListenerSetIt() {
+        connect()
+        app.settings.update { it.copy(offline = true) }
+        // The row of an ended session starts a sign-in, which may never be finished.
+        startLogin(app, model)
+        model.cancelLogin()
+        assertEquals(true, app.settings.state.value.offline)
+        connect()
+        assertEquals(null, model.state.value.error)
+        assertEquals(true, app.settings.state.value.offline)
+    }
+
     // Fixes: Sign-in failing when Offline mode was on while no account was connected
     @Test fun aListenerWhoseSessionWasLostInOfflineModeCanConnectAgain() {
         app.settings.update { it.copy(offline = true) }

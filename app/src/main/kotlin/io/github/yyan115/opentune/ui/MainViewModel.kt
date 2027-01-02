@@ -768,8 +768,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun beginBrowserLogin(): PkceLogin {
         loginJob?.cancel()
         // Offline mode can be left on without an account, after the session was lost, and then
-        // nothing shows its switch. A sign-in needs the network.
-        app.settings.update { it.copy(offline = false) }
+        // nothing shows its switch. With an account the switch stays, and the sign-in passes it.
+        if (!app.tidal.signedIn) app.settings.update { it.copy(offline = false) }
         val login = app.tidal.beginPkce()
         app.sessions.savePkce(login)
         ui.update { it.copy(signingIn = false, error = null) }

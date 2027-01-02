@@ -894,6 +894,7 @@ class TidalClient(
         val pending = tokenSession(response)
         val profile = withContext(Dispatchers.IO) {
             val request = Request.Builder().url(apiBase + "sessions")
+                .tag(SignInRequest::class.java, SignInRequest)
                 .header("Authorization", "Bearer ${pending.accessToken}").build()
             send(newCall(request), expectedGeneration) { result ->
                 if (!result.isSuccessful) {
@@ -966,7 +967,12 @@ class TidalClient(
                 )
             }
         } catch (error: OAuthException) {
-            stayWith(account, error)
+            // A sign-in can have stored another session while this one was renewed. The refusal is
+            // about the old one, and the request goes on with the new one.
+            synchronized(accountLock) {
+                stayWith(account, error)
+                sessions.read()?.takeIf { it.refreshToken != session.refreshToken }
+            }?.let { return@withLock it.accessToken }
             val refused = renewalRefused(error)
             if (refused.problem == Problem.SESSION_EXPIRED) expired.value = true
             throw refused
@@ -1167,7 +1173,10 @@ class TidalClient(
 
     private fun form(path: String, values: Map<String, String>, account: Long): JSONObject {
         val body = FormBody.Builder().apply { values.forEach { (k, v) -> add(k, v) } }.build()
-        val request = Request.Builder().url(authBase + path).post(body).build()
+        // A renewal is the work of the app. Every other request for a token is a sign-in.
+        val asked = values["grant_type"] != "refresh_token"
+        val request = Request.Builder().url(authBase + path).post(body)
+            .apply { if (asked) tag(SignInRequest::class.java, SignInRequest) }.build()
         return send(newCall(request), account) { response ->
             // A server that is busy or down says nothing about the grant, whatever its page holds.
             if (response.code == 429 || response.code >= 500) {

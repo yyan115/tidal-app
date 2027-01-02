@@ -99,7 +99,9 @@ open class OpenTuneApp :
         AppHttp.builder()
             .addInterceptor(io.github.yyan115.opentune.data.RequestLog({ debugLog }))
             .addInterceptor { chain ->
-                if (settings.state.value.offline) {
+                val signIn = chain.request()
+                    .tag(io.github.yyan115.opentune.core.SignInRequest::class.java) != null
+                if (settings.state.value.offline && !signIn) {
                     throw java.io.IOException("Offline mode is enabled")
                 }
                 chain.proceed(chain.request())
