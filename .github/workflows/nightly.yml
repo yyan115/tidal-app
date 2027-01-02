@@ -506,14 +506,20 @@ jobs:
       - name: Ask OSV about the libraries
         run: python3 scripts/known_weaknesses.py
 
-  # The unit tests of the three modules, so that the record of the night holds them too. The checks of a pull request run them in the job Unit tests. A failure in one module
-  # does not keep the others from running, so that the record holds every result.
+  # The unit tests of the three modules, so that the record of the night holds them too. The checks of a pull request run them in jobs of their own, and the night divides them the
+  # same way: app/unit-test-parts.txt gives each of the first three parts its classes of the app, and the fourth one runs the tests of the module core and of the rules of Lint.
+  # A failure in one module does not keep the others from running, so that the record holds every result.
   unit-tests:
-    name: Unit tests of the night
+    name: Unit tests of the night, part ${{ matrix.part }} of 4
     needs: start
     if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      # Every part runs to its end, so that the record holds the results of all of them.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -527,22 +533,28 @@ jobs:
           cache-disabled: true
       - uses: ./.github/actions/gradle-cache
       - uses: ./.github/actions/maven-mirror
+      # The results of the tasks of the newest build of main. The compiled code is taken from them when it did not change, and the tests always run.
+      - uses: ./.github/actions/build-results-cache
       - name: Install Android SDK packages
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
-      - name: Run the unit tests
-        run: scripts/gradle_with_retry.sh --no-daemon --continue :core:test :lint-rules:test :app:testDebugUnitTest
+      - name: Run a third of the unit tests of the app
+        if: matrix.part != 4
+        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 :app:testDebugUnitTest -PunitTestPart=${{ matrix.part }}
+      - name: Run the unit tests of the module core and of the rules of Lint
+        if: matrix.part == 4
+        run: scripts/gradle_with_retry.sh --no-daemon --max-workers=4 --continue :core:test :lint-rules:test
       - name: Record the result of every test
         if: always()
         env:
-          JOB: Unit tests of the night
+          JOB: Unit tests of the night, part ${{ matrix.part }} of 4
           SEED: ${{ inputs.seed || github.run_id }}
         run: python3 scripts/record_tests.py test-record/record.json core/build/test-results lint-rules/build/test-results app/build/test-results --kind unit --job "$JOB"
       - name: Keep the record of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-record-unit
+          name: test-record-unit-part-${{ matrix.part }}
           retention-days: 90
           path: test-record/
           if-no-files-found: error
@@ -550,7 +562,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: unit-test-results
+          name: unit-test-results-part-${{ matrix.part }}
           retention-days: 7
           path: |
             core/build/reports/tests/

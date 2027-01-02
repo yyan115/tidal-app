@@ -297,6 +297,28 @@ class PlannedTimes(unittest.TestCase):
         self.assertEqual(set(changed_tests.SHARED_DEVICE_TESTS), set(changed_tests.SHARED_DEVICE_SECONDS))
 
 
+class UnitTestsOfTheNight(unittest.TestCase):
+    def test_the_night_divides_the_unit_tests_as_the_checks_do(self):
+        job = nightly()["jobs"]["unit-tests"]
+        checks = yaml.safe_load((ROOT / ".github" / "workflows" / "check.yml").read_text(encoding="utf-8"))["jobs"]["unit-test-parts"]
+        self.assertEqual(checks["strategy"]["matrix"], job["strategy"]["matrix"])
+        self.assertFalse(job["strategy"]["fail-fast"])
+        commands = [(step.get("if"), step["run"]) for step in job["steps"] if "gradle" in step.get("run", "")]
+        self.assertEqual(["matrix.part != 4", "matrix.part == 4"], [condition for condition, _ in commands])
+        self.assertIn(":app:testDebugUnitTest -PunitTestPart=${{ matrix.part }}", commands[0][1])
+        self.assertIn(":core:test :lint-rules:test", commands[1][1])
+
+    def test_every_job_of_the_night_that_runs_all_unit_tests_of_the_app_names_its_part(self):
+        # A job that runs all of them takes as long as all of them, and one job no longer holds them within its time.
+        without = [name for name, job in nightly()["jobs"].items() for step in job.get("steps", [])
+                   if ":app:testDebugUnitTest" in step.get("run", "") and "--tests" not in step["run"] and "-PunitTestPart=" not in step["run"]]
+        self.assertEqual([], without)
+
+    def test_each_part_keeps_its_record_and_its_reports_under_a_name_of_its_own(self):
+        uploads = [step["with"]["name"] for step in nightly()["jobs"]["unit-tests"]["steps"] if step.get("uses", "").startswith("actions/upload-artifact")]
+        self.assertEqual(["test-record-unit-part-${{ matrix.part }}", "unit-test-results-part-${{ matrix.part }}"], uploads)
+
+
 class StartOfTheNight(unittest.TestCase):
     """Every job of the night waits for the job that decides whether the night runs, and does not run when it is left out (scripts/night_start.py)."""
 
