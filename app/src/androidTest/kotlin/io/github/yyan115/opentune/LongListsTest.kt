@@ -57,6 +57,9 @@ class LongListsTest(private val size: Int) {
         private const val MAX_STEP_MS = 5_000L
         private const val MAX_LOAD_MS_PER_PAGE = 600L
 
+        /** How long the threads of the app may take to come to rest behind a step. */
+        private const val REST_MS = 20_000L
+
         /**
          * What a list may hold in memory: a fixed part for its screen and a part for each song. The
          * play queue holds the most, up to 6 MB with eight songs and 42 MB with ten thousand.
@@ -130,6 +133,11 @@ class LongListsTest(private val size: Int) {
         playersAreDone()
         // The players tell the screen what they did.
         compose.waitForIdle()
+        // The queue is written behind a step, and its text is megabytes until it is on the device.
+        assertTrue(
+            "The app is still at work $REST_MS ms after a step with $size songs",
+            AppThreads.awaitFree(REST_MS)
+        )
         var least = reading()
         var same = 0
         while (same < 3 && least > known) {
