@@ -2,6 +2,7 @@ package io.github.yyan115.opentune.core
 
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.ConnectionPool
 import okhttp3.FormBody
 import okhttp3.Headers
 import okhttp3.HttpUrl
@@ -857,7 +859,14 @@ class TidalClient(
         if (sessions.read()?.userId == user) expectedGeneration else endSession()
     }
 
-    private fun newCall(request: Request) = http.newCall(request, callTimeoutMillis)
+    // Saved songs that follow each other share a connection. It is theirs alone and closes soon,
+    // so that none is sent on one that the server or the network dropped while it waited.
+    internal val heartConnections =
+        ConnectionPool(1, HEART_CONNECTION_SECONDS, TimeUnit.SECONDS)
+    private val hearts by lazy { http.newBuilder().connectionPool(heartConnections).build() }
+
+    private fun newCall(request: Request) =
+        (if (ChangesOnce.savesASong(request)) hearts else http).newCall(request, callTimeoutMillis)
 
     /**
      * Sends [call] for the account that had the number [account], and gives what [read] makes of
@@ -1278,6 +1287,9 @@ class TidalClient(
          * artist page, holds 61 KB, which a connection of 9 kbit/s brings in this time.
          */
         const val CALL_TIMEOUT_MILLIS = 60_000L
+
+        /** How long the connection of a saved song stays open for the next one. */
+        const val HEART_CONNECTION_SECONDS = 5L
         private const val MAX_EMPTY_PAGES = 20
 
         /** The errors of the token address that refuse the app and not the grant. */

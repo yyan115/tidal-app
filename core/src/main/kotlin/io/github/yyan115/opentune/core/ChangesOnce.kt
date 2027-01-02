@@ -30,6 +30,9 @@ class AnswerLostException(cause: IOException) : IOException(cause.message, cause
 internal object ChangesOnce {
     private val READS = setOf("GET", "HEAD")
 
+    /** The path of a song that is added to the saved songs or removed from them. */
+    private val SAVED_SONG = Regex(""".*/users/[^/]+/favorites/tracks(/[^/]+)?""")
+
     private fun changes(request: Request) = request.method !in READS
 
     /**
@@ -39,17 +42,26 @@ internal object ChangesOnce {
      * worked a moment before. Addresses that do not answer are still passed over, because nothing
      * was sent to them. The connection closes after its answer: OkHttp 5.4 returns it to the pool
      * of the client and not to the pool that is given here.
+     *
+     * A saved song is sent once as well, over a connection that [savesASong] tells a client to
+     * share between saved songs that follow each other.
      */
     val sending = Interceptor { chain ->
         val request = chain.request()
-        if (changes(request)) {
-            chain.withRetryOnConnectionFailure(false)
+        when {
+            !changes(request) -> chain.proceed(request)
+
+            savesASong(request) -> chain.withRetryOnConnectionFailure(false).proceed(request)
+
+            else -> chain.withRetryOnConnectionFailure(false)
                 .withConnectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
                 .proceed(request.newBuilder().header("Connection", "close").build())
-        } else {
-            chain.proceed(request)
         }
     }
+
+    /** Whether [request] adds a song to the saved songs or removes one. */
+    fun savesASong(request: Request) =
+        changes(request) && SAVED_SONG.matches(request.url.encodedPath)
 
     /**
      * Runs on the connection that a request is sent on, so a failure here is a lost answer.
