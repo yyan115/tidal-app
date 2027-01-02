@@ -93,7 +93,7 @@ class DownloadNetworkRuleTest {
     // Fixes: Downloads set to Wi-Fi only going on over mobile data
     // Fixes: Waiting downloads failing one after another while there is no network
     @Test fun theDownloadsStopWithTheWifiAndGoOnWithIt() = runBlocking {
-        assertEquals("The emulator uses its Wi-Fi", RealNetwork.WIFI, network.kind)
+        network.joinTheWifi()
         // The server holds the second segment, so the first song runs until the Wi-Fi is gone.
         tidal.hold = "seg2"
         val run = async(Dispatchers.IO) { run() }
@@ -136,7 +136,7 @@ class DownloadNetworkRuleTest {
 
     // The job runs in the real WorkManager, which counts its starts.
     @Test fun aSecondLossOfTheWifiCostsNoLongerWaitThanTheFirst() {
-        assertEquals("The emulator uses its Wi-Fi", RealNetwork.WIFI, network.kind)
+        network.joinTheWifi()
         // The server holds the second segment, so the first song runs whenever it can.
         tidal.hold = "seg2"
         try {
