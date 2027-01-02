@@ -568,10 +568,11 @@ def counted_seconds(entry: str, heavy: bool) -> int:
     return times_of(UNIT_TEST_TIMES).get(entry, guessed_seconds(entry, heavy))
 
 
-def unit_parts(seconds: dict[str, float], budget: float) -> list[list[str]]:
+def unit_parts(seconds: dict[str, float], budget: float, apart: bool = False) -> list[list[str]]:
     """The unit tests in parts of the budget of seconds at the most. A test whose runs take longer is shared by several parts. A part holds one share
     at the most, because the report names the cases of a share after their method alone, and whole tests fill the room that a share leaves, the longest
-    first. The other tests are divided as chunks does."""
+    first. The other tests are divided as chunks does. With apart they fill the parts in the same way instead, which needs fewer parts and lets the
+    tests of a class run in several of them."""
     whole = {entry: value for entry, value in seconds.items() if value <= budget}
     parts, room = [], []
     for entry, value in sorted(seconds.items()):
@@ -584,16 +585,21 @@ def unit_parts(seconds: dict[str, float], budget: float) -> list[list[str]]:
         if index is not None:
             room[index] -= whole.pop(entry)
             parts[index].append(entry)
+        elif apart:
+            room.append(budget - whole.pop(entry))
+            parts.append([entry])
     return chunks(sorted(whole), whole, budget) + parts
 
 
 def fitting_unit_parts(seconds: dict[str, float]) -> list[list[str]]:
-    """The unit tests in parts of UNIT_SECONDS_PER_PART, or in longer ones when a run may not have so many parts."""
+    """The unit tests in parts of UNIT_SECONDS_PER_PART, or in longer ones when a run may not have so many parts. When the longest are still too many,
+    the tests of a class are no longer kept together."""
     for budget in range(UNIT_SECONDS_PER_PART, UNIT_SECONDS_PER_LONG_PART, 10):
         parts = unit_parts(seconds, budget)
         if len(parts) <= MAX_PARTS:
             return parts
-    return unit_parts(seconds, UNIT_SECONDS_PER_LONG_PART)
+    parts = unit_parts(seconds, UNIT_SECONDS_PER_LONG_PART)
+    return parts if len(parts) <= MAX_PARTS else unit_parts(seconds, UNIT_SECONDS_PER_LONG_PART, apart=True)
 
 
 def counted_device_seconds(name: str) -> int:
