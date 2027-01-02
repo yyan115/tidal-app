@@ -66,6 +66,8 @@ class DownloadRunTest {
     @After fun removeTheFiles() {
         tidal.slow = null
         tidal.hold = null
+        // Waits until no song has its turn, so every file that is saved is found.
+        queue.clear()
         songs.forEach { song ->
             app.library.get(song.id)?.localUri?.let {
                 val _ = app.downloadFiles.delete(Uri.parse(it))

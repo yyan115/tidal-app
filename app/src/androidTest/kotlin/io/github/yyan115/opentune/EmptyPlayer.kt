@@ -1,17 +1,12 @@
 package io.github.yyan115.opentune
 
-import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.playback.PlaybackCommands
-import io.github.yyan115.opentune.playback.PlaybackService
-import java.util.concurrent.TimeUnit
 import org.junit.rules.ExternalResource
 
 /**
@@ -37,7 +32,9 @@ class EmptyPlayer : ExternalResource() {
     }
 
     /** Takes the queue out of the player and out of the store, and waits until both are empty. */
-    fun empty() {
+    fun empty() = Controllers().use(::empty)
+
+    private fun empty(controllers: Controllers) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         val saved = context.getSharedPreferences("playback", Context.MODE_PRIVATE)
@@ -45,11 +42,7 @@ class EmptyPlayer : ExternalResource() {
             runCatching { JsonCodec.decodeTracks(text).size }.getOrDefault(0)
         }
             ?: 0
-        fun connect() = MediaController.Builder(
-            context,
-            SessionToken(context, ComponentName(context, PlaybackService::class.java))
-        ).buildAsync().get(20, TimeUnit.SECONDS)
-        val player = connect()
+        val player = controllers.connect()
         var held = 0
         instrumentation.runOnMainSync {
             held = player.mediaItemCount
@@ -65,7 +58,7 @@ class EmptyPlayer : ExternalResource() {
         // still wait when the controller leaves. So this controller stays until another one reads
         // the player as the commands leave it.
         fun taken(): Boolean {
-            val other = connect()
+            val other = controllers.connect()
             var done = false
             instrumentation.runOnMainSync {
                 done = other.mediaItemCount == 0 && !other.playWhenReady &&
@@ -88,7 +81,6 @@ class EmptyPlayer : ExternalResource() {
         if (held == 0) saved.edit().remove("queue").commit()
         val end = System.currentTimeMillis() + 10_000
         while (savedTracks() > 0 && System.currentTimeMillis() < end) Thread.sleep(50)
-        instrumentation.runOnMainSync { player.release() }
         check(savedTracks() == 0) { "The saved queue of an earlier test is still there" }
     }
 

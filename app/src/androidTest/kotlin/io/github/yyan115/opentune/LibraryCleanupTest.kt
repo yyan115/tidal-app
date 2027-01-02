@@ -1,8 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.content.Context
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.data.UnsavedFiles
@@ -11,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -141,6 +144,42 @@ class LibraryCleanupTest {
             failure.message?.substringBefore(',')
         )
         assertEquals(before, rows("cloud_cache"))
+    }
+
+    @Test fun theRowsAndSettingsArePutBackWhenThePlayerCannotBeEmptied() {
+        val before = rows("cloud_cache")
+        val settings = app.settings.state.value
+        val failing = LibraryCleanup(leaveThePlayerEmpty = { error("No answer of the player") })
+        val failure = assertThrows(IllegalStateException::class.java) {
+            asATest(failing) {
+                app.library.cache("9", "favorites", "[4]")
+                app.settings.update { it.copy(offline = !it.offline) }
+            }
+        }
+        assertEquals("No answer of the player", failure.message)
+        assertEquals(before, rows("cloud_cache"))
+        assertEquals(settings, app.settings.state.value)
+    }
+
+    /** A service that ends late writes the saved queue after the rule has removed it. */
+    @Test fun aTestAfterWhichAQueueIsSavedAgainFailsAndNamesItsSongs() {
+        val playback = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
+        playback.edit().putString("queue", JsonCodec.encodeTracks(listOf(played))).commit()
+        val failure = assertThrows(AssertionError::class.java) {
+            asATest(LibraryCleanup(leaveThePlayerEmpty = {})) {
+                // The rule waits for the work of the app, so the queue is written before it looks.
+                val _ = app.background.launch {
+                    while ("queue" in playback.all) delay(10)
+                    val saved = playback.edit().putString(
+                        "queue",
+                        JsonCodec.encodeTracks(listOf(new))
+                    )
+                    saved.commit()
+                }
+            }
+        }
+        playback.edit().remove("queue").commit()
+        assertEquals("The test leaves a saved queue: [New]", failure.message)
     }
 
     @Test fun theNoteOfAFileWithoutASongGoesAndTheOneFromBeforeStays() {

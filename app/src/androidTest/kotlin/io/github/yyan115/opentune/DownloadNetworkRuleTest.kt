@@ -68,6 +68,8 @@ class DownloadNetworkRuleTest {
     }
 
     @After fun removeTheFiles() {
+        // No song is saved after this, so every file that is saved is found.
+        app.downloads.cancelAll()
         tidal.hold = null
         songs.forEach { song ->
             app.library.get(song.id)?.localUri?.let {

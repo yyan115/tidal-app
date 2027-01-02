@@ -43,8 +43,15 @@ class EmptyDownloadQueue : ExternalResource() {
 
     override fun after() {
         app.downloads.waitScale = 1.0
-        clear()
-        // Put back here, so that the queue is done with the change before the next test.
+        inTurn(
+            ::clear,
+            ::putBackTheSettings,
+            { (app.downloads.unsaved.entries() - notes).forEach(app.downloads.unsaved::saved) }
+        )
+    }
+
+    // Put back here, so that the queue is done with the change before the next test.
+    private fun putBackTheSettings() {
         found?.let { first ->
             changeSettings {
                 it.copy(
@@ -54,7 +61,6 @@ class EmptyDownloadQueue : ExternalResource() {
                 )
             }
         }
-        (app.downloads.unsaved.entries() - notes).forEach(app.downloads.unsaved::saved)
     }
 
     /**

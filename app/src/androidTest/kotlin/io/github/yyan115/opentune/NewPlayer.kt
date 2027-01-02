@@ -3,12 +3,9 @@ package io.github.yyan115.opentune
 import android.content.ComponentName
 import android.content.Intent
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
-import java.util.concurrent.TimeUnit
 import org.junit.rules.ExternalResource
 
 /**
@@ -22,12 +19,13 @@ import org.junit.rules.ExternalResource
  */
 @UnstableApi
 class NewPlayer : ExternalResource() {
-    override fun before() {
+    override fun before() = Controllers().use(::before)
+
+    private fun before(controllers: Controllers) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val app = instrumentation.targetContext.applicationContext as OpenTuneApp
         val service = ComponentName(app, PlaybackService::class.java)
-        val controller = MediaController.Builder(app, SessionToken(app, service)).buildAsync()
-            .get(SECONDS, TimeUnit.SECONDS)
+        val controller = controllers.connect()
         // Android can keep the session for some time after its service has ended, so a queue of one
         // song takes the place of the last one in it.
         val song = app.sources.unresolved(Track("local:before", "Before", "Before"))
