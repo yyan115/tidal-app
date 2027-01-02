@@ -1,6 +1,11 @@
 {
  "changes": [
   {
+   "branch": "dialogs-drawn-as-on-a-phone",
+   "screens": ["AppDialog", "MoveToFolderDialog", "NormalizationDialog", "OutputStopDialog", "TurnOffBitPerfectDialog", "TurnOnBitPerfectDialog"],
+   "reason": "The pictures draw a dialog with the width that Android gives it on a phone. The app is the same."
+  },
+  {
    "branch": "library-says-what-it-knows",
    "screens": ["LibraryScreen"],
    "reason": "The title of the saved tracks has no number while the library loads for the first time."
