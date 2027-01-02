@@ -1,12 +1,16 @@
 package io.github.yyan115.opentune.pictures
 
 import android.app.Application
+import android.content.res.Resources
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaLibraryService
@@ -168,6 +172,27 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
         shown.value = null
         compose.waitForIdle()
         shown.value = next
+        compose.waitForIdle()
+        narrowTheDialogs()
+    }
+
+    /**
+     * Android gives a dialog a width of its own, which is 320 dp on a phone. The window of
+     * Robolectric takes the width of the screen when the dialog has enough to show, so the lines
+     * of the dialog would break in other places than on a phone.
+     */
+    private fun narrowTheDialogs() {
+        val resources = Resources.getSystem()
+        val name = resources.getIdentifier("config_prefDialogWidth", "dimen", "android")
+        val widest = compose.activity.resources.getDimensionPixelSize(name)
+        val dialogs = compose.onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes()
+            .mapNotNull { (it.root as? ViewRootForTest)?.view?.parent as? DialogWindowProvider }
+        compose.runOnUiThread {
+            dialogs.map { it.window }.filter {
+                it.attributes.width == WindowManager.LayoutParams.WRAP_CONTENT &&
+                    it.decorView.width > widest
+            }.forEach { it.setLayout(widest, WindowManager.LayoutParams.WRAP_CONTENT) }
+        }
         compose.waitForIdle()
     }
 
