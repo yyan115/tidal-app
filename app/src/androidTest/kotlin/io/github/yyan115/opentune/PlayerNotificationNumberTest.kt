@@ -142,6 +142,7 @@ class PlayerNotificationNumberTest {
         play(songs[0])
         val first = notifications().single().key
         play(songs[1])
+        await("the notification of the second song") { oneNotificationOf("Number Walk 2") }
         assertEquals(first, notifications().single().key)
     }
 

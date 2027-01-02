@@ -99,9 +99,10 @@ class CarPickFaultTest {
         instrumentation.runOnMainSync { player.setMediaItem(app.sources.unresolved(song)) }
         val end = System.currentTimeMillis() + 20_000
         var queued = ""
+        // The player of the service is asked. A controller shows a song before the service has it.
         while (queued != song.id && System.currentTimeMillis() < end) {
             instrumentation.runOnMainSync {
-                queued = player.currentMediaItem?.mediaId.orEmpty()
+                queued = PlaybackService.openSession?.player?.currentMediaItem?.mediaId.orEmpty()
             }
             Thread.sleep(100)
         }
