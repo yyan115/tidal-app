@@ -4,13 +4,18 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.MotionDurationScale
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.ComposeUiTestConfig
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.ScreenMatrix.Row
 import io.github.yyan115.opentune.ui.MainViewModel
+import java.io.File
 import kotlin.time.Duration
 import org.junit.Assert.assertTrue
 import org.junit.AssumptionViolatedException
@@ -83,6 +88,27 @@ class ScreenMatrixTest(private val part: String) {
             InstrumentationRegistry.getArguments().getString(name)?.toIntOrNull() ?: default
     }
 
+    /**
+     * The build machine has no bars of the system and no camera in the screen, so every window of
+     * the phone is told that it has none either.
+     */
+    private fun withoutBars(tree: List<SemanticsNode>) {
+        compose.runOnUiThread {
+            for (view in tree.mapNotNull { (it.root as? ViewRootForTest)?.view }) {
+                ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.CONSUMED)
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    /** Keeps the places of the elements for scripts/compare_screens.py. */
+    private fun keep(places: List<String>) {
+        val folder = checkNotNull(
+            InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        ) { "The runner names no folder for the places" }
+        File(folder, "places-$part.tsv").writeText(places.joinToString("\n", postfix = "\n"))
+    }
+
     @Test fun everyScreenInEveryStateKeepsTheRulesOnEverySetting() {
         val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         // The three device jobs of the CI each run a third of the rows, and together they run all
@@ -90,9 +116,13 @@ class ScreenMatrixTest(private val part: String) {
         val stride = argument("matrixStride", 1)
         val offset = argument("matrixOffset", 0)
         display.noPopUps()
+        val measured = InstrumentationRegistry.getArguments().getString("measuredScreen")
         // A display that lies on its side shows the screens on their side as well.
         val turned = display.quarters() % 2 != 0
-        val rows = ScreenMatrix.rows(argument("matrixStrength", 2), turned)
+        val rows = ScreenMatrix.rows(argument("matrixStrength", 2), turned).filter {
+            measured == null || it.size.name == measured
+        }
+        val places = mutableListOf<String>()
         val failures = mutableListOf<String>()
         var renders = 0
         var saved = 0
@@ -112,7 +142,12 @@ class ScreenMatrixTest(private val part: String) {
                 // The first read of the layout rules waits until the screen is at rest.
                 shown.value = Shown(case, row, renders)
                 try {
+                    if (measured != null) withoutBars(LayoutRules.tree(compose))
                     val tree = LayoutRules.tree(compose)
+                    if (measured != null) {
+                        places += ScreenPlaces.title(case, row)
+                        places += ScreenPlaces.of(tree, compose.density.density)
+                    }
                     val layout = LayoutRules.problems(compose, case.screen, tree) +
                         NothingThere.problems(compose, case, tree)
                     val name = "matrix-${case.screen}-${case.state}-$renders".replace(' ', '-')
@@ -143,6 +178,7 @@ class ScreenMatrixTest(private val part: String) {
                 }
             }
         }
+        if (measured != null) keep(places)
         android.util.Log.i(
             "ScreenMatrix",
             "$renders renders in ${(System.currentTimeMillis() - started) / 1000} s, " +

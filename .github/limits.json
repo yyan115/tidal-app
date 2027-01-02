@@ -431,6 +431,12 @@
   "direction": "down"
  },
  {
+  "name": "Elements that may stand elsewhere on the build machine than on a phone",
+  "file": "scripts/screen_differences.tsv",
+  "pattern": "^# rows\\t(\\d+)$",
+  "direction": "down"
+ },
+ {
   "name": "Share of a limit that a job of the device tests of the nightly run may be planned with, in percent",
   "file": "scripts/test_nightly_jobs.py",
   "pattern": "^    PLANNED_PERCENT = (\\d+)$",

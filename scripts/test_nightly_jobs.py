@@ -418,7 +418,8 @@ class MonkeyJobs(unittest.TestCase):
 
     def test_no_action_is_new_and_every_action_is_pinned_by_its_commit(self):
         known = {step["uses"].split("@")[0] for job in nightly()["jobs"].values() for step in job.get("steps", []) if "uses" in step and not step["uses"].startswith("./")}
-        self.assertEqual({"actions/checkout", "actions/setup-java", "gradle/actions/setup-gradle", "actions/upload-artifact"}, known)
+        self.assertEqual({"actions/checkout", "actions/setup-java", "gradle/actions/setup-gradle", "actions/upload-artifact",
+                          "actions/download-artifact"}, known)
         for line in NIGHTLY.read_text(encoding="utf-8").splitlines():
             if re.match(r"\s+- uses: ", line) and "uses: ./" not in line:
                 self.assertRegex(line, r"uses: [\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$", line)
