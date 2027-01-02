@@ -43,7 +43,8 @@ object AppThreads {
             val busy = busy()
             free = if (busy.isEmpty()) free + 1 else 0
             if (free == LOOKS) return true
-            if (System.nanoTime() > end) {
+            // A look that found nothing at work is no reason to give up after a stop of the phone.
+            if (busy.isNotEmpty() && System.nanoTime() > end) {
                 Log.w("AppThreads", "Threads of the app are still at work: $busy")
                 return false
             }

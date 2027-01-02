@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isRoot
@@ -78,6 +77,7 @@ class PlayerLayoutTest {
             model.state.value.local.any { it.id == track.id } &&
                 model.state.value.local.any { it.id == next.id }
         }
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(track, next)) }
         compose.waitUntil(30_000) { model.state.value.playback.track != null }
         // The song lasts thirty seconds, and on a slow device the test lasts longer. A paused song
@@ -240,9 +240,7 @@ class PlayerLayoutTest {
                 failures +=
                     "${screen.name}: the title overlaps or hides behind the controls (title ${layout.heading}, controls start at ${layout.transportTop}, screen ${layout.screenHeight})"
             }
-            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(
-                android.view.KeyEvent.KEYCODE_BACK
-            )
+            val _ = KeyToTheWindow.backFromTheTopWindow(Back.Key)
             pollUntil("the player to close") { !playerOpen() }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
@@ -343,7 +341,7 @@ class PlayerLayoutTest {
 
     private fun screenshot(name: String) {
         compose.waitForIdle()
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
+        val _ = QuietScreen.settle(250, 5_000)
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (
             output?.let(::File)
@@ -352,7 +350,7 @@ class PlayerLayoutTest {
         // Some system versions return no screenshot while a window changes, so the view hierarchy
         // is the fallback.
         val bitmap = DisplayPicture.asItIs()
-            ?: runCatching { compose.onRoot().captureToImage().asAndroidBitmap() }.getOrNull()
+            ?: runCatching { compose.onRoot().picture().asAndroidBitmap() }.getOrNull()
             ?: return
         File(directory, "$name.png").outputStream().use {
             bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
