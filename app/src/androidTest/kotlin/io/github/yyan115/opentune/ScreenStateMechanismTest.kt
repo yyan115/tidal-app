@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,7 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.ui.rememberKeptScreens
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,7 +41,10 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class ScreenStateMechanismTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule(order = -2)
+    val display = DisplaySettings()
+
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val heights = listOf(48, 72, 56, 96, 64)
 
@@ -67,6 +72,26 @@ class ScreenStateMechanismTest {
     @Composable
     private fun Stack(key: String, onStack: Set<String>, screen: @Composable (String) -> Unit) {
         rememberKeptScreens(onStack).Show(key) { screen(key) }
+    }
+
+    /**
+     * Android 16 gives an emulator the colours of the system a minute or two after its start and
+     * builds every activity anew then, and the empty activity of a test would lose its content.
+     * The manifest of the debug app has it take the change itself.
+     */
+    @Test fun aChangeOfTheResourcesOfTheSystemKeepsTheContentOfATest() {
+        val overlays = ScreenOverride.shell("cmd overlay list android")
+        assumeTrue(
+            "This Android has no overlay that changes only resources",
+            "] ${DisplaySettings.RESOURCES}" in overlays
+        )
+        val screen = compose.activity
+        var told = false
+        compose.runOnUiThread { screen.addOnConfigurationChangedListener { told = true } }
+        compose.setContent { Text("Content") }
+        display.otherResources()
+        compose.waitUntil(20_000) { told || screen.isDestroyed }
+        val _ = compose.onNodeWithText("Content").assertIsDisplayed()
     }
 
     @Test fun aListInTheMiddleKeepsItsPlaceWhileAnotherScreenIsOverIt() {
