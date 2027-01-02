@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,26 +33,66 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.R
 import io.github.yyan115.opentune.data.Settings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The typed token of the dialog, in memory only, for as long as the screen of the app lasts. */
+class TypedToken : ViewModel() {
+    private var text: String? = null
+    private var number = 0
+
+    /** The number for a dialog that is opened anew. */
+    fun next() = number + 1
+
+    /** What the field of the dialog with the number [dialog] held, or null for a new dialog. */
+    fun textOf(dialog: Int) = text.takeIf { number == dialog }
+
+    fun keep(dialog: Int, typed: String) {
+        number = dialog
+        text = typed
+    }
+
+    fun forget() {
+        text = null
+    }
+}
 
 @UnstableApi
 @Composable
 fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
     var enabled by rememberSaveable { mutableStateOf(settings.scrobble) }
     var server by rememberSaveable { mutableStateOf(settings.scrobbleServer) }
-    // rememberTextFieldState would write the token into the saved state of the screen.
-    val tokenField = remember { TextFieldState(vm.scrobbleToken()) }
+    // rememberTextFieldState would write the token into the saved state of the screen. What is
+    // typed stays in memory while the screen is built again, so that it stays with its server.
+    // After the end of the app the stored token is shown only beside its own server.
+    val typed = viewModel<TypedToken>()
+    // A dialog that is built again keeps its number, and one that is opened anew gets the next.
+    val dialog = rememberSaveable { typed.next() }
+    val tokenField = remember {
+        TextFieldState(
+            typed.textOf(dialog)
+                ?: if (server == settings.scrobbleServer) vm.scrobbleToken() else ""
+        )
+    }
     val token = tokenField.text.toString()
+    SideEffect { typed.keep(dialog, token) }
+    val close = {
+        typed.forget()
+        onClose()
+    }
     var result by remember { mutableStateOf<String?>(null) }
     var checking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // The result belongs to the token that was checked.
     LaunchedEffect(token) { result = null }
     AppDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = close,
         title = { Text(stringResource(R.string.scrobble_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -122,12 +163,21 @@ fun ScrobbleDialog(settings: Settings, vm: MainViewModel, onClose: () -> Unit) {
         },
         confirmButton = {
             DialogConfirm(onClick = {
-                val kept = vm.saveScrobbling(enabled && token.isNotBlank(), server, token)
-                if (kept == null) onClose() else result = kept
+                fun keep() = vm.saveScrobbling(enabled && token.isNotBlank(), server, token)
+                fun answer(kept: String?) {
+                    if (kept == null) close() else result = kept
+                }
+                // The listens of a login that waits leave the library first, and another change
+                // can hold the library for long.
+                if (vm.app.sessions.loginHeld) {
+                    scope.launch { answer(withContext(Dispatchers.IO) { keep() }) }
+                } else {
+                    answer(keep())
+                }
             }) { Text(stringResource(R.string.action_save)) }
         },
         dismissButton = {
-            DialogDismiss(onClick = onClose) { Text(stringResource(R.string.action_cancel)) }
+            DialogDismiss(onClick = close) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 }

@@ -85,12 +85,13 @@ class Scrobbler(private val app: OpenTuneApp) {
     /**
      * What keeps these settings from being saved, as the text for the dialog, or null. An address
      * or a token that nothing can be sent with is not taken. Scrobbling can still be switched
-     * off with both as they were.
+     * off with both as they were, and the token can be removed.
      */
     fun refusal(enabled: Boolean, server: String, token: String): Int? {
-        val asBefore = server == app.settings.state.value.scrobbleServer &&
-            token == app.sessions.scrobbleToken().orEmpty()
-        if (!enabled && asBefore) return null
+        // Nothing is ever sent without a token, so it can be removed whatever the address says.
+        val sameServer = server == app.settings.state.value.scrobbleServer
+        val asBefore = token == app.sessions.scrobbleToken().orEmpty()
+        if (!enabled && sameServer && (asBefore || token.isEmpty())) return null
         return when {
             !canReach(server) -> R.string.error_scrobble_address_invalid
             !ListenBrainzClient.canSend(token) -> R.string.error_scrobble_token_rejected
