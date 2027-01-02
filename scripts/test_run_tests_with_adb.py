@@ -57,6 +57,7 @@ case "$*" in
   "shell pidof com.android.systemui") if [ -f "$folder/crashing" ]; then date +%s%N; else echo 712; fi ;;
   "shell echo alive") if [ -f "$folder/still" ]; then sleep 30; fi; if gone; then echo "error: device offline"; exit 1; fi; echo alive ;;
   "shell cat /proc/stat") looks=$(($(cat "$folder/looks" 2> /dev/null || echo 0) + 1)); echo "$looks" > "$folder/looks"; sed -n "${looks}p" "$folder/stat" 2> /dev/null ;;
+  "shell am wait-for-broadcast-idle") [ ! -f "$folder/busy" ] || exec sleep "$(cat "$folder/busy")" ;;
   "shell cat /proc/uptime") if gone || [ -f "$folder/still" ]; then echo "error: device offline"; exit 1; fi; echo "215.31 400.02" ;;
   get-state) if gone; then echo "error: device offline"; exit 1; fi; echo device ;;
   push*) cp "$2" "$folder/pushed" ;;
@@ -221,7 +222,7 @@ class RunTestsWithAdb(WithAdb):
         order = [call.split(" -e ")[0] for call in self.calls() if call.startswith(("install", "uninstall", "shell am"))]
         removed = ["uninstall io.github.yyan115.opentune.debug", "uninstall io.github.yyan115.opentune.debug.test", "shell am clear-debug-app"]
         self.assertEqual([*removed, "install -t app/build/outputs/apk/debug/app-debug.apk", "install -t -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
-                          "shell am set-debug-app io.github.yyan115.opentune.debug", "shell am instrument -r -w", *removed], order)
+                          "shell am set-debug-app io.github.yyan115.opentune.debug", "shell am wait-for-broadcast-idle", "shell am instrument -r -w", *removed], order)
 
     def test_the_app_is_marked_as_debugged_from_android_15_on(self):
         for version, marked in (("29", False), ("34", False), ("35", True), ("37", True)):
@@ -309,6 +310,23 @@ class RunTestsWithAdb(WithAdb):
             used, rest = used + 2 * percent, rest + 2 * (100 - percent)
             lines.append(f"cpu  {used} 0 40 {rest} 0 0 0 0 0 0\n")
         (self.root / "stat").write_text("".join(lines))
+
+    def test_the_tests_wait_until_android_has_delivered_its_broadcasts(self):
+        (self.root / "busy").write_text("2")
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertRegex(done.stdout, r"Waited \d+ seconds until Android had delivered its broadcasts\.")
+        calls = self.calls()
+        waited = next(number for number, call in enumerate(calls) if "wait-for-broadcast-idle" in call)
+        self.assertLess(waited, next(number for number, call in enumerate(calls) if "am instrument" in call))
+
+    def test_the_wait_for_the_broadcasts_has_a_limit_and_the_tests_run_then(self):
+        (self.root / "busy").write_text("30")
+        self.env["BROADCAST_SECONDS"] = "1"
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("::warning::Android did not deliver its broadcasts within 1 seconds.", done.stdout)
+        self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
 
     def test_the_tests_wait_until_the_device_is_at_rest(self):
         self.readings(95, 20, 20, 60, 30, 10, 25, 90)
