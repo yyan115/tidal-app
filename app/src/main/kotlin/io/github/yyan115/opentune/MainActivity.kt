@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +57,10 @@ class MainActivity : ComponentActivity() {
         const val ACTION_PLAYER = "io.github.yyan115.opentune.action.PLAYER"
         private const val PLAYER_WAIT_MS = 2_000L
         private const val WAITING_LINK = "waiting_link"
+
+        /** The longest that the drawing waits for the player, which a test can make longer. */
+        @VisibleForTesting
+        internal var playerWaitMs = PLAYER_WAIT_MS
     }
 
     override fun onStart() {
@@ -266,7 +271,7 @@ class MainActivity : ComponentActivity() {
         // The tap is taken once. The activity keeps what it was started as.
         if (incoming.action == ACTION_PLAYER) {
             incomingPlayer = true
-            drawnAgainBy = android.os.SystemClock.uptimeMillis() + PLAYER_WAIT_MS
+            drawnAgainBy = android.os.SystemClock.uptimeMillis() + playerWaitMs
             incoming.setAction(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         }
         setIntent(incoming)
@@ -277,7 +282,7 @@ class MainActivity : ComponentActivity() {
     /**
      * Holds the drawing while a tap on the player notification waits for the player, so that the
      * app opens with the full player and shows no other screen first. The player answers within a
-     * few frames. One that does not answer in [PLAYER_WAIT_MS] leaves the app where it was.
+     * few frames. One that does not answer in [playerWaitMs] leaves the app where it was.
      */
     private fun holdDrawingForThePlayer() {
         findViewById<android.view.View>(
