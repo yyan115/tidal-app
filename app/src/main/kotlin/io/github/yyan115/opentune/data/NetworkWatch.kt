@@ -22,6 +22,10 @@ class NetworkWatch(private val context: Context, private val log: DebugLog) :
     private var told = false
     private var capabilities: NetworkCapabilities? = null
 
+    /** What Android has told last of the network, or null when it told of none. */
+    val last: NetworkCapabilities?
+        @Synchronized get() = capabilities
+
     /** Whether Android blocks the network for the app, as it does to save power. */
     var blocked = false
         @Synchronized get

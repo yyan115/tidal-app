@@ -155,7 +155,7 @@ class AudioSources(private val app: OpenTuneApp) {
      */
     fun wifi(): Boolean {
         val manager = app.getSystemService(ConnectivityManager::class.java)
-        return manager.getNetworkCapabilities(
+        return manager.capabilitiesOf(
             manager.activeNetwork
         )?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
     }
