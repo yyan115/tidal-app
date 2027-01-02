@@ -30,6 +30,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -45,22 +46,24 @@ class PlayerLayoutTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    // The songs are in the library before the screen starts, so that its first reading has them.
+    @get:Rule(order = -1)
+    val songs = object : ExternalResource() {
+        override fun before() = saveTheSongs()
+    }
+
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var model: MainViewModel
     private lateinit var track: Track
     private lateinit var next: Track
 
-    @Before fun playOneTrack() {
-        val app = compose.activity.application as OpenTuneApp
-        model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
-        compose.runOnIdle {
-            model.clearQueue()
-            model.settings { it.copy(offline = false, welcomeDone = true, visualizer = false) }
-        }
+    private fun saveTheSongs() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val app = instrumentation.targetContext.applicationContext as OpenTuneApp
         val file = File(app.filesDir, "layout-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
+        instrumentation.context.assets.open("night-walk.flac")
+            .use { input -> file.outputStream().use(input::copyTo) }
         track = Track(
             "local:layout-test",
             "Layout Check",
@@ -73,6 +76,14 @@ class PlayerLayoutTest {
         next = track.copy(id = "local:layout-next", title = "Layout Next")
         app.library.save(track)
         app.library.save(next)
+    }
+
+    @Before fun playOneTrack() {
+        model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+        compose.runOnIdle {
+            model.clearQueue()
+            model.settings { it.copy(offline = false, welcomeDone = true, visualizer = false) }
+        }
         compose.waitUntil(10_000) {
             model.state.value.local.any { it.id == track.id } &&
                 model.state.value.local.any { it.id == next.id }

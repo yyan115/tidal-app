@@ -1156,6 +1156,7 @@ core:io.github.yyan115.opentune.core.TokenRenewalOutageTest#anAnswerThatSaysTheG
 core:io.github.yyan115.opentune.core.TryEachTest#aCaseThatFailsFailsTheTestAndNamesTheNumberOfTheCases	3
 core:io.github.yyan115.opentune.core.TryEachTest#eachThreadHasAStandInOfItsOwn	4
 core:io.github.yyan115.opentune.core.TryEachTest#severalThreadsTryTheCasesOfOneThread	2
+core:io.github.yyan115.opentune.core.TwoHeartsConnectionTest#theConnectionOfASavedSongIsKeptForFiveSeconds	251
 core:io.github.yyan115.opentune.core.faults.AccountAnswerCutTest#anAccountAnswerThatTheConnectionCutIsALostConnectionWhereverItIsCut	3
 core:io.github.yyan115.opentune.core.faults.CutBodiesTest#aDownloadThatIsCutAtAnyLengthLeavesTheStartOfTheSong	2
 core:io.github.yyan115.opentune.core.faults.CutBodiesTest#everyRequestOfTheScrobblingServerEndsTheSameWayAtEveryLength	2

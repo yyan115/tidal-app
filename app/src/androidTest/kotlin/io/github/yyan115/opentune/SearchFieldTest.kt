@@ -41,10 +41,11 @@ class SearchFieldTest {
     @get:Rule(order = -3)
     val cleanup = LibraryCleanup()
 
-    @get:Rule(order = -2)
-    val keyboard = ClosedKeyboard()
-
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    // Inside the rule of the screen, so that the keyboard closes while the screen is there.
+    @get:Rule(order = 1)
+    val keyboard = ClosedKeyboard()
 
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val songs = Fixtures.tracks(12, onDevice = 12)
