@@ -173,13 +173,17 @@ class LongPlayTest {
                 model.play(songs, 0, "", shuffle = false)
             }
             var nextReading = 0L
+            val stops = mutableListOf<LongPlayRules.Stop>()
             while (elapsed() < runMs && problems.isEmpty()) {
                 if (elapsed() >= nextReading) {
                     measure.read(elapsed())
                     nextReading += READING_MS
                 }
+                val asleep = elapsed()
                 Thread.sleep(500)
-                problems += breakSoFar(observer, elapsed(), songMs)
+                // A pause that ends this late was a stop of the phone, and the player stood too.
+                if (elapsed() - asleep > 750) stops += LongPlayRules.Stop(asleep + 500, elapsed())
+                problems += breakSoFar(observer, elapsed(), songMs, stops)
             }
             measure.read(elapsed())
             val fewest = runMs / (songMs + LongPlayRules.MAX_SILENCE_MS) - 1
@@ -212,13 +216,19 @@ class LongPlayTest {
     }
 
     /** The rules that a run breaks while it goes on, so that a broken run ends at once. */
-    private fun breakSoFar(observer: Observer, now: Long, songMs: Long): List<String> {
+    private fun breakSoFar(
+        observer: Observer,
+        now: Long,
+        songMs: Long,
+        stops: List<LongPlayRules.Stop>
+    ): List<String> {
         val since = observer.silentSince
         val ongoing = if (since >= 0) listOf(LongPlayRules.Silence(since, now)) else emptyList()
         val deaf = "No sound was played in the first minute"
-        val order = LongPlayRules.songs(observer.changes.toList(), songMs, observer.firstSoundMs)
+        val order =
+            LongPlayRules.songs(observer.changes.toList(), songMs, observer.firstSoundMs, stops)
         return order.take(1) +
-            LongPlayRules.silences(observer.silences.toList() + ongoing).take(1) +
+            LongPlayRules.silences(observer.silences.toList() + ongoing, stops).take(1) +
             observer.errors.take(1).map { "The player reported the error $it" } +
             listOfNotNull(deaf.takeIf { observer.firstSoundMs < 0 && now > FIRST_SOUND_MS })
     }

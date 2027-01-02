@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import io.github.yyan115.opentune.LongPlayRules.Change
 import io.github.yyan115.opentune.LongPlayRules.Silence
+import io.github.yyan115.opentune.LongPlayRules.Stop
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -65,6 +66,35 @@ class LongPlayRulesTest {
             listOf("Song 2", "Song 4"),
             broken.map { it.substringBefore(" played").substringBefore(" was") }
         )
+    }
+
+    @Test fun aStopOfThePhoneIsNeitherTimeOfASongNorSilence() {
+        // The phone stands for 3 s in the second song, which ends that much later.
+        val stop = listOf(Stop(first + song + 5_000, first + song + 8_000))
+        val later = listOf(end(0), end(1, shift = 3_000), end(2, shift = 3_000))
+        assertEquals(emptyList<String>(), LongPlayRules.songs(later, song, first, stop))
+        assertEquals(1, LongPlayRules.songs(later, song, first).size)
+        // A stop in another song excuses nothing.
+        val elsewhere = listOf(Stop(first + 5_000, first + 8_000))
+        assertEquals(1, LongPlayRules.songs(later, song, first, elsewhere).size)
+        // The phone stands while the first song ends, and its report comes 3 s late. The first
+        // song then seems 3 s long, and the second one, which ends in time, 3 s short.
+        val held = listOf(Stop(first + song, first + song + 3_000))
+        val changes = listOf(end(0, shift = 3_000), end(1))
+        assertEquals(emptyList<String>(), LongPlayRules.songs(changes, song, first, held))
+        assertEquals(
+            listOf("Song 1", "Song 2"),
+            LongPlayRules.songs(changes, song, first).map {
+                it.substringBefore(" played")
+            }
+        )
+        val silence = listOf(Silence(10_000, 13_000))
+        assertEquals(
+            emptyList<String>(),
+            LongPlayRules.silences(silence, listOf(Stop(10_500, 12_600)))
+        )
+        assertEquals(1, LongPlayRules.silences(silence, listOf(Stop(10_500, 11_500))).size)
+        assertEquals(1, LongPlayRules.silences(silence).size)
     }
 
     @Test fun aSilenceOfOneSecondKeepsTheRuleAndALongerOneBreaksIt() {
