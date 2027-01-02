@@ -19,9 +19,13 @@ import kotlinx.coroutines.launch
  * back, the read never ends before the picture. The picture that [change] draws after it shows
  * every time whether the screen depends on it.
  *
- * [idle] runs what waits on the main thread and brings the screen to rest.
+ * [idle] runs what waits on the main thread and brings the screen to rest. A call fails when not
+ * every thread comes within [limitSeconds], and then the threads that came go on.
  */
-internal class BackgroundWork(private val idle: () -> Unit) {
+internal class BackgroundWork(
+    private val idle: () -> Unit,
+    var limitSeconds: Long = LIMIT_SECONDS
+) {
     private val scope = CoroutineScope(SupervisorJob())
     private var gate = CountDownLatch(0)
 
@@ -71,17 +75,23 @@ internal class BackgroundWork(private val idle: () -> Unit) {
             Dispatchers.Default to maxOf(2, processors)
         )
         val taken = CountDownLatch(threads.values.sum())
-        for ((dispatcher, count) in threads) {
-            repeat(count) {
-                scope.launch(dispatcher) {
-                    taken.countDown()
-                    taken.await()
-                    then()
+        try {
+            for ((dispatcher, count) in threads) {
+                repeat(count) {
+                    scope.launch(dispatcher) {
+                        taken.countDown()
+                        taken.await()
+                        then()
+                    }
                 }
             }
-        }
-        check(taken.await(LIMIT_SECONDS, TimeUnit.SECONDS)) {
-            "Work of the app in the background did not end in $LIMIT_SECONDS seconds"
+            check(taken.await(limitSeconds, TimeUnit.SECONDS)) {
+                "Work of the app in the background did not end in $limitSeconds seconds"
+            }
+        } finally {
+            // Threads that wait for one that does not come would wait for ever, and every later
+            // test of the process would fail at its start, because they count as work of the app.
+            while (taken.count > 0) taken.countDown()
         }
     }
 
