@@ -36,7 +36,7 @@ printf '%s\n' "hw.cpu.ncore=${EMULATOR_CORES:-2}" hw.ramSize=2048M disk.dataPart
 # of the app waited up to three times as long for a processor as it ran. Without that feature Android puts the windows together itself with OpenGL and waits without
 # asking. The tests take a fifth less time, and their pictures do not change, because Android always draws a picture of the screen for a test itself.
 adb start-server > /dev/null 2>&1
-nohup "$sdk/emulator/emulator" -avd test -port 5554 -no-window -gpu swiftshader_indirect -feature -HostComposition -no-snapshot -noaudio -no-boot-anim -camera-back none -no-metrics "${clock[@]}" \
+nohup "$sdk/emulator/emulator" -avd test -port 5554 -show-kernel -no-window -gpu swiftshader_indirect -feature -HostComposition -no-snapshot -noaudio -no-boot-anim -camera-back none -no-metrics "${clock[@]}" \
   >> "$log" 2>&1 < /dev/null &
 emulator=$!
 began=$SECONDS

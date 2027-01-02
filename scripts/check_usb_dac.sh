@@ -19,18 +19,19 @@ trap '[ "$?" = 0 ] || [ -n "$running" ] || scripts/emulator_alive.sh' EXIT
 adb shell cmd notification set_dnd priority
 
 failed=0
-for answer in refuses plays; do
-  [ ! -f "$results/$answer/passed" ] || continue
+for turn in $(for i in {1..25}; do echo refuses-$i plays-$i; done); do
+  answer=${turn%-*}
+  [ ! -f "$results/$turn/passed" ] || continue
   scripts/usb_dac/install.sh "$built" "$answer"
   running=1
   code=0
   EARLIER_FAILURE=$failed python3 scripts/run_tests_with_adb.py class=io.github.yyan115.opentune.UsbDacPlaybackTest usbDac=$answer || code=$?
-  rm -rf "${results:?}/$answer"
-  mkdir -p "$results/$answer"
-  cp -r app/build/outputs/androidTest-results "$results/$answer/"
-  adb pull /data/local/tmp/usb-dac/played "$results/$answer/" > /dev/null || true
+  rm -rf "${results:?}/$turn"
+  mkdir -p "$results/$turn"
+  cp -r app/build/outputs/androidTest-results "$results/$turn/"
+  adb pull /data/local/tmp/usb-dac/played "$results/$turn/" > /dev/null || true
   # The device was lost, and the job starts it again.
   [ "$code" -ne 3 ] || exit 3
-  if [ "$code" -eq 0 ]; then touch "$results/$answer/passed"; else failed=1; fi
+  if [ "$code" -eq 0 ]; then touch "$results/$turn/passed"; else failed=1; fi
 done
 exit "$failed"

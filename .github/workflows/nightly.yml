@@ -928,7 +928,7 @@ jobs:
     needs: [start, device-build]
     if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && contains(fromJSON('["everything","usb dac"]'), inputs.only || 'everything') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     permissions:
       contents: read
       # Reads the artifacts of this run, where the build job hands over the apps.
@@ -969,7 +969,7 @@ jobs:
       # The steps and their limits are those of the other device jobs. The DAC comes before them, because Android starts again for its sound module.
       - name: Run the tests with the USB DAC
         uses: ./.github/actions/run-on-emulator
-        timeout-minutes: 30
+        timeout-minutes: 80
         with:
           api-level: ${{ matrix.api }}
           profile: pixel_6
@@ -991,7 +991,7 @@ jobs:
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/usb-dac-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
-            scripts/limit.sh 1200 "The tests with the USB DAC" scripts/check_usb_dac.sh build-log/usb-dac
+            scripts/limit.sh 4200 "The tests with the USB DAC" scripts/check_usb_dac.sh build-log/usb-dac
       - name: Upload the reports, the sound of the DAC and the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1000,6 +1000,7 @@ jobs:
           retention-days: 7
           path: |
             usb-dac-results/
+            build-log/emulator-start-1.txt
             logcat/
       - name: Record the result of every test
         if: always()

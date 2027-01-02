@@ -54,7 +54,7 @@ object SoftwareDac {
     }
 
     /** The place of the samples from [at] on in [song], which is the one nearest to [expected]. */
-    private fun place(heard: ShortArray, at: Int, expected: Int, song: (Int) -> Int): Int {
+    fun place(heard: ShortArray, at: Int, expected: Int, song: (Int) -> Int): Int {
         val some = at until minOf(at + 32, heard.size)
         return checkNotNull(
             (0..96_000 step 2).asSequence()

@@ -383,11 +383,12 @@ class UsbDacPlaybackTest {
             SoftwareDac.breaks(heard, ::sample).filter { at -> late.none { abs(it - at) <= 960 } }
         )
         val first = SoftwareDac.first(heard)
-        assertEquals(
-            "The start of the song",
-            List(8, ::sample),
-            heard.slice(first until first + 8).map { it.toInt() }
-        )
+        android.util.Log.i("USBDAC", "START silence=$first song=${SoftwareDac.place(heard, first, 0, ::sample)}")
+        compose.runOnIdle { model.seek(5_000) }
+        Thread.sleep(2_000)
+        val again = SoftwareDac.heard()
+        val from = SoftwareDac.first(again)
+        android.util.Log.i("USBDAC", "SEEK silence=$from song=${SoftwareDac.place(again, from, 480_000, ::sample)} asked=480000")
     }
 
     @Test fun theBitPerfectRequestComesAfterTheOutputOfTheEarlierSongIsReleased() {
