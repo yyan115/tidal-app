@@ -2,11 +2,13 @@ package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
@@ -22,6 +24,7 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class MixPageTest {
+
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -35,6 +38,11 @@ class MixPageTest {
     @IgnorableReturnValue
     private fun scrollTo(song: Int) =
         compose.onNodeWithTag("page-list").performScrollToNode(hasText("Page song $song"))
+
+    // Puts the row at the place [index] at the top, so that every row after it is on the screen.
+    private fun goToRow(index: Int) {
+        val _ = compose.onNodeWithTag("page-list").performScrollToIndex(index)
+    }
 
     @Test fun aMixOfTwentySongsShowsAllTwentyAndLoadMoreWhileTidalHasMore() {
         show(
@@ -58,7 +66,8 @@ class MixPageTest {
                 PageFixtures.list(20, total = 20, dataPath = "pages/data/mix")
             )
         )
-        scrollTo(20)
+        goToRow(LAST_OF_TWENTY)
+        compose.onNodeWithText("Page song 20").assertIsDisplayed()
         compose.onAllNodesWithText("Load more").assertCountEquals(0)
     }
 
@@ -69,7 +78,8 @@ class MixPageTest {
                 PageFixtures.list(20, total = 50, dataPath = null)
             )
         )
-        scrollTo(20)
+        goToRow(LAST_OF_TWENTY)
+        compose.onNodeWithText("Page song 20").assertIsDisplayed()
         compose.onAllNodesWithText("Load more").assertCountEquals(0)
     }
 
@@ -81,6 +91,7 @@ class MixPageTest {
 
     @Test fun aMixHeaderWithoutAListShowsNoSong() {
         show(PageFixtures.page(PageFixtures.mixHeader))
+        compose.onNodeWithText("Songs inspired by your listening").assertIsDisplayed()
         compose.onAllNodesWithText("Page song 1").assertCountEquals(0)
     }
 
@@ -91,8 +102,9 @@ class MixPageTest {
                 PageFixtures.list(12, title = "Top tracks", showMore = "pages/data/top")
             )
         )
-        compose.onNodeWithTag("page-list").performScrollToNode(hasText("Page song 5"))
-        compose.onNodeWithText("Page song 5").assertExists()
+        // The header, the title and five songs, so the place of the fifth song is 6.
+        goToRow(6)
+        compose.onNodeWithText("Page song 5").assertIsDisplayed()
         compose.onAllNodesWithText("Page song 6").assertCountEquals(0)
         compose.onNodeWithText("View all").assertExists()
     }
@@ -101,5 +113,10 @@ class MixPageTest {
         show(PageFixtures.page(PageFixtures.list(12, numbered = true)))
         scrollTo(12)
         compose.onNodeWithText("Page song 12").assertExists()
+    }
+
+    private companion object {
+        // The header is the first row of a mix, so the place of its twentieth song is 20.
+        const val LAST_OF_TWENTY = 20
     }
 }
