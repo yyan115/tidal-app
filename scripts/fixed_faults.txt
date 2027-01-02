@@ -3,323 +3,323 @@
 
 ## [Unreleased]
 
-0 minutes shown for a moment on a running sleep timer
-24-bit output staying off for good on a phone that failed its check once
-24-bit output switched off by a damaged or unreadable FLAC file
-24-bit songs sent as 16-bit on Bit-perfect USB output on some phones
-32-bit songs sent as 24-bit on Bit-perfect USB output
-64-bit floating-point files played with 16 bits
-Access to older files and folders lost after adding many files
-Action sent to the wrong TIDAL account after a quick sign-out and in
-Action sent to the wrong TIDAL account when another one signs in without a sign-out
-Add songs shown as empty while it loads or after a failed search
-Album left in a mixed order after shuffle is turned off
+0 minutes shown for a moment on a running sleep timer	Play queue, player, shuffle, autoplay and sleep timer going wrong
+24-bit output staying off for good on a phone that failed its check once	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+24-bit output switched off by a damaged or unreadable FLAC file	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+24-bit songs sent as 16-bit on Bit-perfect USB output on some phones	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+32-bit songs sent as 24-bit on Bit-perfect USB output	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+64-bit floating-point files played with 16 bits	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Access to older files and folders lost after adding many files	Songs on the device missing, not playing or outdated after files or folders changed
+Action sent to the wrong TIDAL account after a quick sign-out and in	Data of a previous TIDAL account shown or sent to the next one
+Action sent to the wrong TIDAL account when another one signs in without a sign-out	Data of a previous TIDAL account shown or sent to the next one
+Add songs shown as empty while it loads or after a failed search	Pages, lists and search results shown as empty, wrong or out of date
+Album left in a mixed order after shuffle is turned off	Play queue, player, shuffle, autoplay and sleep timer going wrong
 Android 11 freeze logged without what the app was doing
 Android settings opening after notifications were refused twice
-Another song playing after a tap on the top search result
-Another song removed, moved or played when the queue was touched right after Shuffle
-App closing after Cancel in the download notification with full storage
-App closing at a scan or a download when the library is unreadable
-App closing at every start after one entry of the download queue was damaged
-App closing at the start when the library cannot be read
-App closing on Check token when the pasted token holds a special character
-App closing when TIDAL sends an entry twice in a search or the credits
-Artist added twice after two quick taps on Follow
+Another song playing after a tap on the top search result	Pages, lists and search results shown as empty, wrong or out of date
+Another song removed, moved or played when the queue was touched right after Shuffle	Play queue, player, shuffle, autoplay and sleep timer going wrong
+App closing after Cancel in the download notification with full storage	Crashes and lost data, also with a damaged library or backup or a full storage
+App closing at a scan or a download when the library is unreadable	Crashes and lost data, also with a damaged library or backup or a full storage
+App closing at every start after one entry of the download queue was damaged	Crashes and lost data, also with a damaged library or backup or a full storage
+App closing at the start when the library cannot be read	Crashes and lost data, also with a damaged library or backup or a full storage
+App closing on Check token when the pasted token holds a special character	Crashes and lost data, also with a damaged library or backup or a full storage
+App closing when TIDAL sends an entry twice in a search or the credits	Crashes and lost data, also with a damaged library or backup or a full storage
+Artist added twice after two quick taps on Follow	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
 Artists and playlists sorted again at every step of a download
-Audio details saying Bit-perfect after the sound moved from the USB DAC to Bluetooth
-Audio details showing reduced for a 16-bit WAV file after a 24-bit song
-Autoplay and the saved queue not working when playback starts from a headset, a car or the widget
-Autoplay starting late while the screen is off
-Autoplay starting the music again after a pause at the end of the queue
-Avoid repeats list jumping back when the keyboard closes
-Backup blamed when a restore fails with full storage
-Backup holding only the newest 5,000 plays
-Battery used by the visualizer while its bars are not on the screen
-Bit-perfect USB output skipped after a switch from Bluetooth
-Bit-perfect USB output skipped after another app used the DAC
-Bit-perfect USB output skipped when Android does not report the DAC
-Black screen on Android 14 and 15 after reopening the app while a video moves into the small window
-Black screen on Android 16 after reopening the app while a video moves into the small window
-Buttons and centred lines that do not line up with large text
-Buttons under the camera at the top when the status bar ends above it
-Buttons under the system buttons and cut navigation labels with the phone on its side
+Audio details saying Bit-perfect after the sound moved from the USB DAC to Bluetooth	Pages, lists and search results shown as empty, wrong or out of date
+Audio details showing reduced for a 16-bit WAV file after a 24-bit song	Pages, lists and search results shown as empty, wrong or out of date
+Autoplay and the saved queue not working when playback starts from a headset, a car or the widget	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Autoplay starting late while the screen is off	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Autoplay starting the music again after a pause at the end of the queue	Music starting by itself or over another app after a lost connection or a pause
+Avoid repeats list jumping back when the keyboard closes	Pages, lists and search results shown as empty, wrong or out of date
+Backup blamed when a restore fails with full storage	Pages, lists and search results shown as empty, wrong or out of date
+Backup holding only the newest 5,000 plays	Crashes and lost data, also with a damaged library or backup or a full storage
+Battery used by the visualizer while its bars are not on the screen	High battery, memory, storage and mobile data use
+Bit-perfect USB output skipped after a switch from Bluetooth	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Bit-perfect USB output skipped after another app used the DAC	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Bit-perfect USB output skipped when Android does not report the DAC	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Black screen on Android 14 and 15 after reopening the app while a video moves into the small window	Music videos stopping, restarting or losing their controls
+Black screen on Android 16 after reopening the app while a video moves into the small window	Music videos stopping, restarting or losing their controls
+Buttons and centred lines that do not line up with large text	Cut words, hidden buttons and messages, and wrong screen reader labels
+Buttons under the camera at the top when the status bar ends above it	Cut words, hidden buttons and messages, and wrong screen reader labels
+Buttons under the system buttons and cut navigation labels with the phone on its side	Cut words, hidden buttons and messages, and wrong screen reader labels
 Cancel in the download notification answering late on Android 13 and earlier
-Change of a saved song lost while an earlier one was on its way to TIDAL
-Changed or half-written covers of own files staying wrong
-Changes made after reopening the app loading the whole library
-Changes to a playlist or to the files of the phone shown seconds late
-Choices of dialogs and the sleep timer out of reach on a low screen
-Controls of a music video disappearing while a screen reader is on
-Counts read wrong on phones in other languages
-Cover of an earlier song staying on the widget
-Cover of an older download fetched over mobile data with downloads set to Wi-Fi only
-Cover of every song loaded for the widget while no widget was on the home screen
+Change of a saved song lost while an earlier one was on its way to TIDAL	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Changed or half-written covers of own files staying wrong	Pages, lists and search results shown as empty, wrong or out of date
+Changes made after reopening the app loading the whole library	High battery, memory, storage and mobile data use
+Changes to a playlist or to the files of the phone shown seconds late	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Choices of dialogs and the sleep timer out of reach on a low screen	Cut words, hidden buttons and messages, and wrong screen reader labels
+Controls of a music video disappearing while a screen reader is on	Music videos stopping, restarting or losing their controls
+Counts read wrong on phones in other languages	Pages, lists and search results shown as empty, wrong or out of date
+Cover of an earlier song staying on the widget	Headset, car, widget and notification buttons doing nothing or showing the wrong state
+Cover of an older download fetched over mobile data with downloads set to Wi-Fi only	High battery, memory, storage and mobile data use
+Cover of every song loaded for the widget while no widget was on the home screen	High battery, memory, storage and mobile data use
 Covers loaded from other servers after restoring a backup
-Covers requested from TIDAL in offline mode
+Covers requested from TIDAL in offline mode	High battery, memory, storage and mobile data use
 Crash after a press of Play on a headset with no saved queue
-Crash at every start after restoring a backup with a very long text
-Crash on Check in the scrobbling settings
+Crash at every start after restoring a backup with a very long text	Crashes and lost data, also with a damaged library or backup or a full storage
+Crash on Check in the scrobbling settings	Crashes and lost data, also with a damaged library or backup or a full storage
 Crash on an answer with thousands of nested brackets
-Crash when a car or headset picks a song and its list cannot be read
-Crash when another app opens OpenTune with data that cannot be read
-Crash when restoring from a very large file
-Crash when the library cannot be changed, for example with full storage
-Credits asking to try again without a Retry button
-Credits of one song shown under another after a slow answer
-Cut song file left in a picked folder after an interrupted download
-Data of a TIDAL account left after a sign-out with a full storage
-Data of a TIDAL account left when the app ended during the sign-out
+Crash when a car or headset picks a song and its list cannot be read	Crashes and lost data, also with a damaged library or backup or a full storage
+Crash when another app opens OpenTune with data that cannot be read	Crashes and lost data, also with a damaged library or backup or a full storage
+Crash when restoring from a very large file	Crashes and lost data, also with a damaged library or backup or a full storage
+Crash when the library cannot be changed, for example with full storage	Crashes and lost data, also with a damaged library or backup or a full storage
+Credits asking to try again without a Retry button	Pages, lists and search results shown as empty, wrong or out of date
+Credits of one song shown under another after a slow answer	Pages, lists and search results shown as empty, wrong or out of date
+Cut song file left in a picked folder after an interrupted download	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Data of a TIDAL account left after a sign-out with a full storage	Data of a previous TIDAL account shown or sent to the next one
+Data of a TIDAL account left when the app ended during the sign-out	Data of a previous TIDAL account shown or sent to the next one
 Debug log saying that sound starts while the output is refused
 Disabled button brighter than a working one in the Obsidian theme
-Download button counting songs that are already on the device
-Download failing for good after the app was stopped while saving the part of a song
+Download button counting songs that are already on the device	Pages, lists and search results shown as empty, wrong or out of date
+Download failing for good after the app was stopped while saving the part of a song	Downloads lost, listed twice, saved without title and cover or left behind on the device
 Download failing too early when it was cancelled after some tries and queued again
-Download failing when it was interrupted at its last byte
-Download going on over mobile data after the switch to Wi-Fi only
-Download of a long list lost when its page was scrolled or left while it loaded
+Download failing when it was interrupted at its last byte	Downloads stopping or failing after a full storage, a lost connection or an ended session
+Download going on over mobile data after the switch to Wi-Fi only	High battery, memory, storage and mobile data use
+Download of a long list lost when its page was scrolled or left while it loaded	Crashes and lost data, also with a damaged library or backup or a full storage
 Download stopped and started again when another song was added at its start
-Downloaded playlists shown as empty in a car in offline mode
-Downloaded song listed twice after the app was stopped while saving it
-Downloads by artists such as .38 Special hidden in a chosen folder
-Downloads in High and Low quality without title, artist, album and cover
-Downloads lost after removing a music folder that is also the download folder
-Downloads marked as failed when the library has no room left
-Downloads on a memory card lost from the library when the card was away
-Downloads set to Wi-Fi only going on over mobile data
-Downloads still waiting after sign-out
-Empty line in the debug log at which TalkBack stopped
+Downloaded playlists shown as empty in a car in offline mode	Pages, lists and search results shown as empty, wrong or out of date
+Downloaded song listed twice after the app was stopped while saving it	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Downloads by artists such as .38 Special hidden in a chosen folder	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Downloads in High and Low quality without title, artist, album and cover	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Downloads lost after removing a music folder that is also the download folder	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Downloads marked as failed when the library has no room left	Downloads stopping or failing after a full storage, a lost connection or an ended session
+Downloads on a memory card lost from the library when the card was away	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Downloads set to Wi-Fi only going on over mobile data	High battery, memory, storage and mobile data use
+Downloads still waiting after sign-out	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Empty line in the debug log at which TalkBack stopped	Cut words, hidden buttons and messages, and wrong screen reader labels
 End of a song cut off when the phone returns no sound for the next one
-Endless wait for a very slow answer of TIDAL
-Endless wait for a very slow answer of the scrobbling server
+Endless wait for a very slow answer of TIDAL	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Endless wait for a very slow answer of the scrobbling server	ListenBrainz listens lost, sent after it was turned off or sent to another server
 Equalizer unavailable while another app uses it for all sound
-Error card staying after the connection returns
-Error message of a music video hidden behind the play button
-Error message of a music video over its title on a small phone on its side
-Every waiting download failing when the TIDAL session has ended
-Every waiting download failing when the storage is full
-FLAC files with very short blocks never starting
-Fade-in at the start of a song on Bit-perfect USB output
-Fade-in at the start of some MP3 and AAC songs on Bit-perfect USB output
-Failed downloads of the previous TIDAL account kept for the next
-Failed sign-in on the first screen without a message
-File of a folder shown as added individually while its details load
-File picked from the Audio list listed a second time
+Error card staying after the connection returns	Pages, lists and search results shown as empty, wrong or out of date
+Error message of a music video hidden behind the play button	Music videos stopping, restarting or losing their controls
+Error message of a music video over its title on a small phone on its side	Cut words, hidden buttons and messages, and wrong screen reader labels
+Every waiting download failing when the TIDAL session has ended	Downloads stopping or failing after a full storage, a lost connection or an ended session
+Every waiting download failing when the storage is full	Downloads stopping or failing after a full storage, a lost connection or an ended session
+FLAC files with very short blocks never starting	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Fade-in at the start of a song on Bit-perfect USB output	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Fade-in at the start of some MP3 and AAC songs on Bit-perfect USB output	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Failed downloads of the previous TIDAL account kept for the next	Data of a previous TIDAL account shown or sent to the next one
+Failed sign-in on the first screen without a message	Sign-in failing or asked for again, with a wrong message or none
+File of a folder shown as added individually while its details load	Pages, lists and search results shown as empty, wrong or out of date
+File picked from the Audio list listed a second time	Pages, lists and search results shown as empty, wrong or out of date
 First of two songs lost when they were added while a long list was prepared
-First press of Play after a finished queue staying silent
-First press of Play staying silent after an update when the queue had finished
+First press of Play after a finished queue staying silent	Play queue, player, shuffle, autoplay and sleep timer going wrong
+First press of Play staying silent after an update when the queue had finished	Play queue, player, shuffle, autoplay and sleep timer going wrong
 Flat twice in the equalizer list
-Follow and Save shown as not set while the library loads
-Format missing for a download that TIDAL sends as one file
-Freeze when AI content is switched off with thousands of songs in the play queue
-From the album above a song without an album
-Full Wi-Fi power held while songs on the phone play
-Full player opening by itself after the queue was cleared
-Full player that Back and its button could not close after a swipe up while it closed
+Follow and Save shown as not set while the library loads	Pages, lists and search results shown as empty, wrong or out of date
+Format missing for a download that TIDAL sends as one file	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Freeze when AI content is switched off with thousands of songs in the play queue	Freezes and slow loading with thousands of songs in the library or the play queue
+From the album above a song without an album	Pages, lists and search results shown as empty, wrong or out of date
+Full Wi-Fi power held while songs on the phone play	High battery, memory, storage and mobile data use
+Full player opening by itself after the queue was cleared	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Full player that Back and its button could not close after a swipe up while it closed	Play queue, player, shuffle, autoplay and sleep timer going wrong
 Gap or stop on Bit-perfect USB output after one missing answer of Android
-Half-typed name lost when a TIDAL link was opened
-Hearts given while signed out undone at the next sign-in
-Home loading without end after a sign-out while it loads
-Home not saying that a part of it failed to load
-Home of the previous TIDAL account shown to the next one
-Last cover staying on the widget beside "Nothing playing"
+Half-typed name lost when a TIDAL link was opened	Crashes and lost data, also with a damaged library or backup or a full storage
+Hearts given while signed out undone at the next sign-in	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Home loading without end after a sign-out while it loads	Pages, lists and search results shown as empty, wrong or out of date
+Home not saying that a part of it failed to load	Pages, lists and search results shown as empty, wrong or out of date
+Home of the previous TIDAL account shown to the next one	Data of a previous TIDAL account shown or sent to the next one
+Last cover staying on the widget beside "Nothing playing"	Headset, car, widget and notification buttons doing nothing or showing the wrong state
 Libraries and a list missing from the licences
-Library and playlist folders shown as empty when they could not load
-Library blocked after a scan that found thousands of songs gone
-Library change missing in a car and in offline mode after a restart
-Library deleted without a message when its file is damaged
-Library folder of the previous TIDAL account open after a change of theme or text size
-Library folder of the previous TIDAL account open for the next one
-Library not showing a change that TIDAL made before the connection broke
-Library read again and again while the app is in the background
-Library showing 0 tracks while it loads
-List named as the source of songs that were added to the queue later
-List picked in a car playing in order with shuffle on
-ListenBrainz server without https saved although the app cannot reach it
-ListenBrainz token kept for the server of a restored backup while the phone could not read it
-Loading indicator at the top of a page that is still empty
-Loading indicator of a music video hidden behind the play button
+Library and playlist folders shown as empty when they could not load	Pages, lists and search results shown as empty, wrong or out of date
+Library blocked after a scan that found thousands of songs gone	Freezes and slow loading with thousands of songs in the library or the play queue
+Library change missing in a car and in offline mode after a restart	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Library deleted without a message when its file is damaged	Crashes and lost data, also with a damaged library or backup or a full storage
+Library folder of the previous TIDAL account open after a change of theme or text size	Data of a previous TIDAL account shown or sent to the next one
+Library folder of the previous TIDAL account open for the next one	Data of a previous TIDAL account shown or sent to the next one
+Library not showing a change that TIDAL made before the connection broke	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Library read again and again while the app is in the background	High battery, memory, storage and mobile data use
+Library showing 0 tracks while it loads	Pages, lists and search results shown as empty, wrong or out of date
+List named as the source of songs that were added to the queue later	Play queue, player, shuffle, autoplay and sleep timer going wrong
+List picked in a car playing in order with shuffle on	Play queue, player, shuffle, autoplay and sleep timer going wrong
+ListenBrainz server without https saved although the app cannot reach it	ListenBrainz listens lost, sent after it was turned off or sent to another server
+ListenBrainz token kept for the server of a restored backup while the phone could not read it	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Loading indicator at the top of a page that is still empty	Pages, lists and search results shown as empty, wrong or out of date
+Loading indicator of a music video hidden behind the play button	Music videos stopping, restarting or losing their controls
 Login page of a network saved as a song
-Long swipe on the top search result queuing the song of an earlier search
-Loud, distorted and fast sound after a seek on some phones
-Lyrics asking for a connection after a sign-out
-Lyrics, music folders, pages and crash reports held back after the phone clock had been ahead
-Memory growing with every song that played in a queue
-Memory of opened pages growing without a limit
+Long swipe on the top search result queuing the song of an earlier search	Pages, lists and search results shown as empty, wrong or out of date
+Loud, distorted and fast sound after a seek on some phones	Loud or distorted sound after a seek on some phones and in some M4A files
+Lyrics asking for a connection after a sign-out	Pages, lists and search results shown as empty, wrong or out of date
+Lyrics, music folders, pages and crash reports held back after the phone clock had been ahead	Pages, lists and search results shown as empty, wrong or out of date
+Memory growing with every song that played in a queue	High battery, memory, storage and mobile data use
+Memory of opened pages growing without a limit	High battery, memory, storage and mobile data use
 Memory of the player kept after playback had ended
-Message about an expired sign-in on every return from recent apps
-Message about an unreadable account when the connection broke at the end of sign-in
+Message about an expired sign-in on every return from recent apps	Sign-in failing or asked for again, with a wrong message or none
+Message about an unreadable account when the connection broke at the end of sign-in	Sign-in failing or asked for again, with a wrong message or none
 Message about the connection while the sound output is tried again
-Message that nothing is there while a search or a folder loads
-Message to sign in again and failed downloads during a short outage of TIDAL
-Messages hidden behind the full player and behind sheets
-Mix without songs showing an empty page
+Message that nothing is there while a search or a folder loads	Pages, lists and search results shown as empty, wrong or out of date
+Message to sign in again and failed downloads during a short outage of TIDAL	Sign-in failing or asked for again, with a wrong message or none
+Messages hidden behind the full player and behind sheets	Cut words, hidden buttons and messages, and wrong screen reader labels
+Mix without songs showing an empty page	Pages, lists and search results shown as empty, wrong or out of date
 Music breaking off when AI content is switched off with thousands of songs in the play queue
-Music breaking off when shuffle is switched on or off in a play queue with thousands of songs
-Music chosen later replaced by a radio, a mix or a list that arrived late
-Music starting after a pause when a radio or a list arrived late
-Music starting by itself after Stop when the connection returns or a USB DAC is connected
-Music starting over another app after a lost connection
-Music staying silent after a short failure while the screen is off
-Music stopping at songs of a removed folder that stayed in the queue
-Music video starting over after a change to dark mode or of the text size
-Music video starting to play with the screen off
-Music video stopping on its way into the picture-in-picture window on Android 17
-Music video without buttons after the screen turned on the way to the small window
-Music videos not sent through Bit-perfect USB output
-Name of a downloaded file cut inside an emoji
+Music breaking off when shuffle is switched on or off in a play queue with thousands of songs	Freezes and slow loading with thousands of songs in the library or the play queue
+Music chosen later replaced by a radio, a mix or a list that arrived late	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Music starting after a pause when a radio or a list arrived late	Music starting by itself or over another app after a lost connection or a pause
+Music starting by itself after Stop when the connection returns or a USB DAC is connected	Music starting by itself or over another app after a lost connection or a pause
+Music starting over another app after a lost connection	Music starting by itself or over another app after a lost connection or a pause
+Music staying silent after a short failure while the screen is off	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Music stopping at songs of a removed folder that stayed in the queue	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Music video starting over after a change to dark mode or of the text size	Music videos stopping, restarting or losing their controls
+Music video starting to play with the screen off	Music videos stopping, restarting or losing their controls
+Music video stopping on its way into the picture-in-picture window on Android 17	Music videos stopping, restarting or losing their controls
+Music video without buttons after the screen turned on the way to the small window	Music videos stopping, restarting or losing their controls
+Music videos not sent through Bit-perfect USB output	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Name of a downloaded file cut inside an emoji	Downloads lost, listed twice, saved without title and cover or left behind on the device
 Name of an own scrobbling server in the debug log
-Names with accents and searches that end in a space not found on the phone
+Names with accents and searches that end in a space not found on the phone	Pages, lists and search results shown as empty, wrong or out of date
 Newest lines of the debug log moving off the screen when song names are included
-No folders yet shown while the playlist folders load
-No message for a FLAC song without sound when another song follows it
-No message when a refresh or Load more fails
+No folders yet shown while the playlist folders load	Pages, lists and search results shown as empty, wrong or out of date
+No message for a FLAC song without sound when another song follows it	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+No message when a refresh or Load more fails	Pages, lists and search results shown as empty, wrong or out of date
 No message when the debug log cannot be saved
-No results shown in offline mode for albums, artists and playlists
-No-results icon drawn without the top of its circle
-Noise when playing M4A files with uncompressed audio without a sign
-Noise when playing some M4A files with uncompressed 8-bit audio
-Notification offering Play while another app speaks, although its button paused
+No results shown in offline mode for albums, artists and playlists	Pages, lists and search results shown as empty, wrong or out of date
+No-results icon drawn without the top of its circle	Cut words, hidden buttons and messages, and wrong screen reader labels
+Noise when playing M4A files with uncompressed audio without a sign	Loud or distorted sound after a seek on some phones and in some M4A files
+Noise when playing some M4A files with uncompressed 8-bit audio	Loud or distorted sound after a seek on some phones and in some M4A files
+Notification offering Play while another app speaks, although its button paused	Headset, car, widget and notification buttons doing nothing or showing the wrong state
 Number of a mix, artist or album in the debug log
-Numbers and full stops at the wrong end of a line on right-to-left phones
-Old copy of a download left after the app was stopped while moving it
-Old download that could not be removed from the device
-On device page and download queue shown as empty when the app starts
-Own audio files missing from playlists and history after a restore
-Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog
-Part of a long list played or downloaded without a word when the rest of it was not loaded
+Numbers and full stops at the wrong end of a line on right-to-left phones	Cut words, hidden buttons and messages, and wrong screen reader labels
+Old copy of a download left after the app was stopped while moving it	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Old download that could not be removed from the device	Downloads lost, listed twice, saved without title and cover or left behind on the device
+On device page and download queue shown as empty when the app starts	Pages, lists and search results shown as empty, wrong or out of date
+Own audio files missing from playlists and history after a restore	Crashes and lost data, also with a damaged library or backup or a full storage
+Page of a TIDAL link or a notification hidden behind a music video, a menu or a dialog	Cut words, hidden buttons and messages, and wrong screen reader labels
+Part of a long list played or downloaded without a word when the rest of it was not loaded	Pages, lists and search results shown as empty, wrong or out of date
 Part of a long list waiting without end in the download queue
-Parts of a cancelled download left on the device after the app was stopped
+Parts of a cancelled download left on the device after the app was stopped	Downloads lost, listed twice, saved without title and cover or left behind on the device
 Parts of file names in the debug log
-Pause not working while a song loads
-Play and Shuffle of a long album lost when its page was left while it loaded
-Play button of a music video doing nothing after its end
-Play button of a music video doing nothing after the video failed
-Play count of the last song lost when playback stops
-Play on a headset or the widget doing nothing or needing two presses
-Play queue emptied by a spoken request in a car that finds no song
-Playback interrupted or paused after moves of the position to places close by
+Pause not working while a song loads	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Play and Shuffle of a long album lost when its page was left while it loaded	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Play button of a music video doing nothing after its end	Music videos stopping, restarting or losing their controls
+Play button of a music video doing nothing after the video failed	Music videos stopping, restarting or losing their controls
+Play count of the last song lost when playback stops	Crashes and lost data, also with a damaged library or backup or a full storage
+Play on a headset or the widget doing nothing or needing two presses	Headset, car, widget and notification buttons doing nothing or showing the wrong state
+Play queue emptied by a spoken request in a car that finds no song	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Playback interrupted or paused after moves of the position to places close by	Play queue, player, shuffle, autoplay and sleep timer going wrong
 Playback speed or player volume changed by another app
-Playback stopping at a song file that cannot be read
-Playback stopping before a song that is late or cannot be played
-Playback waiting and stopping at a protected or damaged song in place of skipping it
-Player freezing while the library is busy with a long write
-Player saying Downloading for a song that waits for Wi-Fi or for its turn
+Playback stopping at a song file that cannot be read	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Playback stopping before a song that is late or cannot be played	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Playback waiting and stopping at a protected or damaged song in place of skipping it	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Player freezing while the library is busy with a long write	Freezes and slow loading with thousands of songs in the library or the play queue
+Player saying Downloading for a song that waits for Wi-Fi or for its turn	Pages, lists and search results shown as empty, wrong or out of date
 Player, menu or Settings closed by a TIDAL link that cannot be opened
-Playlist changed elsewhere staying out of date after a refused edit
-Playlist jumping back to the top after a song was moved, removed or added
-Playlist left with a part of its songs when the storage is full
-Playlist on the device showing 0 tracks while it loads
-Playlist opened in offline mode staying short after offline mode is off
-Playlist opening again after it was left, or the next page closing, when saving a change to it took long
-Playlist opening behind the page that it was tapped on
-Playlist or folder created more than once when the connection broke
-Playlist shown as empty after a failed load or in offline mode
-Playlists, saved songs and plays lost when a renamed folder is picked again
-Plays of a backup left out without a message when the storage is full
-Plays sent to the ListenBrainz account of the previous listener
-Pull down in a playlist folder not refreshing it
+Playlist changed elsewhere staying out of date after a refused edit	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Playlist jumping back to the top after a song was moved, removed or added	Pages, lists and search results shown as empty, wrong or out of date
+Playlist left with a part of its songs when the storage is full	Crashes and lost data, also with a damaged library or backup or a full storage
+Playlist on the device showing 0 tracks while it loads	Pages, lists and search results shown as empty, wrong or out of date
+Playlist opened in offline mode staying short after offline mode is off	Pages, lists and search results shown as empty, wrong or out of date
+Playlist opening again after it was left, or the next page closing, when saving a change to it took long	Pages, lists and search results shown as empty, wrong or out of date
+Playlist opening behind the page that it was tapped on	Pages, lists and search results shown as empty, wrong or out of date
+Playlist or folder created more than once when the connection broke	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Playlist shown as empty after a failed load or in offline mode	Pages, lists and search results shown as empty, wrong or out of date
+Playlists, saved songs and plays lost when a renamed folder is picked again	Songs on the device missing, not playing or outdated after files or folders changed
+Plays of a backup left out without a message when the storage is full	Crashes and lost data, also with a damaged library or backup or a full storage
+Plays sent to the ListenBrainz account of the previous listener	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Pull down in a playlist folder not refreshing it	Pages, lists and search results shown as empty, wrong or out of date
 Queue called empty and player closed by an event while the queue was brought back
-Queue emptied without a question by a screen reader on the small player
-Queue of a TIDAL account back after the app was closed during the sign-out
-Queue of the previous TIDAL account still there after a sign-out
-Queue shown as empty for a moment after Android had ended the app
-Read more missing on some artist and album texts
-Removed download back, or a newer one lost, after a song of the queue played
-Removing a saved song without a connection saying that it was saved
-Replaced song file on the device playing its old content
+Queue emptied without a question by a screen reader on the small player	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Queue of a TIDAL account back after the app was closed during the sign-out	Data of a previous TIDAL account shown or sent to the next one
+Queue of the previous TIDAL account still there after a sign-out	Data of a previous TIDAL account shown or sent to the next one
+Queue shown as empty for a moment after Android had ended the app	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Read more missing on some artist and album texts	Pages, lists and search results shown as empty, wrong or out of date
+Removed download back, or a newer one lost, after a song of the queue played	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Removing a saved song without a connection saying that it was saved	Pages, lists and search results shown as empty, wrong or out of date
+Replaced song file on the device playing its old content	Songs on the device missing, not playing or outdated after files or folders changed
 Request that ran out of its time missing in the debug log
-Results of an earlier search left under new words after a failed search
-Retry offered in offline mode where it cannot help
-Rows added with Load more lost after coming back to a page
-Saved album or followed artist gone for a minute when saved while the library loaded
-Saved own audio files missing after a restore
+Results of an earlier search left under new words after a failed search	Pages, lists and search results shown as empty, wrong or out of date
+Retry offered in offline mode where it cannot help	Pages, lists and search results shown as empty, wrong or out of date
+Rows added with Load more lost after coming back to a page	Pages, lists and search results shown as empty, wrong or out of date
+Saved album or followed artist gone for a minute when saved while the library loaded	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Saved own audio files missing after a restore	Crashes and lost data, also with a damaged library or backup or a full storage
 Saved play queue shuffled again at every start with Avoid repeats on
 Saved queue lost after a sign-out in the moment in which the app was opened
-Saved queue with a song twice reported with more tracks than its playlist holds
-Saved songs missing after their list changed on TIDAL while it loaded
+Saved queue with a song twice reported with more tracks than its playlist holds	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Saved songs missing after their list changed on TIDAL while it loaded	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
 Saved songs not loading when a date in an answer of TIDAL is out of range
-Screen freezing for a moment when a long queue is emptied while it is saved
-Screen reader reading a changing position text over a playing video
-Screen turning off in the middle of a music video
-Scrobbling server taken from a backup without a check
-Scrobbling shown as on after a restore on a phone without the ListenBrainz token
-Scrobbling token sent to the previous server when server and token are changed together
-Search text jumping back to an earlier one while typing
-Search waiting for the answer to the search before it
-Searches of the previous TIDAL account shown to the next one
-Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5
-Seek bar doing nothing after the song that played was removed from the end of the queue
-Seek bar showing the old place for a moment after a seek or a change of song
-Seek bar without effect in songs downloaded in AAC
-Selected option not announced by screen readers in dialogs and menus with a choice
-Settings for Volume normalization and Allow AI content missing after a sign-out while downloads remain
-Settings showing Connected to TIDAL after TIDAL ended the session
-Shuffle starting with a song that played lately with Avoid repeats on
-Shuffle turned off after a restart changing nothing
-Sign-in failing when Offline mode was on while no account was connected
-Silence after Next when the connection was lost
-Silence and a pause at a song file that is damaged after its start
+Screen freezing for a moment when a long queue is emptied while it is saved	Freezes and slow loading with thousands of songs in the library or the play queue
+Screen reader reading a changing position text over a playing video	Cut words, hidden buttons and messages, and wrong screen reader labels
+Screen turning off in the middle of a music video	Music videos stopping, restarting or losing their controls
+Scrobbling server taken from a backup without a check	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Scrobbling shown as on after a restore on a phone without the ListenBrainz token	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Scrobbling token sent to the previous server when server and token are changed together	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Search text jumping back to an earlier one while typing	Pages, lists and search results shown as empty, wrong or out of date
+Search waiting for the answer to the search before it	Pages, lists and search results shown as empty, wrong or out of date
+Searches of the previous TIDAL account shown to the next one	Data of a previous TIDAL account shown or sent to the next one
+Searches, queue and ListenBrainz uploads of a TIDAL account passed on to the next one after a sign-out in 0.8.5	Data of a previous TIDAL account shown or sent to the next one
+Seek bar doing nothing after the song that played was removed from the end of the queue	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Seek bar showing the old place for a moment after a seek or a change of song	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Seek bar without effect in songs downloaded in AAC	Seek bar without effect in songs downloaded in AAC
+Selected option not announced by screen readers in dialogs and menus with a choice	Cut words, hidden buttons and messages, and wrong screen reader labels
+Settings for Volume normalization and Allow AI content missing after a sign-out while downloads remain	Pages, lists and search results shown as empty, wrong or out of date
+Settings showing Connected to TIDAL after TIDAL ended the session	Pages, lists and search results shown as empty, wrong or out of date
+Shuffle starting with a song that played lately with Avoid repeats on	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Shuffle turned off after a restart changing nothing	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Sign-in failing when Offline mode was on while no account was connected	Sign-in failing or asked for again, with a wrong message or none
+Silence after Next when the connection was lost	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Silence and a pause at a song file that is damaged after its start	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
 Single files over the limit of Android left out without a word, or with a wrong reason
-Skipped songs and a paused queue shown as playing now on ListenBrainz
-Sleep timer not stopping the music at the end of the last song
-Sleep timer showing 0 minutes and stopping the music much later after the phone had slept
-Sliders without a name for a screen reader
-Slow changes of an open play queue with thousands of songs
-Slow removal of a folder with thousands of songs
-Slow start of a play queue with thousands of songs
-Some M4A files with uncompressed audio of more than 16 bits not playing
-Song added by hand moving to the end when shuffle is turned off
-Song downloaded again after the app was stopped while saving it
-Song file cut when the song changed on the server during a pause of the download
-Song file ending at once without a message when it cannot be played
-Song file left in the download folder after the app was stopped
-Song file left in the download folder by a stopped download
+Skipped songs and a paused queue shown as playing now on ListenBrainz	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Sleep timer not stopping the music at the end of the last song	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Sleep timer showing 0 minutes and stopping the music much later after the phone had slept	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Sliders without a name for a screen reader	Cut words, hidden buttons and messages, and wrong screen reader labels
+Slow changes of an open play queue with thousands of songs	Freezes and slow loading with thousands of songs in the library or the play queue
+Slow removal of a folder with thousands of songs	Freezes and slow loading with thousands of songs in the library or the play queue
+Slow start of a play queue with thousands of songs	Freezes and slow loading with thousands of songs in the library or the play queue
+Some M4A files with uncompressed audio of more than 16 bits not playing	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Song added by hand moving to the end when shuffle is turned off	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Song downloaded again after the app was stopped while saving it	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Song file cut when the song changed on the server during a pause of the download	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Song file ending at once without a message when it cannot be played	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Song file left in the download folder after the app was stopped	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Song file left in the download folder by a stopped download	Downloads lost, listed twice, saved without title and cover or left behind on the device
 Song losing Bit-perfect USB output when a paused music video is moved
-Song not counted when it is played again after the queue ended
-Song of a TIDAL account put into the queue by a car during the sign-out
-Song played with fewer bits on Bit-perfect USB output after a move of the position
-Song removed from the queue, or track changed, by the back gesture
-Song saved after its download was cancelled at the last moment
-Song shown as downloaded without its file after the storage ran full
-Song skipped after a short failure of the decoder or sound output
-Song stopped as unavailable on Bit-perfect USB output when Android gave no list of formats
-Song that can never be downloaded after the phone lost its power at the start of its download
+Song not counted when it is played again after the queue ended	Crashes and lost data, also with a damaged library or backup or a full storage
+Song of a TIDAL account put into the queue by a car during the sign-out	Data of a previous TIDAL account shown or sent to the next one
+Song played with fewer bits on Bit-perfect USB output after a move of the position	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Song removed from the queue, or track changed, by the back gesture	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Song saved after its download was cancelled at the last moment	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Song shown as downloaded without its file after the storage ran full	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Song skipped after a short failure of the decoder or sound output	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Song stopped as unavailable on Bit-perfect USB output when Android gave no list of formats	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Song that can never be downloaded after the phone lost its power at the start of its download	Downloads lost, listed twice, saved without title and cover or left behind on the device
 Song title in the debug log for a damaged library entry
-Songs added late to a playlist of the phone while TIDAL is slow to answer
-Songs fetched from TIDAL and thrown away while the download folder is missing
-Songs in a long play queue that cannot be dragged far
-Songs left in the library after a folder was removed during its first scan
-Songs lost from playlists after a folder inside a music folder was renamed or moved
-Songs missing from an open playlist of the phone after a backup is restored
-Songs not sent through Bit-perfect USB output in rare cases
-Songs prepared on Wi-Fi loading in the Wi-Fi quality on mobile data
-Songs saved by the previous TIDAL account shown as saved for the next
-Songs shown as downloaded after restoring a backup
-Songs that are not downloaded offered to a car and a voice search in offline mode
-Sound playing while paused after a change between 16-bit and 24-bit songs
-Spoken request starting again after a change of the theme or from recent apps
-Step on the queue lost or taken on another song after two taps on Shuffle
-Stored song lists of opened playlists growing without a limit
-Streamed songs not playing when the storage of the phone is full
-Swipe to the previous song starting the current song again
+Songs added late to a playlist of the phone while TIDAL is slow to answer	Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+Songs fetched from TIDAL and thrown away while the download folder is missing	Downloads lost, listed twice, saved without title and cover or left behind on the device
+Songs in a long play queue that cannot be dragged far	Freezes and slow loading with thousands of songs in the library or the play queue
+Songs left in the library after a folder was removed during its first scan	Songs on the device missing, not playing or outdated after files or folders changed
+Songs lost from playlists after a folder inside a music folder was renamed or moved	Songs on the device missing, not playing or outdated after files or folders changed
+Songs missing from an open playlist of the phone after a backup is restored	Pages, lists and search results shown as empty, wrong or out of date
+Songs not sent through Bit-perfect USB output in rare cases	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
+Songs prepared on Wi-Fi loading in the Wi-Fi quality on mobile data	High battery, memory, storage and mobile data use
+Songs saved by the previous TIDAL account shown as saved for the next	Data of a previous TIDAL account shown or sent to the next one
+Songs shown as downloaded after restoring a backup	Pages, lists and search results shown as empty, wrong or out of date
+Songs that are not downloaded offered to a car and a voice search in offline mode	Pages, lists and search results shown as empty, wrong or out of date
+Sound playing while paused after a change between 16-bit and 24-bit songs	Music starting by itself or over another app after a lost connection or a pause
+Spoken request starting again after a change of the theme or from recent apps	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Step on the queue lost or taken on another song after two taps on Shuffle	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Stored song lists of opened playlists growing without a limit	High battery, memory, storage and mobile data use
+Streamed songs not playing when the storage of the phone is full	Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
+Swipe to the previous song starting the current song again	Play queue, player, shuffle, autoplay and sleep timer going wrong
 TIDAL link lost when the screen is built again before the first sign-in ends
-Title of a played song weaker than its artist in the queue
-Two playlists of one name joined into one by a restore
-Typed text and open dialogs lost when the theme changes or Android ends the app
+Title of a played song weaker than its artist in the queue	Play queue, player, shuffle, autoplay and sleep timer going wrong
+Two playlists of one name joined into one by a restore	Crashes and lost data, also with a damaged library or backup or a full storage
+Typed text and open dialogs lost when the theme changes or Android ends the app	Crashes and lost data, also with a damaged library or backup or a full storage
 Visualizer standing still for 8-bit and 64-bit files
-Waiting ListenBrainz listens deleted by a wrong server address or a login page
-Waiting downloads failing one after another during an outage of TIDAL
-Waiting downloads failing one after another while there is no network
+Waiting ListenBrainz listens deleted by a wrong server address or a login page	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Waiting downloads failing one after another during an outage of TIDAL	Downloads stopping or failing after a full storage, a lost connection or an ended session
+Waiting downloads failing one after another while there is no network	Downloads stopping or failing after a full storage, a lost connection or an ended session
 Waiting downloads standing still after the storage was full
-Waiting plays still sent after scrobbling was turned off
-Whole library loaded again at every change of network
-Whole list lost when TIDAL sends one song without a number
-Whole play queue written to the storage again every ten seconds during playback
-Wi-Fi audio quality used on a phone hotspot, and mobile quality on a network cable
-Widget showing pause after the app was ended while it played
-Widget showing play while a song loads, although the press paused it
-Words cut or broken on small phones and with large text
-Wrong format or length shown for some song files
-Wrong message when the connection broke during sign-in or renewal of the session
-Wrong order of downloads under Recently added
-Wrong song moved in the queue when a car or watch changed it during a drag
+Waiting plays still sent after scrobbling was turned off	ListenBrainz listens lost, sent after it was turned off or sent to another server
+Whole library loaded again at every change of network	High battery, memory, storage and mobile data use
+Whole list lost when TIDAL sends one song without a number	Pages, lists and search results shown as empty, wrong or out of date
+Whole play queue written to the storage again every ten seconds during playback	High battery, memory, storage and mobile data use
+Wi-Fi audio quality used on a phone hotspot, and mobile quality on a network cable	High battery, memory, storage and mobile data use
+Widget showing pause after the app was ended while it played	Headset, car, widget and notification buttons doing nothing or showing the wrong state
+Widget showing play while a song loads, although the press paused it	Headset, car, widget and notification buttons doing nothing or showing the wrong state
+Words cut or broken on small phones and with large text	Cut words, hidden buttons and messages, and wrong screen reader labels
+Wrong format or length shown for some song files	Pages, lists and search results shown as empty, wrong or out of date
+Wrong message when the connection broke during sign-in or renewal of the session	Sign-in failing or asked for again, with a wrong message or none
+Wrong order of downloads under Recently added	Pages, lists and search results shown as empty, wrong or out of date
+Wrong song moved in the queue when a car or watch changed it during a drag	Play queue, player, shuffle, autoplay and sleep timer going wrong
