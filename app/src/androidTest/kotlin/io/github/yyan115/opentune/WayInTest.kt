@@ -68,7 +68,17 @@ class WayInTest {
     private fun plays() = screen.onAllNodes(hasTestTag("video-player")).fetchSemanticsNodes()
         .singleOrNull()?.config?.get(VideoStateKey)?.playing == true
 
+    /**
+     * Waits until the way back into the app is over. Android 13 lost the order of its windows when
+     * the listener left again 0.6 s after a link, and the small window of the video stayed for
+     * good, over the tests after this one as well.
+     */
+    private fun settle() {
+        val _ = QuietScreen.settle(1_000, 20_000)
+    }
+
     private fun openAVideo() {
+        settle()
         screen.runOnIdle {
             tidal.video = server.serve(SongFiles.wav(16, 8_000, 8_000 * 60) { it % 1_000 })
             model.open(Release("55", "Video", "", type = ReleaseType.VIDEO))
@@ -77,6 +87,7 @@ class WayInTest {
     }
 
     private fun askForAName() {
+        settle()
         val mine = Release("8", "Mine", "", type = ReleaseType.PLAYLIST, ownerId = tidal.userId)
         screen.runOnIdle { model.open(mine) }
         val edit = app.getString(R.string.playlist_edit)
@@ -109,6 +120,9 @@ class WayInTest {
         until("The app stays in front") {
             it.isInPictureInPictureMode || it.lifecycle.currentState == Lifecycle.State.CREATED
         }
+        // Android 14 never lets go of the small window when another app opens while the window is
+        // still on its way ("Enter-PIP was started but not completed").
+        val _ = QuietScreen.settle(1_000, 20_000)
         val _ = ScreenOverride.shell("am start -W -a android.settings.SETTINGS")
         val _ = QuietScreen.settle(1_000, 20_000)
     }
