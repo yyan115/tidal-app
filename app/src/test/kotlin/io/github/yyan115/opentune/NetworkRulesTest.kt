@@ -85,6 +85,7 @@ class NetworkRulesTest {
         Place("Root.kt", Kind.BROWSER, 1, "Release page in the browser"),
         Place("Screens.kt", Kind.BROWSER, 2, "TIDAL sign-in tab and source page"),
         Place("AppLog.kt", Kind.OTHER_APP, 1, "Pages in the browser and settings of Android"),
+        Place("ClearTask.kt", Kind.OTHER_APP, 1, "An empty screen of the app itself"),
         Place("DebugLogPage.kt", Kind.OTHER_APP, 1, "The debug log that the listener shares"),
         Place("Root.kt", Kind.OTHER_APP, 1, "The link of a song that the listener shares")
     )

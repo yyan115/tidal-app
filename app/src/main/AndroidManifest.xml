@@ -20,6 +20,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenTune"
         android:usesCleartextTraffic="false">
+        <!-- Nothing to see, in a task of its own. Android 16 draws the app in its place when it closes. -->
+        <activity android:name=".ui.ClearTaskActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+            android:noHistory="true" android:theme="@style/Theme.ClearTask" />
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:launchMode="singleTask"
             android:supportsPictureInPicture="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation">
             <intent-filter>
