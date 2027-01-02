@@ -201,6 +201,9 @@ class GesturesOnScreensTest {
         assertEquals(3, playback.queue.size)
         screen.onNodeWithText(text(R.string.player_stop_title)).assertExists()
         screen.onNode(hasText(text(R.string.action_cancel)) and hasClickAction()).performClick()
+        // A queue that was stopped by the tap all the same shows once the question is gone.
+        screen.waitUntil(20_000) { screen.onAllNodes(question).fetchSemanticsNodes().isEmpty() }
+        screen.waitForIdle()
         assertEquals(3, playback.queue.size)
     }
 }

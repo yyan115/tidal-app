@@ -111,6 +111,24 @@ class PlayerNotificationNumberTest {
         ?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString() == title
 
     /**
+     * Waits for the one notification of [title]. Android drops an update of an app that just made
+     * more than five in a second, and the updates of the tests before this one count as well. The
+     * next event of the player shows the song then, so a late one is asked for with its button.
+     */
+    private fun awaitNotificationOf(title: String) {
+        var asked = SystemClock.uptimeMillis()
+        await("the notification of $title") {
+            val now = SystemClock.uptimeMillis()
+            val there = oneNotificationOf(title)
+            if (!there && now - asked > 2_000) {
+                asked = now
+                player.playWhenReady = !player.playWhenReady
+            }
+            there
+        }
+    }
+
+    /**
      * Waits for the one notification of [title] and looks for a second more, so that a second
      * notification that comes late is seen. A slow phone cannot make the second look fail.
      */
@@ -142,6 +160,7 @@ class PlayerNotificationNumberTest {
         play(songs[0])
         val first = notifications().single().key
         play(songs[1])
+        awaitNotificationOf("Number Walk 2")
         assertEquals(first, notifications().single().key)
     }
 
