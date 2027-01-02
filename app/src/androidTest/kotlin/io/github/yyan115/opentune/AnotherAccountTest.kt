@@ -270,6 +270,20 @@ class AnotherAccountTest {
     private fun savedQueue() = screen.activity.getSharedPreferences("playback", 0)
         .getString("queue", null)?.let { JsonCodec.decodeTracks(it).map(Track::id) }
 
+    /** Waits for the saved queue. A miss says what is saved and where the writers of it stand. */
+    private fun awaitSavedQueue(expected: (List<String>?) -> Boolean) {
+        val _ = runCatching { screen.waitUntil(20_000) { expected(savedQueue()) } }.onFailure {
+            val writers = Thread.getAllStackTraces().entries
+                .filter { (thread, _) ->
+                    thread.name.startsWith("DefaultDispatcher") || "queued-work" in thread.name
+                }
+                .joinToString("\n") { (thread, stack) ->
+                    "${thread.name} ${thread.state}\n" + stack.take(12).joinToString("\n")
+                }
+            throw AssertionError("The saved queue holds ${savedQueue()}\n$writers", it)
+        }
+    }
+
     // Fixes: Queue of the previous TIDAL account still there after a sign-out
     @Test fun onlyTheSongsOfTheDeviceStayInTheQueue() {
         val file = Track("local:another", "On the phone", "Artist", localUri = songFile())
@@ -283,7 +297,7 @@ class AnotherAccountTest {
         screen.waitUntil(20_000) { queue() == listOf(file.id) }
         assertEquals("The file plays on", true, model.state.value.playback.playing)
         assertEquals("The name of the list", "", model.state.value.playback.source)
-        screen.waitUntil(20_000) { savedQueue() == listOf(file.id) }
+        awaitSavedQueue { it == listOf(file.id) }
 
         fill(accounts[1], "Own things")
         signIn()
@@ -294,7 +308,7 @@ class AnotherAccountTest {
         screen.waitUntil(20_000) { queue().size == streams.size }
         screen.runOnIdle { model.signOut() }
         screen.waitUntil(20_000) { model.state.value.playback.queue.isEmpty() }
-        screen.waitUntil(20_000) { savedQueue().isNullOrEmpty() }
+        awaitSavedQueue { it.isNullOrEmpty() }
         assertEquals(false, model.state.value.playback.playing)
     }
 
