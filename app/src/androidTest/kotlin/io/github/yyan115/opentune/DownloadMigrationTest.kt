@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.dash.offline.DashDownloader
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkManager
 import io.github.yyan115.opentune.core.StreamInfo
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DownloadFiles
@@ -153,6 +154,8 @@ class DownloadMigrationTest {
             )
         } finally {
             app.downloadFiles.writeFailure = null
+            // A move that failed before the removal waits for its next try.
+            WorkManager.getInstance(app).cancelUniqueWork("migrate-downloads").result.get()
         }
     }
 
