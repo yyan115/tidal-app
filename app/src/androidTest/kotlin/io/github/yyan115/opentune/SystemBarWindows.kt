@@ -1,9 +1,10 @@
 package io.github.yyan115.opentune
 
-import android.content.res.Resources
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.ViewConfiguration
+import androidx.test.platform.app.InstrumentationRegistry
 
 /**
  * The windows of the bars at the bottom of the screen: the navigation bar of the system or, on a
@@ -109,19 +110,13 @@ internal object SystemBarWindows {
     }
 
     /**
-     * Whether the keys Back and Home are drawn on the screen. An emulator says so in a property,
-     * and a device in the settings of its system.
+     * Whether the keys Back and Home are drawn on the screen, as the phone itself says. A phone
+     * with keys of its own has a permanent menu key. The newer images of the emulator keep their
+     * property of the keys from the shell, and their setting says no also where a bar is drawn.
      */
-    private val keysOnTheScreen by lazy {
-        when (ScreenOverride.shell("getprop qemu.hw.mainkeys").trim()) {
-            "1" -> false
-
-            "0" -> true
-
-            else -> Resources.getSystem().run {
-                getBoolean(getIdentifier("config_showNavigationBar", "bool", "android"))
-            }
-        }
+    val keysOnTheScreen by lazy {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        !ViewConfiguration.get(context).hasPermanentMenuKey()
     }
 
     /** The makers that do not answer. Android waits some seconds for each. */
@@ -133,6 +128,21 @@ internal object SystemBarWindows {
     private fun endTheLauncher(reason: String) {
         Log.w(TAG, "The launcher is ended: $reason")
         ScreenOverride.shell("am force-stop $LAUNCHER")
+    }
+
+    /**
+     * Waits until the processes that make the bars have handled every change of the screen that
+     * was made before, also on a screen that is turned, where [settleAfter] cannot judge the bars.
+     */
+    fun awaitTheMakers() {
+        val end = SystemClock.uptimeMillis() + LIMIT_MS
+        var silent = silent()
+        while (silent.isNotEmpty()) {
+            check(SystemClock.uptimeMillis() < end) { "No answer of $silent after $LIMIT_MS ms" }
+            if (LAUNCHER in silent) endTheLauncher("it gave no answer")
+            Thread.sleep(50)
+            silent = silent()
+        }
     }
 
     /**

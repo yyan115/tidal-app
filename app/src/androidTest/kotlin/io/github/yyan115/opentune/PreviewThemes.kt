@@ -73,9 +73,13 @@ internal object PreviewThemes {
         before.recycle()
     }
 
-    /** Looks at the activity until [holds] or [BAR_MILLIS] are over, and says whether it held. */
-    fun waitFor(scenario: ActivityScenario<Activity>, holds: (Activity) -> Boolean): Boolean {
-        val end = System.currentTimeMillis() + BAR_MILLIS
+    /** Looks at the activity until [holds] or [limit] are over, and says whether it held. */
+    fun waitFor(
+        scenario: ActivityScenario<Activity>,
+        limit: Long = BAR_MILLIS,
+        holds: (Activity) -> Boolean
+    ): Boolean {
+        val end = System.currentTimeMillis() + limit
         while (true) {
             var held = false
             scenario.onActivity { held = holds(it) }
@@ -89,9 +93,14 @@ internal object PreviewThemes {
         ViewCompat.getRootWindowInsets(activity.window.decorView)
             ?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
 
-    /** The three buttons need a bar of 48 dp. A smaller inset is no such bar. */
-    fun hasBar(activity: Activity) =
-        barHeight(activity) >= 40 * activity.resources.displayMetrics.density
+    /**
+     * Whether the three buttons are at the bottom. Their bar takes touches, which the strip for the
+     * gestures does not, and on a large phone with Android 12 it is only 36 dp high.
+     */
+    fun hasBar(activity: Activity) = (
+        ViewCompat.getRootWindowInsets(activity.window.decorView)
+            ?.getInsets(WindowInsetsCompat.Type.tappableElement())?.bottom ?: 0
+        ) > 0
 
     /** The screen as it is, which the activity is about to cover. */
     private fun screen(): Bitmap {
