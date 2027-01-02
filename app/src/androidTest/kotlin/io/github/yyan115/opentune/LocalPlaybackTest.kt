@@ -373,9 +373,7 @@ class LocalPlaybackTest {
         compose.onNodeWithTag("source-rate").assertTextEquals("96 kHz")
         // The sheet has no Done button, and it closes with Back.
         compose.onAllNodesWithText("Done").assertCountEquals(0)
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(
-            android.view.KeyEvent.KEYCODE_BACK
-        )
+        KeyToTheWindow.backFrom(compose, "source-codec", Back.Key)
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("source-codec").fetchSemanticsNodes().isEmpty()
         }

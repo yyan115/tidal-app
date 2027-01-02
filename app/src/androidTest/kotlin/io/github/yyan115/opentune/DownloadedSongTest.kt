@@ -148,9 +148,7 @@ class DownloadedSongTest {
             compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(downloadRow).assertExists()
-        InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(
-            android.view.KeyEvent.KEYCODE_BACK
-        )
+        val _ = KeyToTheWindow.backFromTheTopWindow(Back.Key)
         compose.waitUntil(5_000) {
             compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isEmpty()
         }

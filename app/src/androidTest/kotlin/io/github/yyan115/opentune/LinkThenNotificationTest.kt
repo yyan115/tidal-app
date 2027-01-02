@@ -110,10 +110,9 @@ class LinkThenNotificationTest {
     private fun root() = instrumentation.uiAutomation.rootInActiveWindow
 
     private fun back() {
-        // Android gives the key to the window with the focus, and a window of the app gets it some
-        // moments after its page shows. The full player is a window of its own.
-        until("The app has no focus") { root()?.packageName == app.packageName }
-        val _ = ScreenOverride.shell("input keyevent KEYCODE_BACK")
+        // The full player is a window of its own, which gets the focus some moments after its page
+        // shows, and a key before that closes the screen below or is dropped.
+        val _ = KeyToTheWindow.backFromTheTopWindow(Back.Shell)
     }
 
     /**
