@@ -292,14 +292,34 @@ class PlaybackService : MediaLibraryService() {
 
     /** The songs of TIDAL that are not on the device leave the queue with the account. */
     private val accountHolder = AccountHolder { onDevice ->
-        // A player without a queue may not have read the saved one, whose songs are then in the
-        // files only.
-        val unread = player.mediaItemCount == 0
-        val removed = player.removeSongsOfAccount(onDevice)
+        // What is still asked for the account would put its songs back into the queue.
+        autoplay.end()
+        val asking = requests.end()
+        val nameless = player.loseTheNameBeforeLeaving(onDevice)
+        val leave = {
+            // A player without a queue may not have read the saved one, whose songs are then in
+            // the files only.
+            val unread = player.mediaItemCount == 0
+            saveTheRest(onDevice, unread, removed = player.removeSongsOfAccount(onDevice))
+        }
+        val left = if (nameless) null else leave()
+        scope.launch {
+            if (nameless) {
+                // Android reads the notification beside the app, and the nameless one comes first.
+                delay(NAMELESS_SHOWS_MS)
+                leave()?.join()
+            }
+            left?.join()
+            asking.join()
+        }
+    }
+
+    /** Writes what stays of the queue after [removed] songs of the account, and gives the write. */
+    private fun saveTheRest(onDevice: Set<String>, unread: Boolean, removed: Int): Job? {
         if (removed > 0) {
             app.debugLog.add(Category.QUEUE, "$removed songs removed: signed out of TIDAL")
         }
-        val saving = if (unread) {
+        return if (unread) {
             // The widget stays as AccountData left it, because the player holds no song.
             scope.launch(Dispatchers.Default) {
                 try {
@@ -316,13 +336,6 @@ class PlaybackService : MediaLibraryService() {
             updateWidget(reloadArtwork = true)
             // The queue that the player holds now is saved, and an empty one at once.
             queueSaver.save()
-        }
-        // What is still asked for the account would put its songs back into the queue.
-        autoplay.end()
-        val asking = requests.end()
-        scope.launch {
-            saving?.join()
-            asking.join()
         }
     }
 
@@ -1771,6 +1784,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** A look at the output that comes this long after the one before comes after a stop. */
         private const val LATE_LOOK_MS = 2_000L
+
+        /** How long Android has to read the notification without a name before it goes. */
+        private const val NAMELESS_SHOWS_MS = 1_000L
 
         private val PLAY_PAUSE_BUTTONS = setOf(
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,

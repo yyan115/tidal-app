@@ -1,7 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ComponentName
 import android.net.Uri
+import android.os.Build
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -16,6 +19,7 @@ import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.Track
@@ -180,6 +184,94 @@ class AnotherAccountTest {
             null
         ).use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0)) } }
         assertEquals("The answers that are stored", listOf(accounts[1]), stored)
+    }
+
+    /** Gives each song of the fake TIDAL a stream that plays. */
+    private fun letSongsPlay() {
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val stream = FlacStream(assets.open("night-walk.flac").use { it.readBytes() })
+        fake.manifestFor = { stream.manifest("${fake.audioAddress}$it/") }
+        stream.files().forEach { (name, content) -> fake.audio[name] = content }
+    }
+
+    /** Whether one of the players that Android keeps for its panel names [words]. */
+    private fun thePanelNames(words: String) = words in ScreenOverride.shell(
+        "dumpsys activity service com.android.systemui/.SystemUIService MediaDataManager"
+    )
+
+    /** Lets the test read the windows of the system, once for all reads of them. */
+    private fun readTheWindowsOfTheSystem() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+    }
+
+    /** Every node of the windows of the system, the open panel of Android among them. */
+    private fun panelNodes(): List<AccessibilityNodeInfo> {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val nodes = automation.windows.mapNotNull { it.root }.toMutableList()
+        var read = 0
+        while (read < nodes.size) {
+            val node = nodes[read++]
+            for (child in 0 until node.childCount) node.getChild(child)?.let(nodes::add)
+        }
+        return nodes.filter { it.packageName == "com.android.systemui" }
+    }
+
+    /** The words of the panel that name the app, which its player shows. */
+    private fun wordsOfTheApp(): List<String> {
+        val label = app.applicationInfo.loadLabel(app.packageManager)
+        return panelNodes().flatMap { listOfNotNull(it.text, it.contentDescription) }
+            .map { it.toString() }.filter { label in it }
+    }
+
+    /** The button of play of the panel. Android calls it Resume on a player that has no song. */
+    private fun playInThePanel() = panelNodes().firstOrNull {
+        it.contentDescription?.toString() in listOf("Play", "Resume")
+    }
+
+    private fun presses() = app.debugLog.entries().count {
+        it.text.startsWith("play or pause from")
+    }
+
+    // Android 11 and later keep the player of an app among the quick settings.
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.R)
+    @Test
+    fun thePanelOfAndroidNamesNoSongAfterASignOut() {
+        letSongsPlay()
+        val title = "Song of the first listener"
+        screen.runOnIdle {
+            model.play(listOf(Track("2600312", title, "Panel Artist", durationMs = 30_000)))
+        }
+        screen.waitUntil(30_000) { model.state.value.playback.playing }
+        screen.waitUntil("Android has a player of the song", 20_000) { thePanelNames(title) }
+
+        signOutInSettings()
+        screen.waitUntil(20_000) { model.state.value.playback.queue.isEmpty() }
+        readTheWindowsOfTheSystem()
+        try {
+            screen.waitUntil("The panel shows the player of the app", 20_000) {
+                // On some versions the first call opens the notifications alone, and only the
+                // next one the quick settings, which hold the player of an app with no song.
+                ScreenOverride.shell("cmd statusbar expand-settings")
+                wordsOfTheApp().isNotEmpty() && playInThePanel() != null
+            }
+            val named = thePanelNames(title) || thePanelNames("Panel Artist")
+            assertFalse("The song of the account that signed out", named)
+            val spoken = wordsOfTheApp()
+            assertTrue("A screen reader hears $spoken", spoken.none { "null" in it })
+            // A press there may do nothing. The app goes on running, with no error and no song.
+            val before = presses()
+            val play = checkNotNull(playInThePanel())
+            assertTrue(play.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            screen.waitUntil("The app hears the press", 20_000) { presses() > before }
+        } finally {
+            ScreenOverride.shell("cmd statusbar collapse")
+        }
+        screen.waitForIdle()
+        assertEquals(null, model.state.value.playback.error)
+        assertTrue("A song came back", model.state.value.playback.queue.isEmpty())
     }
 
     // Fixes: Library folder of the previous TIDAL account open after a change of theme or text size
