@@ -1065,8 +1065,13 @@ class PlaybackService : MediaLibraryService() {
             }
         })
         scope.launch {
+            var looked = SystemClock.elapsedRealtime()
             while (true) {
                 delay(1_000)
+                val now = SystemClock.elapsedRealtime()
+                // A look that comes late means that the phone stood still, and its output with it.
+                if (now - looked > LATE_LOOK_MS) stall.reset(now)
+                looked = now
                 checkStalledOutput()
             }
         }
@@ -1763,6 +1768,9 @@ class PlaybackService : MediaLibraryService() {
     companion object {
         /** How often a timed sleep timer reads the clock. */
         private const val SLEEP_LOOK_MS = 1_000L
+
+        /** A look at the output that comes this long after the one before comes after a stop. */
+        private const val LATE_LOOK_MS = 2_000L
 
         private val PLAY_PAUSE_BUTTONS = setOf(
             android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
