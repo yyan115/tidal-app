@@ -260,6 +260,8 @@ class SystemBarsTest {
         }
         // The activity is built again when the edge of the screen changes.
         compose.waitUntilDisplayed(hasTestTag("nav-home"))
+        // The next change of the screen would take the bar away before the bar has read this one.
+        SystemBarWindows.awaitTheMakers()
     }
 
     private fun screens(rotation: Int, edge: Edge): List<String> {
@@ -292,12 +294,20 @@ class SystemBarsTest {
     private fun needsTheBarOfAPhone() {
         val width = instrumentation.targetContext.resources.configuration.smallestScreenWidthDp
         assumeTrue("The bar of a screen of $width dp stays at the bottom", width < 600)
-        assumeTrue(
-            "This device has no navigation bar",
-            ScreenOverride.shell("dumpsys window windows").lines().any {
-                "Window #" in it && ("NavigationBar" in it || "Taskbar" in it)
+        fun there() = ScreenOverride.shell("dumpsys window windows").lines().any {
+            "Window #" in it && ("NavigationBar" in it || "Taskbar" in it)
+        }
+        // A phone with keys on the screen has a bar, which can be away for a moment. Android 16
+        // has a taskbar also on a phone with keys of its own.
+        if (SystemBarWindows.keysOnTheScreen) {
+            val end = SystemClock.uptimeMillis() + BAR_LIMIT_MS
+            while (!there()) {
+                assertTrue("The bar did not come", SystemClock.uptimeMillis() < end)
+                Thread.sleep(100)
             }
-        )
+        } else {
+            assumeTrue("This device has no navigation bar", there())
+        }
     }
 
     @Test fun noControlLiesUnderTheThreeButtonsInEveryRotation() {
@@ -337,5 +347,10 @@ class SystemBarsTest {
             picture("rail-scale-$scale")
         }
         assertTrue("Labels that are cut: $problems", problems.isEmpty())
+    }
+
+    private companion object {
+        /** The time in which the bar of a phone with keys on the screen shows. */
+        const val BAR_LIMIT_MS = 15_000L
     }
 }

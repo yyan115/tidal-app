@@ -14,11 +14,13 @@ import org.junit.rules.ExternalResource
  *
  * [command] runs a command on the phone and gives its output. A change that the phone has not taken
  * after [waitMs] fails, and so does a phone without a window with the focus after [focusWaitMs].
+ * [settle] makes a change and waits until the bars of the system are done with it.
  */
 class DisplaySettings(
     private val command: (String) -> String = ScreenOverride::shell,
     private val waitMs: Long = WAIT_MS,
-    private val focusWaitMs: Long = waitMs
+    private val focusWaitMs: Long = waitMs,
+    private val settle: (change: () -> Unit) -> Unit = SystemBarWindows::settleAfter
 ) : ExternalResource() {
     /** What lies at an edge of the screen, with the overlay of Android that puts it there. */
     enum class Edge(val overlay: String) {
@@ -84,6 +86,9 @@ class DisplaySettings(
         private const val STAYS_ON = "global stay_on_while_plugged_in"
         private const val TURNS_OFF = "system screen_off_timeout"
 
+        /** The settings that the bars of the system do not follow. */
+        private val unseenByTheBars = setOf(POP_UPS, STAYS_ON, TURNS_OFF)
+
         /** The value of the setting navigation_mode while the phone is used with gestures. */
         private const val GESTURE_MODE = "2"
     }
@@ -137,9 +142,20 @@ class DisplaySettings(
     }
 
     override fun after() {
-        // The bar of Android locks the screen again when it turns back, a moment after the turn. So
-        // what changed is put back until it stays.
-        val end = System.currentTimeMillis() + waitMs
+        try {
+            putBackUntilItStays()
+        } finally {
+            if (canBeOff) shell("input keyevent KEYCODE_WAKEUP")
+        }
+        if (changedTheDisplay) awaitAWindowWithTheFocus()
+    }
+
+    /**
+     * The bar of Android locks the screen again when it turns back, a moment after the turn. So
+     * what changed is put back until it stays.
+     */
+    private fun putBackUntilItStays() {
+        var end: Long? = null
         var same = 0
         while (same < looks) {
             val left = changed()
@@ -147,17 +163,18 @@ class DisplaySettings(
                 same++
             } else {
                 same = 0
-                putBack()
-                // On a slow phone the look alone can take the whole time, so the limit counts only
-                // after everything was put back once.
-                check(System.currentTimeMillis() < end) {
-                    "The test left the display changed: $left"
+                // On a slow phone the first putting back can take the whole time, so the limit
+                // counts from its end, and only a look after it can fail.
+                end?.let {
+                    check(System.currentTimeMillis() < it) {
+                        "The test left the display changed: $left"
+                    }
                 }
+                putBack()
+                if (end == null) end = System.currentTimeMillis() + waitMs
             }
             if (same < looks) Thread.sleep(100)
         }
-        if (canBeOff) shell("input keyevent KEYCODE_WAKEUP")
-        if (changedTheDisplay) awaitAWindowWithTheFocus()
     }
 
     /**
@@ -184,29 +201,45 @@ class DisplaySettings(
     }
 
     /**
-     * The edges come last. When the system interface does not take one of them, this ends with a
-     * failure, and the tests after it would keep the size of the text or the night of the test.
+     * Makes the changes back that are needed, one at a time, and waits after each one until the
+     * bars of the system are done with it. The system interface of Android 12 ends when a change
+     * takes its bar away before the bar has read the change before. The turn comes first, because
+     * the bars are judged on the screen that is not turned. The edges come last, so that the size
+     * of the text and the night are back also when the system interface takes none of them. Each
+     * change is made also after one failed, and the first failure is thrown.
      */
     private fun putBack() {
         noteAChange()
-        if (quarters() != turned) turn(turned)
-        settings.forEach { (name, value) ->
-            if (value == "null") shell("settings delete $name") else put(name, value)
+        var failure: Throwable? = null
+        fun attempt(change: () -> Unit) {
+            val _ = runCatching(change).onFailure { failure = failure ?: it }
         }
-        if (night() != night) shell("cmd uimode night $night")
+        if (quarters() != turned) attempt { settle { turn(turned) } }
+        settings.filter { (name, value) -> !isAsBefore(name, value) }.forEach { (name, value) ->
+            val back = {
+                if (value == "null") shell("settings delete $name") else put(name, value)
+                Unit
+            }
+            attempt { if (name in unseenByTheBars) back() else settle(back) }
+        }
+        if (night() != night) attempt { settle { shell("cmd uimode night $night") } }
         // The camera comes last, because nothing tells when the system interface has taken it.
         (overlays - shown()).sortedBy { it == Edge.CAMERA.overlay }
-            .forEach { change("enable-exclusive --category $it") }
+            .forEach { attempt { settle { change("enable-exclusive --category $it") } } }
         (shown() - overlays).sortedBy { it == Edge.CAMERA.overlay }
-            .forEach { change("disable $it") }
+            .forEach { attempt { settle { change("disable $it") } } }
+        failure?.let { throw it }
+    }
+
+    private fun isAsBefore(name: String, before: String): Boolean {
+        val now = get(name)
+        return now == before || (before == "null" && now == names[name])
     }
 
     /** What is not as the test found it. */
     private fun changed(): List<String> = buildList {
         settings.forEach { (name, before) ->
-            val now = get(name)
-            val same = now == before || (before == "null" && now == names[name])
-            if (!same) add("$name is $now and was $before")
+            if (!isAsBefore(name, before)) add("$name is ${get(name)} and was $before")
         }
         quarters().let { if (it != turned) add("the screen is turned by $it and was by $turned") }
         shown().let { if (it != overlays) add("the overlays are $it and were $overlays") }

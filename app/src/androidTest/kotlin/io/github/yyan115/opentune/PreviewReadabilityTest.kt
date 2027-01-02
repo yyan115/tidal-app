@@ -73,7 +73,7 @@ class PreviewReadabilityTest {
         // A phone where the bar never shows waits for it once and then reads the page as it is.
         var waits = true
         check("appearance") {
-            if (waits) waits = PreviewThemes.waitFor(it, PreviewThemes::hasBar)
+            if (waits) waits = PreviewThemes.waitFor(it, holds = PreviewThemes::hasBar)
         }
     }
 

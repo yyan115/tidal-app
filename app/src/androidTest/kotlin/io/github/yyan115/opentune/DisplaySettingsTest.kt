@@ -41,7 +41,8 @@ class DisplaySettingsTest {
 
     @Test fun theTextSizeAndTheNightAreBackAlsoWhenAnEdgeDoesNotComeBack() {
         val before = textAndNight()
-        val rule = DisplaySettings(::phone, waitMs = 500)
+        // No change of an edge reaches this phone, so there is no bar to wait for.
+        val rule = DisplaySettings(::phone, waitMs = 500, settle = { it() })
         val test = object : Statement() {
             override fun evaluate() {
                 rule.scale("1.3")
@@ -81,6 +82,27 @@ class DisplaySettingsTest {
         }
         assertEquals("No window has the focus after the change of the display", failure.message)
         assertEquals(before, textAndNight())
+    }
+
+    /**
+     * The system interface of Android 12 ended when the turn, the size of the text and the edges
+     * were put back one right after the other.
+     */
+    @Test fun theSystemInterfaceStaysWhenATurnWithLargeTextIsPutBack() {
+        fun systemInterface() = SystemBarWindows.processes().single { "systemui" in it }
+        val before = systemInterface()
+        val rule = DisplaySettings()
+        // The test itself waits for the bars, so that only the clean-up is tried.
+        val test = object : Statement() {
+            override fun evaluate() {
+                SystemBarWindows.settleAfter { rule.scale("1.3") }
+                rule.turn(1)
+                SystemBarWindows.awaitTheMakers()
+            }
+        }
+        rule.apply(test, Description.EMPTY).evaluate()
+        SystemBarWindows.awaitTheMakers()
+        assertEquals(before, systemInterface())
     }
 
     /** The tests of the strip behind the buttons change the night right after the edge. */

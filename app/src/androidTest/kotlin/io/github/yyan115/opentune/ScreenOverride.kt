@@ -44,6 +44,34 @@ class ScreenOverride private constructor(val size: String?, val density: String?
             }
         }
 
+        /**
+         * Sets the size and the density of [wanted] over those of the display, and waits until the
+         * bars of the system are done with the change. A display accepts at most twice its
+         * physical size on some system versions, so a larger screen is set with fewer pixels and
+         * the same size in dp, which gives the same layout. Gives the screen that was set.
+         */
+        fun fit(wanted: Screen): Screen {
+            var set = wanted
+            SystemBarWindows.settleAfter {
+                shell("wm size ${wanted.width}x${wanted.height}")
+                val taken = now()
+                if (taken.width != wanted.width || taken.height != wanted.height) {
+                    val scale = minOf(
+                        taken.width.toDouble() / wanted.width,
+                        taken.height.toDouble() / wanted.height
+                    )
+                    set = Screen(
+                        (wanted.width * scale).toInt(),
+                        (wanted.height * scale).toInt(),
+                        (wanted.density * scale).toInt()
+                    )
+                    shell("wm size ${set.width}x${set.height}")
+                }
+                shell("wm density ${set.density}")
+            }
+            return set
+        }
+
         /** What the display runs with now. Android prints the value in force as the last line. */
         fun now(): Screen {
             fun inForce(of: String) =
