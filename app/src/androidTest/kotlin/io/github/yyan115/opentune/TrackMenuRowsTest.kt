@@ -31,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -50,12 +51,79 @@ class TrackMenuRowsTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private val app get() = compose.activity.application as OpenTuneApp
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private fun text(id: Int) = compose.activity.getString(id)
     private val saved = mutableListOf<String>()
     private var downloadUri: Uri? = null
+    private val removable by lazy { File(app.filesDir, "menu-remove.flac") }
+
+    /** The songs are in the library before the screen starts, so its first reading has them. */
+    @get:Rule(order = -1)
+    val songs = object : ExternalResource() {
+        override fun before() {
+            val uri = { file: File -> Uri.fromFile(asset(file)).toString() }
+            save(
+                Track(
+                    "local:menu-marked",
+                    "Menu Marked",
+                    "Menu Artist",
+                    "Menu Album",
+                    durationMs = 30_000,
+                    localUri = uri(File(app.filesDir, "menu-marked.flac")),
+                    quality = "FLAC",
+                    ai = true
+                )
+            )
+            save(
+                Track(
+                    "local:menu-file",
+                    "Menu File",
+                    "Menu Artist",
+                    "Menu Album",
+                    durationMs = 30_000,
+                    localUri = uri(File(app.filesDir, "menu-test.flac")),
+                    quality = "FLAC"
+                )
+            )
+            save(
+                Track("local:menu:remove", "Menu Remove", "Menu Artist", localUri = uri(removable))
+            )
+            saveTheDownload()
+        }
+    }
+
+    private fun asset(file: File) = file.also {
+        InstrumentationRegistry.getInstrumentation().context.assets.open("night-walk.flac")
+            .use { input -> it.outputStream().use(input::copyTo) }
+    }
+
+    private fun save(track: Track) {
+        app.library.save(track)
+        saved += track.id
+    }
+
+    private fun saveTheDownload() = runBlocking {
+        app.settings.update { it.copy(downloadFolder = "") }
+        val bytes = InstrumentationRegistry.getInstrumentation().context.assets.open(
+            "night-walk.flac"
+        ).use { it.readBytes() }
+        val stored = app.downloadFiles.create("2300020", "Menu Download test.flac", "audio/flac") {
+            it.write(bytes)
+        }
+        downloadUri = stored.uri
+        save(
+            Track(
+                "2300020", "Menu Download", "Menu Artist", "Menu Album",
+                albumId = "98", artistId = "99",
+                durationMs = 30_000, localUri = stored.uri.toString(), quality = "FLAC"
+            )
+        )
+    }
 
     @Before fun prepare() {
         compose.runOnIdle {
@@ -155,22 +223,6 @@ class TrackMenuRowsTest {
     }
 
     @Test fun aSongThatMayNotPlayHasNoRowThatWouldPlayIt() {
-        val file = File(app.filesDir, "menu-marked.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        val track = Track(
-            "local:menu-marked",
-            "Menu Marked",
-            "Menu Artist",
-            "Menu Album",
-            durationMs = 30_000,
-            localUri = Uri.fromFile(file).toString(),
-            quality = "FLAC",
-            ai = true
-        )
-        app.library.save(track)
-        saved += track.id
         compose.runOnIdle { model.settings { it.copy(allowAiContent = false) } }
         openMenuOf("Menu Marked")
         rows(
@@ -190,22 +242,6 @@ class TrackMenuRowsTest {
     }
 
     @Test fun aMarkedSongKeepsEveryRowWhileAiContentIsAllowed() {
-        val file = File(app.filesDir, "menu-marked.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        val track = Track(
-            "local:menu-marked",
-            "Menu Marked",
-            "Menu Artist",
-            "Menu Album",
-            durationMs = 30_000,
-            localUri = Uri.fromFile(file).toString(),
-            quality = "FLAC",
-            ai = true
-        )
-        app.library.save(track)
-        saved += track.id
         openMenuOf("Menu Marked")
         rows(
             present = listOf(
@@ -221,21 +257,6 @@ class TrackMenuRowsTest {
     }
 
     @Test fun aFileOnTheDeviceHasNoRowForTheServiceAndCanBeRemovedFromTheLibrary() {
-        val file = File(app.filesDir, "menu-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        val track = Track(
-            "local:menu-file",
-            "Menu File",
-            "Menu Artist",
-            "Menu Album",
-            durationMs = 30_000,
-            localUri = Uri.fromFile(file).toString(),
-            quality = "FLAC"
-        )
-        app.library.save(track)
-        saved += track.id
         openMenuOf("Menu File")
         rows(
             present = listOf(
@@ -258,22 +279,7 @@ class TrackMenuRowsTest {
         )
     }
 
-    @Test fun aDownloadIsOnTheDeviceAndHasItsPagesAndCanBeRemoved() = runBlocking {
-        app.settings.update { it.copy(downloadFolder = "") }
-        val bytes = InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { it.readBytes() }
-        val stored = app.downloadFiles.create("2300020", "Menu Download test.flac", "audio/flac") {
-            it.write(bytes)
-        }
-        downloadUri = stored.uri
-        val track = Track(
-            "2300020", "Menu Download", "Menu Artist", "Menu Album",
-            albumId = "98", artistId = "99",
-            durationMs = 30_000, localUri = stored.uri.toString(), quality = "FLAC"
-        )
-        app.library.save(track)
-        saved += track.id
+    @Test fun aDownloadIsOnTheDeviceAndHasItsPagesAndCanBeRemoved() {
         openMenuOf("Menu Download")
         // Nobody is signed in, so the rows that need an account are not there. A download keeps the
         // pages of its album and its artist.
@@ -294,19 +300,6 @@ class TrackMenuRowsTest {
 
     // Fixes: Typed text and open dialogs lost when the theme changes or Android ends the app
     @Test fun theQuestionBeforeAFileIsRemovedStaysWhenTheScreenIsBuiltAgain() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val file = File(app.filesDir, "menu-remove.flac")
-        instrumentation.context.assets.open("night-walk.flac").use { input ->
-            file.outputStream().use(input::copyTo)
-        }
-        val track = Track(
-            "local:menu:remove",
-            "Menu Remove",
-            "Menu Artist",
-            localUri = Uri.fromFile(file).toString()
-        )
-        app.library.save(track)
-        saved += track.id
         openMenuOf("Menu Remove")
         val row = hasText(text(R.string.track_remove_file)) and hasClickAction()
         compose.waitUntilDisplayed(row)
@@ -317,7 +310,9 @@ class TrackMenuRowsTest {
         val remove = hasText(text(R.string.action_remove)) and hasClickAction()
         compose.waitUntilDisplayed(remove)
         compose.onNode(remove).performClick()
-        compose.waitUntil(10_000) { app.library.localTracks().none { it.id == track.id } }
-        val _ = file.delete()
+        compose.waitUntil(10_000) {
+            app.library.localTracks().none { it.id == "local:menu:remove" }
+        }
+        val _ = removable.delete()
     }
 }
