@@ -319,6 +319,7 @@ fun buildOpenTunePlayer(
     val asked = AskedRenderers(renderers)
     return ExoPlayer.Builder(context, asked)
         .setClock(clock)
+        .setAnalyticsCollector(PlayerEvents(clock))
         .setLoadControl(streamingLoadControl())
         .setMediaSourceFactory(AudibleSources(sources, asked::play))
         .setAudioAttributes(
