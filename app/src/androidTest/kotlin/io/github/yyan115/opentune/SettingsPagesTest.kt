@@ -157,7 +157,7 @@ class SettingsPagesTest {
     @Test fun aCustomTimeIsEnteredAsDaysHoursAndMinutesAndOnlyAValidTimeApplies() {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()
-        compose.waitUntil(5_000) { minutes == 2 * 24 * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         // The fields are on the screen at once, also on a small one where they start below the
         // options.
         listOf("repeats-days", "repeats-hours", "repeats-minutes").forEach {
@@ -167,14 +167,14 @@ class SettingsPagesTest {
         field("repeats-hours").assertTextContains("0")
         field("repeats-minutes").assertTextContains("0")
         field("repeats-hours").performTextReplacement("6")
-        compose.waitUntil(5_000) { minutes == (2 * 24 + 6) * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == (2 * 24 + 6) * 60 }
         field("repeats-minutes").performTextReplacement("90")
-        compose.waitUntil(5_000) { minutes == (2 * 24 + 6) * 60 + 90 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == (2 * 24 + 6) * 60 + 90 }
         // The fields go to zero one after the other. The last step would give a window of zero, so
         // the window stays at the step before it.
         field("repeats-minutes").performTextReplacement("0")
         field("repeats-hours").performTextReplacement("0")
-        compose.waitUntil(5_000) { minutes == 2 * 24 * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         field("repeats-days").performTextReplacement("0")
         compose.waitForIdle()
         assertEquals("A time of zero leaves the window as it was", 2 * 24 * 60, minutes)
@@ -182,7 +182,7 @@ class SettingsPagesTest {
         compose.waitForIdle()
         assertEquals("More than 365 days leaves the window as it was", 2 * 24 * 60, minutes)
         field("repeats-days").performTextReplacement("365")
-        compose.waitUntil(5_000) { minutes == 365 * 24 * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 365 * 24 * 60 }
         field("repeats-hours").performTextReplacement("1")
         compose.waitForIdle()
         assertEquals(
@@ -193,14 +193,14 @@ class SettingsPagesTest {
         field("repeats-days").performTextReplacement("0")
         field("repeats-hours").performTextReplacement("0")
         field("repeats-minutes").performTextReplacement("5")
-        compose.waitUntil(5_000) { minutes == 5 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 5 }
     }
 
     /**
      * Waits until [text] shows. A field opens the keyboard, and the page moves above it over a few
      * frames.
      */
-    private fun waitShown(text: String) = compose.waitUntil(5_000) {
+    private fun waitShown(text: String) = compose.waitUntilWhileThePhoneRuns(5_000) {
         runCatching { compose.onNodeWithText(text).assertIsDisplayed() }.isSuccess
     }
 
@@ -208,7 +208,7 @@ class SettingsPagesTest {
     @Test fun theRangeIsNeverShownAndEachWrongTimeSaysWhy() {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()
-        compose.waitUntil(5_000) { minutes == 2 * 24 * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         compose.onAllNodesWithText("1 minute to 365 days").assertCountEquals(0)
         listOf(
             "Time must not be empty",
@@ -234,10 +234,10 @@ class SettingsPagesTest {
     @Test fun aTimeInMinutesAlone() {
         openAvoidRepeats()
         compose.onNodeWithText("Custom").performClick()
-        compose.waitUntil(5_000) { minutes == 2 * 24 * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         field("repeats-days").performTextReplacement("0")
         field("repeats-minutes").performTextReplacement("45")
-        compose.waitUntil(5_000) { minutes == 45 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 45 }
     }
 
     @Test fun aCustomTimeOpensAsCustomAndAPresetOpensAsItself() {
@@ -247,7 +247,7 @@ class SettingsPagesTest {
         field("repeats-hours").assertTextContains("12")
         field("repeats-minutes").assertTextContains("0")
         compose.onNodeWithText("1 day").performClick()
-        compose.waitUntil(5_000) { minutes == 24 * 60 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 24 * 60 }
         compose.onAllNodesWithTag("repeats-days").assertCountEquals(0)
     }
 }

@@ -44,7 +44,7 @@ class AppearancePageTest {
 
     private fun screenshot(name: String) {
         compose.waitForIdle()
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
+        val _ = QuietScreen.settle(250, 5_000)
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (
             output?.let(::File)
@@ -69,7 +69,7 @@ class AppearancePageTest {
             "settings-list"
         ).performScrollToNode(hasText(compose.activity.getString(R.string.settings_theme)))
         compose.onNodeWithText(compose.activity.getString(R.string.settings_theme)).performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithTag("theme-pager").fetchSemanticsNodes().isNotEmpty()
         }
         screenshot("appearance-system")
@@ -96,7 +96,7 @@ class AppearancePageTest {
         }
         val before = model.state.value.settings.theme
         compose.onNodeWithTag("theme-apply").performClick()
-        compose.waitUntil(5_000) { model.state.value.settings.theme != before }
+        compose.waitUntilWhileThePhoneRuns(5_000) { model.state.value.settings.theme != before }
         assertEquals(appThemes.last().id, model.state.value.settings.theme)
         assertNotEquals(before, model.state.value.settings.theme)
         compose.onNodeWithTag("theme-apply").assertIsNotEnabled()

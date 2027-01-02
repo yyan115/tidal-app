@@ -71,7 +71,7 @@ class EffectsOnMainThreadTest {
         assertEquals("Threads that sent a state to the screen", emptyList<String>(), threads)
     }
 
-    private fun waitForText(text: String) = compose.waitUntil(5_000) {
+    private fun waitForText(text: String) = compose.waitUntilWhileThePhoneRuns(5_000) {
         compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }
 }

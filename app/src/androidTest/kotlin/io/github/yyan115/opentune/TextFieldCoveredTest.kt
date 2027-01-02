@@ -77,7 +77,7 @@ class TextFieldCoveredTest {
         field.performClick()
         field.performTextInput("maroon")
         field.performClick()
-        compose.waitUntil(5_000) { handles() == 1 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { handles() == 1 }
         field.assertIsFocused()
     }
 
@@ -119,6 +119,7 @@ class TextFieldCoveredTest {
             localUri = Uri.fromFile(file).toString(),
             durationMs = 30_000
         ).also(app.library::save)
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(song)) }
         compose.waitUntil(20_000) { model.state.value.playback.playing }
         typeAndTap()

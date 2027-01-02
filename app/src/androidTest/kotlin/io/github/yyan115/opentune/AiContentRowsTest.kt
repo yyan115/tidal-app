@@ -120,7 +120,7 @@ class AiContentRowsTest {
             assertEquals("A greyed song is not queued", emptyList<String>(), queued)
         }
         compose.onNodeWithText("Row song 1").performTouchInput { swipeRight() }
-        compose.waitUntil(5_000) { queued == listOf("1") }
+        compose.runOnIdle { assertEquals("A song without the mark is queued", listOf("1"), queued) }
     }
 
     @Test fun theMenuOfAGreyedSongStillOpens() {
