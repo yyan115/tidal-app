@@ -1,6 +1,5 @@
 package io.github.yyan115.opentune
 
-import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -17,13 +16,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.SettingsScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +34,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 34)
 class BitPerfectSettingsTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
@@ -53,7 +53,6 @@ class BitPerfectSettingsTest {
     }
 
     private fun show(equalizer: Boolean, normalization: String) {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
         app.settings.update {
             it.copy(
                 welcomeDone = true,

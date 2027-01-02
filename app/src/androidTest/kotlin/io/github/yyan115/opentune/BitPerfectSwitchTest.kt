@@ -3,11 +3,11 @@ package io.github.yyan115.opentune
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -15,7 +15,6 @@ import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,6 +26,7 @@ import org.junit.runner.RunWith
 // Fixes: Short pause in playback when Bit-perfect USB output is turned on or off without a USB DAC
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 34)
 class BitPerfectSwitchTest {
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
@@ -49,7 +49,6 @@ class BitPerfectSwitchTest {
     }
 
     @Test fun theSwitchReopensTheOutputOnlyForAConnectedUsbDac() {
-        assumeTrue("Bit-perfect output exists from Android 14", Build.VERSION.SDK_INT >= 34)
         val file = File(app.filesDir, "switch.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"

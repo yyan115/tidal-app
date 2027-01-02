@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
-import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -11,17 +10,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import io.github.yyan115.opentune.core.Spectrum
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.AudioSpectrum
 import io.github.yyan115.opentune.ui.MainViewModel
-import io.github.yyan115.opentune.ui.VISUALIZER_API
 import java.io.File
 import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +28,7 @@ import org.junit.runner.RunWith
 /** The audio is read for the visualizer only while its bars are on the screen. */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 30)
 class VisualizerUnseenTest {
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
@@ -47,7 +46,6 @@ class VisualizerUnseenTest {
     private val samples = FloatArray(Spectrum.SIZE)
 
     @Before fun prepare() {
-        assumeTrue(Build.VERSION.SDK_INT >= VISUALIZER_API)
         compose.runOnIdle {
             model.clearQueue()
             model.settings { it.copy(welcomeDone = true, visualizer = true, bitPerfect = false) }

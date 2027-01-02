@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -254,8 +255,9 @@ class LocalPlaybackTest {
         assertEquals(androidx.media3.common.C.ENCODING_PCM_FLOAT to 96_000, formats[1])
     }
 
-    @Test fun aTwentyFourBitFileKeepsItsBitDepthWhileBitPerfectOutputIsOn() {
-        org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 34)
+    @SdkSuppress(minSdkVersion = 34)
+    @Test
+    fun aTwentyFourBitFileKeepsItsBitDepthWhileBitPerfectOutputIsOn() {
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
         try {
             // No USB device is connected here, so the song plays the usual way, with every one of
@@ -743,10 +745,9 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.stopPlayback() }
     }
 
-    @Test fun theVisualizerReadsTheSamplesThatTheOutputReceives() {
-        org.junit.Assume.assumeTrue(
-            android.os.Build.VERSION.SDK_INT >= io.github.yyan115.opentune.ui.VISUALIZER_API
-        )
+    @SdkSuppress(minSdkVersion = 30)
+    @Test
+    fun theVisualizerReadsTheSamplesThatTheOutputReceives() {
         compose.runOnIdle { model.settings { it.copy(visualizer = true) } }
         // The tap reads while bars are on the screen, which VisualizerUnseenTest holds. This test
         // is about what it reads then, so it stands in for them.

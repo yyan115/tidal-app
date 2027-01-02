@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.media.AudioFormat
-import android.os.Build
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
@@ -11,6 +10,7 @@ import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.playback.BitPerfectControl
@@ -22,7 +22,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -33,6 +32,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 31)
 class BitPerfectOutputTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
@@ -46,7 +46,6 @@ class BitPerfectOutputTest {
     }
 
     private fun check(encoding: Int, rate: Int, bits: Int) {
-        assumeTrue("Whole numbers of 24 and 32 bits need Android 12", Build.VERSION.SDK_INT >= 31)
         var failure: Throwable? = null
         var opened = 0
         InstrumentationRegistry.getInstrumentation().runOnMainSync {

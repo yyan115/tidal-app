@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -15,6 +14,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.DacFormat
 import io.github.yyan115.opentune.core.Track
@@ -29,7 +29,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +42,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 34)
 class BitPerfectUnavailableTest {
     private class FakeDac : MixerPort {
         private val dac = Dac(99, "Test DAC")
@@ -114,7 +114,6 @@ class BitPerfectUnavailableTest {
     private var startedAt = 0L
 
     @Before fun needsAndroid14() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
         startedAt = System.currentTimeMillis()
         compose.runOnIdle {
             app.outputStopped.value = null
