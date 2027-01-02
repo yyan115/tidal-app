@@ -561,6 +561,41 @@ jobs:
           retention-days: 7
           path: app/build/picture-tests/
 
+  # Every screen of the picture tests on a phone and on a tablet that lie on their side, held to the rules. A phone on its side is lower than some screens are, so a button that
+  # the edge cuts shows here first. The pictures are drawn once. Whether a picture is the same each time does not depend on the size of the screen.
+  turned-pictures:
+    name: Pictures on their side
+    needs: start
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+      - uses: ./.github/actions/gradle-cache
+      - uses: ./.github/actions/maven-mirror
+      - uses: ./.github/actions/build-results-cache
+      - name: Install Android SDK packages
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-37.1' 'build-tools;36.0.0'
+      - name: Draw the screens on their side
+        run: scripts/gradle_with_retry.sh --no-daemon :app:pictureTests "-PpicturesFilter=Turned*"
+      - name: Upload the pictures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: turned-pictures
+          retention-days: 7
+          path: app/build/picture-tests/
+
   # The tests with damaged answers, addresses and files make forty times as many cases as in the checks of a pull request, and other ones each night. A
   # failure names the number of its cases, and GENERATED_SEED with that number makes them again.
   generated-cases:
@@ -1130,7 +1165,7 @@ jobs:
   # as the newest ones: a night in which a job was made fast enough again is green.
   last-times:
     name: Times of the last runs
-    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app]
+    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, turned-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app]
     if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1158,7 +1193,7 @@ jobs:
   # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
   budgets:
     name: Time budgets of the night
-    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app, last-times]
+    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, turned-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app, last-times]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
