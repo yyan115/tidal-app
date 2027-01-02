@@ -146,11 +146,17 @@ internal class HealthyPhone {
 
     private fun calm() {
         var calm = 0
+        var seen = -1
         val end = System.nanoTime() + LIMIT * SECOND
         while (calm < CALM) {
             turn()
-            val done = tidal.quiet && jobs.all { it.isCompleted } &&
+            // A request that waits for its thread has not reached TIDAL, and it has once the
+            // threads of the app are free. That is awaited, and everything is looked at again.
+            fun still() = tidal.arrived.get() == seen && tidal.quiet &&
+                jobs.all { it.isCompleted } &&
                 model.state.value.let { it.library.read && !it.syncing } && showsThePhone()
+            val done = still() && AppThreads.awaitFree() && still()
+            seen = tidal.arrived.get()
             calm = if (done) calm + 1 else 0
             if (System.nanoTime() >=
                 end
