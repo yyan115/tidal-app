@@ -16,7 +16,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -73,8 +72,10 @@ class VideoOnAPhoneTest {
         compose.waitForIdle()
     }
 
+    // While the screen is built again there is no root, and no state.
     private fun state(): VideoState? = compose.onAllNodes(hasTestTag("video-player"))
-        .fetchSemanticsNodes().singleOrNull()?.config?.get(VideoStateKey)
+        .fetchSemanticsNodes(atLeastOneRootRequired = false).singleOrNull()
+        ?.config?.get(VideoStateKey)
 
     private fun keepsTheScreenOn(): Boolean {
         fun asks(view: View): Boolean = view.keepScreenOn ||
@@ -165,10 +166,12 @@ class VideoOnAPhoneTest {
             }
             Thread.sleep(50)
         }
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(1_000, 20_000)
+        val _ = QuietScreen.settle(1_000, 20_000)
         val place = place()
+        // The video has a time of its own to go on, whatever the way to the small window took.
+        val goesOn = System.currentTimeMillis() + 20_000
         while (place() < place + 1_000) {
-            check(System.currentTimeMillis() < end) { "The video stands still at ${place()}" }
+            check(System.currentTimeMillis() < goesOn) { "The video stands still at ${place()}" }
             Thread.sleep(50)
         }
     }

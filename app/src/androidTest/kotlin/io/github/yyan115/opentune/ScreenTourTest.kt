@@ -36,6 +36,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Download
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
@@ -72,7 +73,7 @@ class ScreenTourTest {
         compose.waitForIdle()
         val still = DisplayPicture.still(compose, DisplayPicture::asItIs)
         if (still == null) {
-            InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
+            val _ = QuietScreen.settle(250, 5_000)
         }
         save(name, still)
     }
@@ -161,6 +162,7 @@ class ScreenTourTest {
         compose.onNodeWithTag("add-songs").performClick()
         picture("5-add-songs")
         compose.activityRule.scenario.recreate()
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(tracks) }
         compose.waitUntil(15_000) { model.state.value.playback.queue.size == 3 }
         compose.onNodeWithTag("mini-player").performClick()
@@ -177,7 +179,7 @@ class ScreenTourTest {
         compose.onNodeWithText("Theme").performClick()
         picture("10-appearance")
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Licenses"))
@@ -315,6 +317,7 @@ class ScreenTourTest {
             }
         }
         try {
+            compose.awaitThePlayer(model)
             compose.runOnIdle { model.play(listOf(track)) }
             compose.waitUntil(15_000) { model.state.value.playback.playing }
             compose.onNodeWithTag("mini-player").performClick()
@@ -384,7 +387,7 @@ class ScreenTourTest {
                     500
                 )
             }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty()
             }
             picture("71-track-row-swiped")
@@ -417,6 +420,7 @@ class ScreenTourTest {
             }
         }
         try {
+            compose.awaitThePlayer(model)
             compose.runOnIdle { model.play(tracks) }
             compose.waitUntil(15_000) { model.state.value.playback.queue.size == 3 }
             compose.waitUntil(10_000) {
@@ -434,7 +438,7 @@ class ScreenTourTest {
             compose.waitForIdle()
             save("80-player-dragged-up")
             compose.onNodeWithTag("mini-player").performTouchInput { up() }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 compose.onAllNodesWithContentDescription(
                     "Close player"
                 ).fetchSemanticsNodes().isNotEmpty()
@@ -447,7 +451,9 @@ class ScreenTourTest {
             compose.waitForIdle()
             save("82-cover-dragged-left")
             compose.onNodeWithTag("player-cover").performTouchInput { up() }
-            compose.waitUntil(5_000) { model.state.value.playback.index == 1 }
+            // A movement runs on the clock of the test, so the screen at rest has made it.
+            compose.waitForIdle()
+            assertEquals(1, model.state.value.playback.index)
             picture("83-next-track")
         } finally {
             compose.runOnIdle { model.stopPlayback() }

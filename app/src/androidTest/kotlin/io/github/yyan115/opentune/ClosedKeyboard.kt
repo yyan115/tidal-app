@@ -39,15 +39,16 @@ class ClosedKeyboard : ExternalResource() {
             }
             val now = System.currentTimeMillis()
             // A keyboard that was asked for a moment ago is not shown yet, so it counts as closed
-            // once it stays away.
+            // once it stays away. The time is compared only after a look that found it open, so a
+            // stop of the phone does not end the wait for a keyboard that is closed.
             if (open) {
                 closedSince = 0
+                check(now < end) { "The keyboard stayed open" }
             } else if (closedSince == 0L) {
                 closedSince = now
             } else if (now - closedSince >= SETTLE_MS) {
                 return
             }
-            check(now < end) { "The keyboard stayed open" }
             Thread.sleep(50)
         }
     }
