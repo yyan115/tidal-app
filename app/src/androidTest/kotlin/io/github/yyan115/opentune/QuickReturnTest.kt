@@ -73,6 +73,12 @@ class QuickReturnTest {
         return shows
     }
 
+    private fun tapTheMiddle() {
+        val picture = checkNotNull(DisplayPicture.asItIs())
+        val _ = ScreenOverride.shell("input tap " + picture.width / 2 + " " + picture.height / 2)
+        picture.recycle()
+    }
+
     // Fixes: Black screen on Android 14 and 15 after reopening the app while a video moves into the small window
     @Test fun theVideoShowsWhenTheAppIsOpenedAgainWhileItGoesSmall() {
         assumeTrue(
@@ -98,11 +104,19 @@ class QuickReturnTest {
             }
             // The button, or the sign of the loading in its place.
             until("the video") { theButtonShows() }
-            // A video that is paused keeps its buttons, which the display then has to show.
-            instrumentation.runOnMainSync {
-                ViewModelProvider(screen)[VideoViewModel::class.java]
-                    .open(video, offline = false).player.pause()
+            // A video that loads starts once its address is here, also after a pause, so the
+            // pause waits until it has loaded.
+            val open = onMain {
+                ViewModelProvider(screen)[VideoViewModel::class.java].open(video, offline = false)
             }
+            until("the loaded video") { onMain { !open.loading } }
+            instrumentation.runOnMainSync { open.player.pause() }
+            // A video that is paused keeps its buttons, which the display then has to show. A
+            // phone that stood still hid them before the pause, and a tap shows them again.
+            val drawn = SystemClock.uptimeMillis() + 5_000
+            while (!theButtonShows() && SystemClock.uptimeMillis() < drawn) Thread.sleep(50)
+            if (!theButtonShows()) tapTheMiddle()
+            until("the buttons of the paused video") { theButtonShows() }
             // Without the repair most of these returns leave the screen black.
             repeat(8) { run ->
                 val _ = ScreenOverride.shell("input keyevent KEYCODE_HOME")
