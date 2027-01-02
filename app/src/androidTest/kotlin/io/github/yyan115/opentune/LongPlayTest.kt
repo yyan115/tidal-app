@@ -156,6 +156,7 @@ class LongPlayTest {
         val problems = mutableListOf<String>()
         val files: JSONObject
         try {
+            compose.awaitThePlayer(model)
             compose.runOnIdle {
                 model.settings {
                     it.copy(

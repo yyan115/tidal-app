@@ -66,6 +66,7 @@ class WatchControlTest {
         }
         compose.waitUntil(10_000) { model.state.value.local.size >= songs.size }
         player = model
+        compose.awaitThePlayer(model)
         compose.runOnIdle { player.play(songs) }
         compose.waitUntil(25_000) { model.state.value.playback.playing }
         // The stand-in sees the player of the app once its session is active.

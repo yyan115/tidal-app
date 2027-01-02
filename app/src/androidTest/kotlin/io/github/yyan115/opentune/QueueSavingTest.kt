@@ -16,6 +16,7 @@ import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,6 +57,10 @@ class QueueSavingTest {
             "night-walk.flac"
         ).use { input -> file.outputStream().use(input::copyTo) }
         return Uri.fromFile(file).toString()
+    }
+
+    @Before fun prepare() {
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

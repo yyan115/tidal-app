@@ -128,6 +128,7 @@ class LinkThenNotificationTest {
                 activity = it
                 model = ViewModelProvider(it)[MainViewModel::class.java]
             }
+            awaitThePlayer(model)
             instrumentation.runOnMainSync { model.play(listOf(track)) }
             until("The song does not play") { model.state.value.playback.playing }
             if (link) {

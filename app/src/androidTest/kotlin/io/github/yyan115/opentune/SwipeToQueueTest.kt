@@ -70,6 +70,7 @@ class SwipeToQueueTest {
         compose.runOnIdle {
             model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) }
         }
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(playing)) }
         compose.waitUntil(15_000) { model.state.value.playback.queue.size == 1 }
         compose.waitUntil(10_000) {

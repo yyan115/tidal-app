@@ -73,6 +73,7 @@ class BitPerfectSwitchTest {
                 )
             }
         }
+        screen.awaitThePlayer(model)
         screen.runOnIdle { model.play(listOf(song), 0, "", shuffle = false) }
         screen.waitUntil(20_000) {
             model.state.value.playback.playing && outputs.playedMs() > 200

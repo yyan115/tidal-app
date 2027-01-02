@@ -49,6 +49,7 @@ class ShortFlacBlocksTest {
             }
         }
         OutputPolicy.state.clear()
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

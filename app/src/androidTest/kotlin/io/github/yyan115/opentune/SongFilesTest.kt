@@ -47,6 +47,7 @@ class SongFilesTest {
                 it.copy(offline = false, welcomeDone = true, visualizer = false, bitPerfect = false)
             }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

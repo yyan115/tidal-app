@@ -55,6 +55,7 @@ class RefusedSongMessagesTest {
             }
         }
         screen.waitUntil(30_000) { !model.state.value.settings.offline }
+        screen.awaitThePlayer(model)
     }
 
     @After fun clean() {

@@ -107,6 +107,7 @@ class OutputSequenceTest {
         }
         assumeTrue("The system decodes too few kinds of file for a sequence", queue.size >= 4)
         compose.waitUntil(10_000) { model.state.value.local.size >= queue.size }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

@@ -66,7 +66,10 @@ class PlaybackSoakLiveTest {
         onMain { controller.release() }
     }
 
-    @Before fun startFromSilence() = silence()
+    @Before fun startFromSilence() {
+        silence()
+        compose.awaitThePlayer(model)
+    }
 
     @After fun endInSilence() = silence()
 

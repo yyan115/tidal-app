@@ -164,6 +164,7 @@ class PlayerNotificationTapTest {
 
     private fun play() {
         val track = song()
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, offline = true, setupPending = false) }
             model.play(listOf(track))
@@ -251,6 +252,7 @@ class PlayerNotificationTapTest {
 
     @Test fun aTapWhileASongPlaysOpensTheFullPlayer() {
         val track = song()
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, offline = true, setupPending = false) }
             model.play(listOf(track))
@@ -263,6 +265,7 @@ class PlayerNotificationTapTest {
 
     @Test fun aTapWhileTheSongIsPausedOpensTheFullPlayerToo() {
         val track = song()
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, offline = true, setupPending = false) }
             model.play(listOf(track))
@@ -276,6 +279,7 @@ class PlayerNotificationTapTest {
 
     @Test fun withNothingLoadedTheAppOpensWhereItWasAndASongStartedLaterDoesNotOpenThePlayer() {
         val track = song()
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, offline = true, setupPending = false) }
             model.stopPlayback()

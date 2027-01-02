@@ -135,6 +135,7 @@ class LongQueueSoundTest {
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, setupPending = false, offline = false) }
         }
+        compose.awaitThePlayer(model)
     }
 
     @Test fun aNewOrderOfTenThousandSongsIsLittleWorkForTheThreadThatFeedsTheSound() {

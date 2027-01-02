@@ -70,6 +70,7 @@ class DownloadedSongTest {
         }
         // Nobody is signed in, so the stream cannot start, but the song stands in the queue as a
         // copy without a file.
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(streamed)) }
         compose.waitUntil(15_000) { model.state.value.playback.queue.size == 1 }
         compose.waitUntil(10_000) {

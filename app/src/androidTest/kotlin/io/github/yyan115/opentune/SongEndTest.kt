@@ -37,9 +37,12 @@ class SongEndTest {
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val files = mutableListOf<File>()
 
-    @Before fun prepare() = compose.runOnIdle {
-        model.clearQueue()
-        model.settings { it.copy(offline = false, welcomeDone = true, bitPerfect = false) }
+    @Before fun prepare() {
+        compose.runOnIdle {
+            model.clearQueue()
+            model.settings { it.copy(offline = false, welcomeDone = true, bitPerfect = false) }
+        }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

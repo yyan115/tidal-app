@@ -77,6 +77,7 @@ class AwakeBetweenTriesOnAPhoneTest {
             }
             recorded(output)
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

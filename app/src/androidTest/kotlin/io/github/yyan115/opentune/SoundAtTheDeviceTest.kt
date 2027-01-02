@@ -89,6 +89,7 @@ class SoundAtTheDeviceTest {
         app.audioOutputs = { output -> RecordedOutput(output).also { outputs += it } }
         OutputPolicy.state.clear()
         compose.runOnIdle { model.clearQueue() }
+        compose.awaitThePlayer(model)
     }
 
     @After fun restore() {

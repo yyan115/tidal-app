@@ -64,6 +64,7 @@ class ManualQueueTest {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, avoidRepeatMinutes = 0)
             }
         }
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(playlist, 0, "Test list", shuffle = false) }
         compose.waitUntil(20_000) {
             model.state.value.playback.playing &&

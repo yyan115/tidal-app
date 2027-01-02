@@ -82,6 +82,7 @@ class QueueSheetTest {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)
             }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

@@ -69,6 +69,7 @@ class PlaybackFeaturesTest {
         )
         app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
+        compose.awaitThePlayer(model)
     }
 
     private fun startPlaying() {

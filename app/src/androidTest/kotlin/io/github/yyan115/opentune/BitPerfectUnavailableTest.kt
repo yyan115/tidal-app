@@ -129,6 +129,7 @@ class BitPerfectUnavailableTest {
                 )
             }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun restore() {

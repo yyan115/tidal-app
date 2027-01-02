@@ -94,6 +94,7 @@ class StoppedOutputTest {
             durationMs = 30_000
         )
         app.library.save(song)
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.stopPlayback()
             app.audioOutputs = { StuckOutput(it) }
