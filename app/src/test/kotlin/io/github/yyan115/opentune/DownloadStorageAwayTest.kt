@@ -221,8 +221,9 @@ class DownloadStorageAwayTest {
         addedAt = 1_700_000_000_000L + number
     )
 
-    // The oldest download is looked at last. Its file is gone for sure, so when it has left the
-    // library, the start of the app has looked at every download.
+    // The download that was saved first is looked at last, because the newest ones come first. Its
+    // file is gone for sure, so when it has left the library, the start of the app has looked at
+    // every download.
     private val last = Track(
         "2800099",
         "Last",
@@ -232,7 +233,7 @@ class DownloadStorageAwayTest {
     )
 
     private fun saveAll() {
-        (rows.indices.map(::songOf) + last).forEach {
+        (listOf(last) + rows.indices.map(::songOf)).forEach {
             app.library.saveDownload(it, "key-${it.id}")
         }
     }
