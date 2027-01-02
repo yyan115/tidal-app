@@ -94,12 +94,15 @@ class OutsideRequestTest {
         }
     }
 
-    /** How often a spoken request has been carried out, as the debug log holds it. */
-    private fun voiceRequests() = app.debugLog.entries().count { "voice request:" in it.text }
+    /** The log holds the lines of earlier tests as well, and drops its oldest ones as it grows. */
+    private val began = System.currentTimeMillis()
+
+    /** How often a spoken request has been carried out in this test, as the debug log holds it. */
+    private fun voiceRequests() =
+        app.debugLog.entries().count { it.at >= began && "voice request:" in it.text }
 
     // Fixes: Spoken request starting again after a change of the theme or from recent apps
     @Test fun aSpokenRequestDoesNotStartAgainWhenTheScreenIsBuiltAgain() {
-        val before = voiceRequests()
         ActivityScenario.launch<MainActivity>(spoken()).use { screen ->
             val model = screen.model()
             waitFor("the spoken request") { model.state.value.playback.track?.id == river.id }
@@ -108,14 +111,13 @@ class OutsideRequestTest {
             waitFor("the other song") { model.state.value.playback.track?.id == harbour.id }
             screen.recreate()
             assertPlaysOn(model, harbour.id)
-            assertEquals(before + 1, voiceRequests())
+            assertEquals(1, voiceRequests())
         }
     }
 
     // Fixes: Spoken request starting again after a change of the theme or from recent apps
     @Test fun aSpokenRequestDoesNotStartAgainFromTheRecentApps() {
         val again = spoken().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
-        val before = voiceRequests()
         ActivityScenario.launch<MainActivity>(again).use { screen ->
             val model = screen.model()
             waitFor("the player") { model.state.value.playback.known }
@@ -124,7 +126,7 @@ class OutsideRequestTest {
             screen.onActivity { model.playFromSearch(harbour.title) }
             waitFor("the song asked for") { model.state.value.playback.track?.id == harbour.id }
             assertPlaysOn(model, harbour.id)
-            assertEquals(before + 1, voiceRequests())
+            assertEquals(1, voiceRequests())
         }
     }
 

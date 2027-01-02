@@ -396,7 +396,7 @@ class LocalPlaybackTest {
     }
 
     @Test fun localPlaylistCreationAndSavingArePersistent() {
-        compose.onNodeWithTag("device-list").performScrollToNode(hasText("New playlist"))
+        compose.scrollToRow(compose.onNodeWithTag("device-list"), hasText("New playlist"))
         compose.onNodeWithText("New playlist").performClick()
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
@@ -408,6 +408,10 @@ class LocalPlaybackTest {
         }
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Evening"))
         compose.onNodeWithText("Evening").performClick()
+        // The page of a playlist reads its songs beside the main thread and shows no spinner.
+        compose.waitUntilWhileThePhoneRuns {
+            model.state.value.detailTracks.any { it.id == track.id }
+        }
         compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Night Walk"))
         compose.onNodeWithText("Night Walk").assertIsDisplayed()
         assertEquals(track.id, app.library.playlistTracks(playlist.id).single().id)
@@ -534,7 +538,7 @@ class LocalPlaybackTest {
             compose.onNode(hasText("Avoid repeats") and hasClickAction()).performClick()
             // Section labels are drawn in capitals.
             compose.onNodeWithText("AVOIDED TRACKS").assertIsDisplayed()
-            compose.onNodeWithTag("repeats-list").performScrollToNode(hasText("Night Walk"))
+            compose.scrollToRow(compose.onNodeWithTag("repeats-list"), hasText("Night Walk"))
             compose.onNodeWithText("Night Walk").assertIsDisplayed()
             compose.onNodeWithText("Allow").performScrollTo().performClick()
             compose.waitUntilWhileThePhoneRuns {

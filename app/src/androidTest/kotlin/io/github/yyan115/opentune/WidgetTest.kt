@@ -36,12 +36,14 @@ class WidgetTest {
         val info = installed.single { it.provider == provider }
         if (android.os.Build.VERSION.SDK_INT >= 31) assertEquals(4, info.targetCellWidth)
 
-        WidgetState.write(
-            context,
-            WidgetState.Snapshot("Night Walk", "Playback test", playing = true)
-        )
         var rendered: Bitmap? = null
         instrumentation.runOnMainSync {
+            // The service writes and clears on the main thread, so a service of an earlier test
+            // that ends late cannot come between this write and the reading.
+            WidgetState.write(
+                context,
+                WidgetState.Snapshot("Night Walk", "Playback test", playing = true)
+            )
             val root = NowPlayingWidget.views(context).apply(context, FrameLayout(context))
             assertEquals(
                 "Night Walk",
