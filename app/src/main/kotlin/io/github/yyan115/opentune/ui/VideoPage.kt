@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -40,6 +42,7 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yyan115.opentune.R
@@ -51,6 +54,9 @@ private const val CONTROLS_MS = 3_500L
 
 /** The size of the button in the middle of a video. */
 private val BUTTON = 72.dp
+
+/** The height of the title over a video, which its buttons give it. */
+private val TITLE = 48.dp
 
 /** What the page of a music video shows at one moment. */
 data class VideoLook(
@@ -149,7 +155,7 @@ fun VideoPage(
                     VideoPosition(look, actions.onSeek)
                 }
             }
-            look.error?.let { VideoError(it) }
+            look.error?.let { VideoError(it, below = if (controls) TITLE else 0.dp) }
         }
     }
 }
@@ -179,14 +185,18 @@ private fun BoxScope.VideoTitle(title: String, actions: VideoActions) {
     }
 }
 
-/** Why the video does not play, right above the button that tries it again. */
+/**
+ * Why the video does not play, right above the button that tries it again. It starts [below] the
+ * top of the page, and scrolls where a low screen has no room for all of it.
+ */
 @Composable
-private fun VideoError(text: String) {
+private fun VideoError(text: String, below: Dp) {
     Box(Modifier.fillMaxSize().safeDrawingPadding()) {
         Text(
             text,
-            Modifier.fillMaxHeight(0.5f).wrapContentHeight(Alignment.Bottom).fillMaxWidth()
-                .padding(start = 32.dp, end = 32.dp, bottom = BUTTON / 2 + 8.dp),
+            Modifier.fillMaxHeight(0.5f).padding(top = below, bottom = BUTTON / 2 + 8.dp)
+                .wrapContentHeight(Alignment.Bottom).verticalScroll(rememberScrollState())
+                .fillMaxWidth().padding(horizontal = 32.dp),
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodyMedium
         )
