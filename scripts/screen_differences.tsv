@@ -1,0 +1,20 @@
+# What differs on the build machine from a phone for a good reason (scripts/compare_screens.py): the screen, the element and the reason. An element without a text has
+# its way from the window in brackets, and a state that one side does not draw has its name in square brackets. The number of the rows may only go down (.github/limits.json).
+# rows	17
+AvoidRepeatsPage	Played Nov 14, 2023 5:13 PM	The build machine writes a date and a time in the form of Java, with a comma that the phone leaves out. The line has the same place and size.
+DebugLogPage	[of this device]	The pictures leave out the log of the device itself, because it is not the same in two runs.
+EqualizerSheet	(1.0.0.1.0.1.10.0)	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	(1.0.0.1.0.1.13.0)	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	(1.0.0.1.0.1.16.0)	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	(1.0.0.1.0.1.4.0)	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	(1.0.0.1.0.1.7.0)	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	+0.0 dB	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	14 kHz	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	230 Hz	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	3 kHz	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	60 Hz	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+EqualizerSheet	910 Hz	The equalizer of Robolectric has five bands at 0 Hz and no range, so the names, the column of the values and the thumbs are not those of a phone.
+NameDialog	[new]	The pictures leave out a dialog with a text field, because its window never comes to rest on Robolectric (PictureGaps.kt).
+NewPlaylistDialog	[signed in]	The pictures leave out a dialog with a text field, because its window never comes to rest on Robolectric (PictureGaps.kt).
+NewPlaylistDialog	[signed out]	The pictures leave out a dialog with a text field, because its window never comes to rest on Robolectric (PictureGaps.kt).
+ScrobbleDialog	[default]	The pictures leave out a dialog with a text field, because its window never comes to rest on Robolectric (PictureGaps.kt).

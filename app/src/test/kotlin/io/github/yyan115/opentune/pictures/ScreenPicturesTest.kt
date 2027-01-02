@@ -27,6 +27,7 @@ import io.github.yyan115.opentune.ScreenCase
 import io.github.yyan115.opentune.ScreenCatalog
 import io.github.yyan115.opentune.ScreenMatrix
 import io.github.yyan115.opentune.ScreenMatrix.Row
+import io.github.yyan115.opentune.ScreenPlaces
 import io.github.yyan115.opentune.ScreenRegistry
 import io.github.yyan115.opentune.problemsPerWindow
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -221,6 +222,7 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
         val rows = ScreenMatrix.rows(turned = turned).filter { it.size.name == size }
         // The row with the smallest text shows the most of a screen.
         val fullest = rows.minBy { it.scale }
+        val places = mutableListOf<String>()
         background.hold()
         for (case in ScreenCatalog.cases().filter { it.screen == screen }) {
             for (row in rows) {
@@ -230,6 +232,11 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
                     val file = fileOf(case, row)
                     file.parentFile!!.mkdirs()
                     captureScreenRoboImage(file)
+                    places += ScreenPlaces.title(case, row)
+                    places += ScreenPlaces.of(
+                        LayoutRules.tree(compose),
+                        compose.density.density
+                    )
                     if (judged && row === fullest) {
                         background.change(file)?.let { failures += "$where: $it" }
                         background.hold()
@@ -244,6 +251,10 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
                 }
             }
         }
+        File(System.getProperty("picture.output")!!, "places").apply { mkdirs() }
+            .resolve(
+                "${slug(size)}-$screen.tsv"
+            ).writeText(places.joinToString("\n", postfix = "\n"))
         println("$screen: $renders pictures, ${AccessibilityChecks.milliseconds} ms of checks")
         assertTrue(ScreenMatrix.report(renders, failures), failures.isEmpty())
     }
