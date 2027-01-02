@@ -98,6 +98,8 @@ class LibraryWriteErrorsTest {
             screen.waitUntil(10_000) {
                 model.state.value.message == app.getString(R.string.error_generic)
             }
+            // The next fault then has to bring a message of its own.
+            screen.runOnIdle { model.messageShown() }
         }
         assertEquals(Lifecycle.State.RESUMED, screen.activity.lifecycle.currentState)
     }

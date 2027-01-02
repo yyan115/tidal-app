@@ -260,6 +260,8 @@ class LongListsTest(private val size: Int) {
 
     @Test fun aPlaylist() {
         tidal.playlistItems["long"] = java.util.concurrent.CopyOnWriteArrayList((1..size).toList())
+        // The pages of songs are written down, one short line for each.
+        tidal.logs = { it == "playlists/long/items" }
         step("open the playlist", 2_000 + pages() * MAX_LOAD_MS_PER_PAGE, {
             compose.runOnIdle {
                 model.open(
@@ -276,6 +278,7 @@ class LongListsTest(private val size: Int) {
         }) { shown("Song $size") }
         // Below another page the playlist keeps its songs and its place.
         val asked = tidal.log.count { "playlists/long/items" in it }
+        assertTrue("The songs of the playlist were asked for", asked > 0)
         step("open a page over the playlist", act = {
             compose.runOnIdle { model.open(Release("7", "Artist", "", type = ReleaseType.ARTIST)) }
         }) { compose.onAllNodesWithTag("page-list").fetchSemanticsNodes().isNotEmpty() }

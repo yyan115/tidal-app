@@ -13,6 +13,7 @@ import io.github.yyan115.opentune.SeenServers.Way
 import io.github.yyan115.opentune.ui.MainViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -61,19 +62,27 @@ class UpdateCheckTest {
         }
     }
 
+    // A question holds a thread until its answer is read, which reaches the main thread after it.
+    private fun settle() {
+        assertTrue("The app still works", AppThreads.awaitFree(20_000))
+        compose.waitForIdle()
+    }
+
     @Test fun gitHubIsAskedOnceAndOnlyWhenTheListenerAllowsIt() {
         app.settings.update { it.copy(checkUpdates = false) }
         open { model ->
+            settle()
             assertEquals("The check is off", emptyList<String>(), questions())
             app.settings.update { it.copy(checkUpdates = true, offline = true) }
             compose.waitForIdle()
+            settle()
             assertEquals("Offline mode is on", emptyList<String>(), questions())
             app.settings.update { it.copy(offline = false) }
             compose.waitUntil(10_000) { questions().isNotEmpty() }
             // A change of a setting brings the app to the same place again.
             app.settings.update { it.copy(theme = "dark") }
             compose.waitUntil(10_000) { model.state.value.settings.theme == "dark" }
-            compose.waitForIdle()
+            settle()
             assertEquals(listOf(question), questions())
             assertNull("The version of the app is the newest", model.state.value.questions.update)
         }

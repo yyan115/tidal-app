@@ -206,14 +206,16 @@ class LibrarySyncTest {
         screen.runOnIdle { model.settings { it.copy(offline = true) } }
         screen.runOnIdle { model.favorite(Track("777", "Song 777", "Artist", "Album", "5")) }
         screen.waitUntil(30_000) { saved.any { it.id == "777" } }
+        // The work of the heart is over, so the checks see all that it did.
+        quiet()
         assertFalse("Nothing was sent while the app is offline", fake.tracks.contains(777))
         assertEquals(
             "The change waits",
             mapOf("777" to true),
             app.library.pendingFavorites(fake.userId)
         )
+        // The switch alone sends the change.
         screen.runOnIdle { model.settings { it.copy(offline = false) } }
-        screen.runOnIdle { model.sync() }
         screen.waitUntil(30_000) { fake.tracks.contains(777) }
         screen.waitUntil(30_000) { app.library.pendingFavorites(fake.userId).isEmpty() }
         assertTrue(saved.any { it.id == "777" })
