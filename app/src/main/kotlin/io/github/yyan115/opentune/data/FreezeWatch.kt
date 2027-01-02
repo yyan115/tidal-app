@@ -40,14 +40,22 @@ class FreezeWatch(
     /**
      * Asks the main thread for an answer every [pollMs] and keeps the time of its last answer. A
      * freeze lasts from the last answer before it to the first answer after it, so its length is
-     * known to within [pollMs].
+     * known to within [pollMs]. The freeze is written once the question stood unanswered for
+     * [limitMs] of the looks of this thread. A stop of the whole phone holds this thread too, so
+     * the time between two looks counts for two pauses at most.
      */
     private fun watch() {
         val answered = AtomicLong(clock())
         val asking = AtomicBoolean(false)
         var frozenSince: Long? = null
+        var looked = clock()
+        var unanswered = 0L
         try {
             while (!Thread.currentThread().isInterrupted) {
+                val now = clock()
+                val passed = (now - looked).coerceAtMost(2 * pollMs)
+                unanswered = if (asking.get()) unanswered + passed else 0
+                looked = now
                 if (asking.compareAndSet(false, true)) {
                     post(
                         Runnable {
@@ -58,7 +66,7 @@ class FreezeWatch(
                 }
                 val last = answered.get()
                 val since = frozenSince
-                if (since == null && clock() - last >= limitMs) {
+                if (since == null && unanswered >= limitMs) {
                     frozenSince = last
                     fault("main thread blocked for over $limitMs ms at ${place(mainStack())}")
                 } else if (since != null && last > since) {

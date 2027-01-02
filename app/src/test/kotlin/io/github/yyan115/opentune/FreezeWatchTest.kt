@@ -21,6 +21,9 @@ class FreezeWatchTest {
     private var blocked = false
     private var time = 0L
 
+    /** What the clock jumps beyond the next pause, as it does when the whole phone stands still. */
+    private var stop = 0L
+
     // The watch and the test take turns, so one of the two runs at a time.
     private val looked = Semaphore(0)
     private val goOn = Semaphore(0)
@@ -35,7 +38,8 @@ class FreezeWatchTest {
         pause = { ms ->
             looked.release()
             goOn.acquire()
-            time += ms
+            time += ms + stop
+            stop = 0
         }
     )
 
@@ -61,6 +65,19 @@ class FreezeWatchTest {
     @Test fun aMainThreadThatAnswersIsNoFreeze() {
         start()
         look(50)
+        assertEquals("No freeze is written", emptyList<String>(), faults)
+    }
+
+    @Test fun aStopOfTheWholePhoneIsNoFreeze() {
+        start()
+        look(3)
+        // The phone stands still for five seconds, and the main thread answers once it runs again.
+        blocked = true
+        stop = 5_000
+        look(2)
+        blocked = false
+        waiting.toList().forEach(Runnable::run)
+        look(3)
         assertEquals("No freeze is written", emptyList<String>(), faults)
     }
 

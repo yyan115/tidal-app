@@ -281,6 +281,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/data/Downloads.kt	compare	list.un
 app/src/main/kotlin/io/github/yyan115/opentune/data/FolderScanner.kt	const	maxDepth = 24	1	tested	LimitsDataTest#aScanReadsFolders24LevelsBelowTheRoot
 app/src/main/kotlin/io/github/yyan115/opentune/data/FolderScanner.kt	const	maxFiles = 200_000	1	tested	LimitsDataTest#aScanFindsTwoHundredThousandFilesAtMost
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	coerce	coerceIn(10, 250)	1	exempt	internal
+app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	coerce	coerceAtMost(2 * pollMs)	1	tested	FreezeWatchTest#aStopOfTheWholePhoneIsNoFreeze
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	LIMIT_MS = 2_000L	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopFortyFrames
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	const	FRAMES = 40	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopFortyFrames,FreezeWatchTest#thePlaceReachesTheAppBelowACallOfAndroidAndEndsAfterFortyFrames
 app/src/main/kotlin/io/github/yyan115/opentune/data/FreezeWatch.kt	cut	take(FRAMES)	1	tested	LimitsPlaybackTest#theMainThreadIsNamedByItsTopFortyFrames,FreezeWatchTest#thePlaceReachesTheAppBelowACallOfAndroidAndEndsAfterFortyFrames
@@ -389,6 +390,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	compa
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerce	coerceIn(range[0].toInt(), range[1].toInt())	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerce	coerceIn(1, SLEEP_LOOK_MS)	1	tested	SleepTimerTest#theTimerEndsHoweverLittleIsLeft
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	const	SLEEP_LOOK_MS = 1_000L	1	tested	SleepTimerTest#theTimerEndsHoweverLittleIsLeft
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	const	LATE_LOOK_MS = 2_000L	1	tested	MovesCloseByTest#aPhoneThatStoodStillIsNoStandingOutput
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	bound	minOf(track.durationMs / 2, 240_000L)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	coerce	coerceAtLeast(30_000L)	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlayedSources.kt	const	WHOLE = 5	1	tested	LetGoSongsTest#onlyTheSongsThatPlayedLastKeepTheirSourceWhateverTheyAre

@@ -9,6 +9,7 @@ import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.playback.holds
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -120,6 +121,14 @@ class EarlierSongOnAPhoneTest {
 
     private fun madeAgain() = logged("source: made again from its address")
 
+    /** An output that stood still is opened again and asks for its song anew, so it is named. */
+    private fun assertNoOutputStalled() {
+        val stalls = app.debugLog.entries().filter {
+            it.at >= startedAt && it.text.startsWith(Fault.OUTPUT_STALLED.text)
+        }
+        assertEquals("Outputs that stood still", emptyList<String>(), stalls.map { it.text })
+    }
+
     @Test fun aSongFromBackInTheQueuePlaysAgainWithoutAskingForItsStream() = queue(SONGS) {
         it.hears(0)
         for (place in 1 until SONGS) {
@@ -128,6 +137,7 @@ class EarlierSongOnAPhoneTest {
         }
         assertEquals("The source of the first song was still there", 0, madeAgain())
         it.hearsTheFirstSongAgain()
+        assertNoOutputStalled()
         assertEquals("The source of the first song was made again", 1, madeAgain())
         assertEquals("Requests for its stream", 1, requestsForTheStreamOfTheFirstSong())
     }
@@ -147,6 +157,7 @@ class EarlierSongOnAPhoneTest {
         it.hears(0)
         val position = onMain { it.currentPosition }
         assertTrue("The song plays from $position ms", position >= FROM_MS)
+        assertNoOutputStalled()
         assertEquals(
             "The first song came from the cache",
             1,
