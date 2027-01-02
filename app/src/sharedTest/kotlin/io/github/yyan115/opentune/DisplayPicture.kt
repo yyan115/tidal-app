@@ -59,7 +59,8 @@ object DisplayPicture {
      *
      * A display can also show black in the place of the app while no window lies over it, and the
      * window of the app holds its picture. An emulator of Android 15 did this for twenty minutes
-     * after a video had left its small window, and 33 tests said that texts cannot be read. The
+     * after a screen had ended in the middle of a change to day, and 33 tests said that texts
+     * cannot be read. The
      * first test that meets it fails with this reason. While it lasts, a later test that needs a
      * picture is left out with the name of the first.
      */

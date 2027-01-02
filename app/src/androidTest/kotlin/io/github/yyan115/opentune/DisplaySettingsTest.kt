@@ -60,6 +60,29 @@ class DisplaySettingsTest {
         assertEquals(before, textAndNight())
     }
 
+    @Test fun aChangeThatLeavesNoWindowWithTheFocusFailsTheTestThatMadeIt() {
+        val before = textAndNight()
+        val rule = DisplaySettings(
+            { command ->
+                if (command.startsWith("dumpsys window")) {
+                    "  mCurrentFocus=null"
+                } else {
+                    ScreenOverride.shell(command)
+                }
+            },
+            // The night comes back with the usual wait, which a slow phone needs.
+            focusWaitMs = 500
+        )
+        val test = object : Statement() {
+            override fun evaluate() = rule.night("no" in before.last())
+        }
+        val failure = assertThrows(IllegalStateException::class.java) {
+            rule.apply(test, Description.EMPTY).evaluate()
+        }
+        assertEquals("No window has the focus after the change of the display", failure.message)
+        assertEquals(before, textAndNight())
+    }
+
     /** The tests of the strip behind the buttons change the night right after the edge. */
     @Test fun theSystemInterfaceStaysWhenTheNightComesRightAfterAnEdge() {
         DisplaySettings.noButtons.let { assumeTrue(it, it == null) }

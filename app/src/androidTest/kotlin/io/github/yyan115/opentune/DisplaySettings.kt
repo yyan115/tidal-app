@@ -13,11 +13,12 @@ import org.junit.rules.ExternalResource
  * when it fails, and a setting that does not come back is a failure of its own.
  *
  * [command] runs a command on the phone and gives its output. A change that the phone has not taken
- * after [waitMs] fails.
+ * after [waitMs] fails, and so does a phone without a window with the focus after [focusWaitMs].
  */
 class DisplaySettings(
     private val command: (String) -> String = ScreenOverride::shell,
-    private val waitMs: Long = WAIT_MS
+    private val waitMs: Long = WAIT_MS,
+    private val focusWaitMs: Long = waitMs
 ) : ExternalResource() {
     /** What lies at an edge of the screen, with the overlay of Android that puts it there. */
     enum class Edge(val overlay: String) {
@@ -53,6 +54,16 @@ class DisplaySettings(
 
         private const val WAIT_MS = 15_000L
 
+        /**
+         * Whether the display changed since a screen of a test ended last: the night, an edge, the
+         * size of the text or the turn. Android is at work on such a change for a while, and
+         * [DirectActivityInvoker] ends the next screen with care.
+         */
+        @Volatile private var changedSinceAScreenEnded = false
+
+        /** Says so once, for the screen that ends now. */
+        fun takeTheChange() = changedSinceAScreenEnded.also { changedSinceAScreenEnded = false }
+
         /** A turn, an edge and the night can change once more a moment after they are back. */
         private const val STAYS = 5
 
@@ -86,6 +97,9 @@ class DisplaySettings(
 
     /** How often in a row the settings have to be back. One that comes back at once needs one. */
     private var looks = 1
+
+    /** Whether the test changed what is on the display. */
+    private var changedTheDisplay = false
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     @IgnorableReturnValue
@@ -114,6 +128,7 @@ class DisplaySettings(
     }.map { it.substringAfter("[x]").trim() }.toSet()
 
     override fun before() {
+        changedSinceAScreenEnded = false
         settings = names.keys.associateWith(::get)
         overlays = shown()
         mode = mode()
@@ -142,6 +157,30 @@ class DisplaySettings(
             if (same < looks) Thread.sleep(100)
         }
         if (canBeOff) shell("input keyevent KEYCODE_WAKEUP")
+        if (changedTheDisplay) awaitAWindowWithTheFocus()
+    }
+
+    /**
+     * Android 15 can be left without a window that has the focus by a screen that ends in the
+     * middle of a change of the display. Every later key is lost then, and the display can stay
+     * black, so the test that changed the display fails here and not one of those after it.
+     */
+    private fun awaitAWindowWithTheFocus() {
+        val end = System.currentTimeMillis() + focusWaitMs
+        while (shell("dumpsys window displays").lines().none {
+                "mCurrentFocus=" in it && "mCurrentFocus=null" !in it
+            }
+        ) {
+            check(System.currentTimeMillis() < end) {
+                "No window has the focus after the change of the display"
+            }
+            Thread.sleep(100)
+        }
+    }
+
+    private fun noteAChange() {
+        changedTheDisplay = true
+        changedSinceAScreenEnded = true
     }
 
     /**
@@ -149,6 +188,7 @@ class DisplaySettings(
      * failure, and the tests after it would keep the size of the text or the night of the test.
      */
     private fun putBack() {
+        noteAChange()
         if (quarters() != turned) turn(turned)
         settings.forEach { (name, value) ->
             if (value == "null") shell("settings delete $name") else put(name, value)
@@ -208,6 +248,7 @@ class DisplaySettings(
         if (edge == Edge.BUTTONS) noButtons?.let { error(it) }
         if (edge == Edge.CAMERA) show(Edge.GESTURES)
         if (edge.overlay in shown()) return
+        noteAChange()
         SystemBarWindows.settleAfter {
             change("enable-exclusive --category ${edge.overlay}")
             check(edge.overlay in shown()) { "Android has no overlay ${edge.overlay}" }
@@ -217,16 +258,21 @@ class DisplaySettings(
     /** Turns the screen by a number of quarters and keeps it there. */
     fun turn(rotation: Int) {
         looks = STAYS
+        noteAChange()
         val taken = instrumentation.uiAutomation.setRotation(rotation)
         check(taken) { "Android did not take the turn to $rotation" }
     }
 
     /** Sets the size of the text, such as "1.3". */
-    fun scale(scale: String) = put("system font_scale", scale)
+    fun scale(scale: String) {
+        noteAChange()
+        put("system font_scale", scale)
+    }
 
     /** Makes it night on the phone, or day. A theme that follows the phone changes with it. */
     fun night(on: Boolean) {
         looks = STAYS
+        noteAChange()
         shell("cmd uimode night ${if (on) "yes" else "no"}")
     }
 
