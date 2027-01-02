@@ -24,7 +24,12 @@ class DownloadRun internal constructor(
  * storage. WorkManager lets a job wait longer after each of its starts, and a new job begins
  * without that count.
  */
-class NextJob(val delayMillis: Long = 0, val needsRoom: Boolean = false) {
+class NextJob(
+    val delayMillis: Long = 0,
+    val needsRoom: Boolean = false,
+    /** The runs in a row in which the queue stood still before this job. */
+    val stoodStill: Int = 0
+) {
     companion object {
         /** A job that begins ten seconds after the one before it, which has run for [millis]. */
         @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -32,6 +37,21 @@ class NextJob(val delayMillis: Long = 0, val needsRoom: Boolean = false) {
             (DownloadRetry.WAIT_SECONDS * 1_000 - millis).coerceAtLeast(0),
             needsRoom
         )
+
+        /**
+         * The job after a run in which the queue stood still, as it did in [count] runs before it.
+         * Each such job waits twice as long as the one before, up to five hours.
+         */
+        @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+        fun standingStill(count: Int, needsRoom: Boolean) = NextJob(
+            (DownloadRetry.WAIT_SECONDS * 1_000 shl count.coerceAtMost(DOUBLINGS))
+                .coerceAtMost(LONGEST_MILLIS),
+            needsRoom,
+            count + 1
+        )
+
+        private const val DOUBLINGS = 11
+        private const val LONGEST_MILLIS = 5 * 3_600_000L
     }
 }
 

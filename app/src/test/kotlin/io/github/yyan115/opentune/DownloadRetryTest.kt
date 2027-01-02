@@ -70,7 +70,10 @@ class DownloadRetryTest {
         val statuses = mapOf(
             Problem.HTTP_SERVER to 503,
             Problem.HTTP_RATE_LIMIT to 429,
-            Problem.UNREADABLE_RESPONSE to 502
+            Problem.UNREADABLE_RESPONSE to 502,
+            // The statuses with which StreamManifest refuses an answer.
+            Problem.STREAM_INVALID to 502,
+            Problem.STREAM_UNSUPPORTED to 502
         )
         for ((problem, says) in sorted) {
             val error = ServiceException(statuses[problem] ?: 400, "test", problem)

@@ -127,14 +127,29 @@ class MigrateDownloadsWorker(context: Context, parameters: WorkerParameters) :
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val migration = DownloadMigration(app)
-        val _ = migration.moveAll { position, total ->
-            setForeground(notification(position, total))
-        }
+        val _ = migration.moveAll(::show)
         // A song that waits for a network of the rules of downloads is moved later.
         if (migration.pending().all(migration::mayMove)) Result.success() else Result.retry()
     }
 
     override suspend fun getForegroundInfo(): ForegroundInfo = notification(0, 0)
+
+    /**
+     * Shows how far the moving came. Android 12 and later refuse the notification of a job that
+     * starts while the app is in the background, and the songs move all the same.
+     */
+    private suspend fun show(position: Int, total: Int) {
+        try {
+            setForeground(notification(position, total))
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            app.debugLog.add(
+                DebugLog.Category.DL,
+                "downloads move without a notification: ${DebugLog.describe(error)}"
+            )
+        }
+    }
 
     private fun notification(position: Int, total: Int): ForegroundInfo {
         val manager = applicationContext.getSystemService(NotificationManager::class.java)
