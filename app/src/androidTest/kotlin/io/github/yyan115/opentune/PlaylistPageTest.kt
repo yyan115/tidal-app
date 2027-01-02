@@ -111,6 +111,9 @@ class PlaylistPageTest {
             .performClick()
         tap(text(R.string.track_remove_from_playlist))
         awaitTheReload("DELETE playlists/list-1/items")
+        screen.waitUntil(30_000) { model.state.value.opened.release?.loading == false }
+        assertEquals(39, model.state.value.detailTracks.size)
+        screen.onNodeWithText("Song 30").assertDoesNotExist()
         // The song above the one that left still stands where it was.
         screen.onNodeWithText("Song 29").assertIsDisplayed()
     }

@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import androidx.test.platform.app.InstrumentationRegistry
+import io.github.yyan115.opentune.core.AppHttp
 import io.github.yyan115.opentune.core.ClientIdentity
 import io.github.yyan115.opentune.core.Session
 import io.github.yyan115.opentune.core.SessionStore
@@ -81,9 +82,19 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
     /**
      * The requests of a path that holds the text wait until this is null, so that a test decides
-     * the moment and not a time. None waits longer than a minute.
+     * the moment and not a time. None waits longer than a minute, and the app gives up after the 45
+     * seconds that it waits for TIDAL.
      */
     @Volatile var hold: String? = null
+
+    /** The app reads an answer of the fake with the limits that it reads one of TIDAL with. */
+    val http: OkHttpClient = AppHttp.builder().build()
+
+    // The test has ended, and no request waits any longer.
+    @Volatile private var ended = false
+
+    /** The titles of the playlists that the app made. */
+    private val titles = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** The requests that wait for their answer now. */
     val waiting = java.util.concurrent.atomic.AtomicInteger()
@@ -188,7 +199,10 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
     private fun playlistBody(id: String) = Real.copy(Real.playlist).put(
         "uuid",
         id
-    ).put("title", "Playlist $id").put("lastUpdated", "2026-01-01T00:00:00.000+0000").apply {
+    ).put(
+        "title",
+        titles[id] ?: "Playlist $id"
+    ).put("lastUpdated", "2026-01-01T00:00:00.000+0000").apply {
         if (id in owned) put("creator", JSONObject().put("id", userId))
     }
     private fun playlist(id: String) =
@@ -245,21 +259,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             // would fill the memory of the app with them.
             server.takeRequest(0, java.util.concurrent.TimeUnit.MILLISECONDS)
             if (logs(path)) log += "${request.method} $path" + (url.query?.let { "?$it" } ?: "")
-            slow?.let { (part, wait) ->
-                if (path.contains(part)) {
-                    waiting.incrementAndGet()
-                    Thread.sleep(wait)
-                    waiting.decrementAndGet()
-                }
-            }
-            hold?.let { part ->
-                if (path.contains(part)) {
-                    waiting.incrementAndGet()
-                    val end = System.currentTimeMillis() + 60_000
-                    while (hold == part && System.currentTimeMillis() < end) Thread.sleep(10)
-                    waiting.decrementAndGet()
-                }
-            }
+            holdBack(path)
             refuse?.let { (part, status) ->
                 if (path.contains(part)) return MockResponse().setResponseCode(status)
             }
@@ -443,18 +443,24 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
 
                 request.method == "POST" && path == base + "playlists" -> {
                     val id = "made-${playlists.size + 1}"
+                    val form = request.body.readUtf8()
+                    val title = java.net.URLDecoder.decode(
+                        form.substringAfter("title=").substringBefore("&"),
+                        "UTF-8"
+                    )
+                    titles[id] = title
                     playlists.add(0, id)
                     MockResponse().setBody(
-                        JSONObject().put("uuid", id).put(
-                            "title",
-                            java.net.URLDecoder.decode(
-                                request.body.readUtf8().substringAfter(
-                                    "title="
-                                ).substringBefore("&"),
-                                "UTF-8"
-                            )
-                        ).toString()
+                        JSONObject().put("uuid", id).put("title", title).toString()
                     )
+                }
+
+                // The song in the given place leaves the playlist.
+                request.method == "DELETE" &&
+                    path.matches(Regex("playlists/[^/]+/items/\\d+")) -> {
+                    val playlist = path.substringAfter("playlists/").substringBefore('/')
+                    itemsOf(playlist).removeAt(path.substringAfterLast('/').toInt())
+                    MockResponse().addHeader("ETag", "\"2\"").setBody("{}")
                 }
 
                 request.method == "DELETE" && path.startsWith("playlists/") -> {
@@ -508,6 +514,19 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             val text = answer.getBody()?.readUtf8() ?: return answer
             return answer.setBody(change(text))
         }
+    }
+
+    // The request waits as [slow] and [hold] say, and a slow one no longer than the test runs.
+    private fun holdBack(path: String) {
+        slow?.let { (part, wait) -> if (path.contains(part)) waitWhile(wait) { !ended } }
+        hold?.let { part -> if (path.contains(part)) waitWhile(60_000) { hold == part } }
+    }
+
+    private fun waitWhile(millis: Long, holds: () -> Boolean) {
+        waiting.incrementAndGet()
+        val end = System.currentTimeMillis() + millis
+        while (holds() && System.currentTimeMillis() < end) Thread.sleep(10)
+        waiting.decrementAndGet()
     }
 
     private fun audioFile(name: String): MockResponse {
@@ -579,7 +598,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
             val client = TidalClient(
                 { ClientIdentity("test-client", "test-secret") },
                 store,
-                OkHttpClient(),
+                http,
                 apiBase = server.url("/v1/").toString(),
                 authBase = server.url("/oauth/").toString(),
                 apiBaseV2 = server.url("/v2/").toString()
@@ -591,6 +610,7 @@ class FakeTidal(private val signedIn: Boolean = true) : TestRule {
                 app.replaceTidal(null)
                 // The server does not stop while a request waits, and that failure would stand in
                 // the place of the failure of the test.
+                ended = true
                 hold = null
                 server.shutdown()
             }

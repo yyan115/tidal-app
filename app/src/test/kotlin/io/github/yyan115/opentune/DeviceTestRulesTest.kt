@@ -272,8 +272,6 @@ class DeviceTestRulesTest {
             "DebugLogEventsTest.kt" to 1,
             // Songs that are added at moments of their own, and a queue that has to stay still.
             "DownloadRunTest.kt" to 2,
-            // The answer of the fake that a test wants slow.
-            "FakeTidal.kt" to 1,
             // The time in which a picture is tried again.
             "LargeCoverTest.kt" to 1,
             // The work of an ended service is held back for a while.
