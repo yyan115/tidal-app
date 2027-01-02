@@ -17,12 +17,19 @@ The rules of the project for its text:
 
 Only Unreleased is checked for the rules of the text, apart from the dash and the semicolon, because the lines of released versions are history.
 
+The lines under Fixed are written for listeners, and one of them can stand for many repaired faults. scripts/fixed_faults.txt, beside this script,
+lists every fault, one on each line, sorted under the release that holds its repair. A tab and the line under Fixed that stands for the fault can
+follow. So each line under Fixed of a release that the file has is a fault of it or stands for at least one, and no line is invented. A fault keeps to
+the rules of the text as well.
+
 usage: check_changelog.py [CHANGELOG.md]
 """
 import datetime
 import pathlib
 import re
 import sys
+
+from regression_tests import FAULTS, faults
 
 ORDER = ("Added", "Changed", "Deprecated", "Removed", "Fixed", "Security")
 UNRELEASED = "## [Unreleased]"
@@ -144,21 +151,93 @@ def text_problems(lines: list[str]) -> list[str]:
         if not line.startswith("- "):
             continue
         entry = line[2:].strip()
-        if not entry:
-            found.append(f"Line {number}: an empty entry.")
+        found += [f"Line {number}: {problem}" for problem in entry_problems(entry, unreleased, heading)]
+    return found
+
+
+def entry_problems(entry: str, unreleased: bool, heading: str) -> list[str]:
+    """What is wrong with one entry."""
+    found: list[str] = []
+    if not entry:
+        return ["an empty entry."]
+    if re.search(r"[—–;]", entry):
+        found.append(f"a dash or a semicolon in '{entry}'.")
+    if not unreleased:
+        return found
+    if not entry[0].isupper() and not entry[0].isdigit():
+        found.append(f"an entry starts with a capital letter, '{entry}'.")
+    if entry.endswith("."):
+        found.append(f"an entry has no full stop at the end, '{entry}'.")
+    if CONTRAST.search(entry):
+        found.append(f"an entry does not set the new against the old, '{entry}'.")
+    if heading == "Added" and COMPARISON.match(entry):
+        found.append(f"an entry about something that was there belongs under Changed, '{entry}'.")
+    return found
+
+
+def fixed_lines(lines: list[str]) -> dict[str, list[str]]:
+    """The lines under Fixed of each section, by "Unreleased" or the version."""
+    found: dict[str, list[str]] = {}
+    release, heading = "", ""
+    for line in lines:
+        if line.startswith("## "):
+            release, heading = line[3:].strip().partition("]")[0].lstrip("["), ""
+            found[release] = []
+        elif line.startswith("### "):
+            heading = line[4:].strip()
+        elif line.startswith("- ") and heading == "Fixed":
+            found[release].append(line[2:].strip())
+    return found
+
+
+def fault_form_problems(text: str) -> list[str]:
+    """The form of the list of the repaired faults."""
+    found: list[str] = []
+    lines = text.splitlines()
+    sections: list[str] = []
+    before = ""
+    for number, line in enumerate(lines, 1):
+        where = f"{FAULTS}, line {number}"
+        if line.startswith("## "):
+            match = VERSION.fullmatch(line)
+            if line != UNRELEASED and not match:
+                found.append(f"{where}: '{line}' is neither '{UNRELEASED}' nor a version with its date.")
+            elif line in sections:
+                found.append(f"{where}: the section '{line}' is in the file twice.")
+            sections.append(line)
+            before = ""
             continue
-        if re.search(r"[—–;]", entry):
-            found.append(f"Line {number}: a dash or a semicolon in '{entry}'.")
-        if not unreleased:
+        if not line.strip() or line.startswith("#"):
             continue
-        if not entry[0].isupper() and not entry[0].isdigit():
-            found.append(f"Line {number}: an entry starts with a capital letter, '{entry}'.")
-        if entry.endswith("."):
-            found.append(f"Line {number}: an entry has no full stop at the end, '{entry}'.")
-        if CONTRAST.search(entry):
-            found.append(f"Line {number}: an entry does not set the new against the old, '{entry}'.")
-        if heading == "Added" and COMPARISON.match(entry):
-            found.append(f"Line {number}: an entry about something that was there belongs under Changed, '{entry}'.")
+        if not sections:
+            found.append(f"{where}: a fault outside a release section.")
+        parts = line.split("\t")
+        if len(parts) > 2 or line != line.strip() or not all(part and part == part.strip() for part in parts):
+            found.append(f"{where}: a line is a fault, and a tab and the line of the changelog that stands for it can follow.")
+        found += [f"{where}: {problem}" for problem in entry_problems(parts[0].strip(), sections[-1:] == [UNRELEASED], "Fixed")]
+        if before and parts[0] <= before:
+            found.append(f"{where}: the faults of a release are sorted and each stands once, and '{parts[0]}' comes before '{before}'.")
+        before = parts[0]
+    if not sections or sections[0] != UNRELEASED:
+        found.append(f"{FAULTS}: the first section must be '{UNRELEASED}'.")
+    return found
+
+
+def fault_problems(changelog: str, fault_list: str) -> list[str]:
+    """What is wrong with the list of the faults, and with the lines under Fixed that stand for them."""
+    found = fault_form_problems(fault_list)
+    fixed = fixed_lines(changelog.splitlines())
+    for release, listed in faults(fault_list).items():
+        if release not in fixed:
+            found.append(f"{FAULTS} has faults of {release}, and CHANGELOG.md has no section for it.")
+            continue
+        own = {fault.text for fault in listed}
+        stood_for = {fault.line for fault in listed if fault.line}
+        for line in sorted(stood_for - set(fixed[release])):
+            found.append(f"{FAULTS} has faults under '{line}', which is no line under Fixed of {release}.")
+        for line in fixed[release]:
+            if line not in own and line not in stood_for:
+                found.append(f"The line under Fixed of {release} '{line}' stands for no fault of {FAULTS}.")
     return found
 
 
@@ -169,7 +248,8 @@ def problems(text: str) -> list[str]:
 
 def main(argv: list[str]) -> int:
     path = pathlib.Path(argv[0] if argv else "CHANGELOG.md")
-    found = problems(path.read_text(encoding="utf-8"))
+    changelog = path.read_text(encoding="utf-8")
+    found = problems(changelog) + fault_problems(changelog, (path.parent / FAULTS).read_text(encoding="utf-8"))
     for line in found:
         print(line)
     if found:

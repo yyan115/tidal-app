@@ -29,6 +29,13 @@ CHANGELOG = """# Changelog
 
 - Released fix
 """
+FAULT_LIST = """# Repaired faults
+
+## [Unreleased]
+
+Crash on an empty answer
+Slow start
+"""
 TABLE = """class AnswersTest {
     // Fixes: Crash on an empty answer
     @Test fun anEmptyAnswerIsRefused() = refused("")
@@ -42,7 +49,9 @@ TABLE = """class AnswersTest {
 }
 """
 PLACE = "core/src/test/kotlin/AnswersTest.kt"
-NEW = "- Crash on a long answer\n"
+NEW = "Crash on a long answer\n"
+WITH_NEW = FAULT_LIST.replace("Slow start\n", NEW + "Slow start\n")
+AFTER_A_RELEASE = FAULT_LIST.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [0.9.0] - 2027-01-01\n")
 
 
 def marked(form: str, body: str = "{}", line: str = "Crash on an empty answer") -> str:
@@ -52,8 +61,9 @@ def marked(form: str, body: str = "{}", line: str = "Crash on an empty answer") 
 class Kind(unittest.TestCase):
     """The tests of the kind and the list of the lines without one."""
 
-    def found(self, files: dict[str, str] | None = None, without_kind=("Slow start",), changelog: str = CHANGELOG) -> list[str]:
-        return check_fixes.problems(changelog, {PLACE: TABLE} if files is None else files, list(without_kind))
+    def found(self, files: dict[str, str] | None = None, without_kind=("Slow start",), changelog: str = CHANGELOG,
+              fault_list: str = FAULT_LIST) -> list[str]:
+        return check_fixes.problems(changelog, fault_list, {PLACE: TABLE} if files is None else files, list(without_kind))
 
     def test_a_line_with_a_test_of_its_kind_and_a_line_of_the_list_are_no_problem(self):
         self.assertEqual([], self.found())
@@ -64,10 +74,11 @@ class Kind(unittest.TestCase):
         # The test of the fault itself is no test of the kind.
         self.assertIn("'Crash on an empty answer'", self.found({PLACE: TABLE.replace(" the kind (table)", "")})[0])
 
-    def test_only_the_lines_under_fixed_of_unreleased_need_a_test(self):
-        self.assertEqual(["Crash on an empty answer", "Slow start"], check_fixes.fixed(CHANGELOG))
-        self.assertEqual([], check_fixes.fixed("# Changelog\n\n## [Unreleased]\n\n## [0.8.5] - 2026-12-20\n\n### Fixed\n\n- Released fix\n"))
-        self.assertEqual(["A"], check_fixes.fixed("## [Unreleased]\n\n### Fixed\n\n- A\n\n### Security\n\n- B\n"))
+    def test_only_the_faults_of_unreleased_need_a_test(self):
+        self.assertEqual(["Crash on an empty answer", "Slow start"], check_fixes.fixed(FAULT_LIST))
+        self.assertEqual([], check_fixes.fixed("# Repaired faults\n\n## [Unreleased]\n\n## [0.8.5] - 2026-12-20\n\nReleased fault\n"))
+        # The line of the changelog after the tab is no fault.
+        self.assertEqual(["A"], check_fixes.fixed("## [Unreleased]\n\nA\tCrashes\n\n## [0.9.0] - 2027-01-01\n\nB\n"))
 
     def test_a_table_goes_through_its_cases_in_the_test_itself(self):
         for body in ("{ for (x in xs) check(x) }", "{ xs.forEach { check(it) } }", "{ repeat(9) { check(it) } }", "= assertTrue(xs.all { it.ok })",
@@ -103,7 +114,7 @@ class Kind(unittest.TestCase):
         self.assertIn("and it makes no cases with Random", self.found({PLACE: marked("generated", "{ randomName() }")})[0])
 
     def test_a_marker_that_names_no_line_or_no_test_or_no_form_is_found(self):
-        self.assertIn(f"{PLACE}:2: the marker names no line of the changelog, 'Crash on empty answers'.",
+        self.assertIn(f"{PLACE}:2: the marker names no fault of scripts/fixed_faults.txt and no line of the changelog, 'Crash on empty answers'.",
                       self.found({PLACE: marked("table", line="Crash on empty answers")}))
         self.assertIn(f"{PLACE}:1: no test follows the marker.", self.found({PLACE: "// Fixes the kind (table): Crash on an empty answer\nclass T {\n"}))
         for wrong in ("// Fixes the kind: Crash on an empty answer", "// Fixes the kind (case): Crash on an empty answer", "// Fixes the kind of a crash"):
@@ -112,57 +123,64 @@ class Kind(unittest.TestCase):
 
     def test_a_marker_of_a_released_line_is_no_problem(self):
         self.assertEqual([], self.found({PLACE: TABLE, "app/src/test/kotlin/OldRulesTest.kt": marked("rule", line="Released fix")}))
+        released = AFTER_A_RELEASE.replace("2027-01-01\n", "2027-01-01\n\nReleased fault\tCrashes\n")
+        self.assertEqual([], self.found({"app/src/test/kotlin/OldRulesTest.kt": marked("rule", line="Released fault")}, without_kind=(),
+                                        fault_list=released))
 
     def test_a_line_of_the_list_that_is_covered_or_gone_or_there_twice_is_found(self):
         self.assertEqual(["A test covers the kind of 'Crash on an empty answer' now. Remove the line from scripts/fixes-without-kind.txt."],
                          self.found(without_kind=("Slow start", "Crash on an empty answer")))
-        self.assertEqual(["scripts/fixes-without-kind.txt holds a line that is not in the changelog, 'Slow end'. Remove it, or write it as the changelog "
-                          "does."], self.found(without_kind=("Slow start", "Slow end")))
+        self.assertEqual(["scripts/fixes-without-kind.txt holds a line that is not in scripts/fixed_faults.txt or the changelog, 'Slow end'. Remove "
+                          "it, or write it as they do."], self.found(without_kind=("Slow start", "Slow end")))
         self.assertEqual(["scripts/fixes-without-kind.txt holds 'Slow start' more than once."], self.found(without_kind=("Slow start", "Slow start")))
 
     def test_a_line_of_the_list_stays_after_its_release(self):
-        released = CHANGELOG.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [0.9.0] - 2027-01-01\n")
-        self.assertEqual([], self.found(changelog=released))
-        self.assertEqual([], check_fixes.fixed(released))
+        self.assertEqual([], self.found(fault_list=AFTER_A_RELEASE))
+        self.assertEqual([], check_fixes.fixed(AFTER_A_RELEASE))
 
 
 class Change(unittest.TestCase):
     """What a pull request adds, against its base."""
 
-    def found(self, changelog: str, files: dict[str, str], without_kind=("Slow start",), base_list=("Slow start",)) -> list[str]:
-        return check_fixes.problems_of_the_change(changelog, files, list(without_kind), CHANGELOG, None if base_list is None else list(base_list))
+    def found(self, fault_list: str, files: dict[str, str], without_kind=("Slow start",), base_list=("Slow start",), changelog: str = CHANGELOG,
+              base_faults: str = FAULT_LIST) -> list[str]:
+        return check_fixes.problems_of_the_change(changelog, fault_list, files, list(without_kind), CHANGELOG, base_faults,
+                                                  None if base_list is None else list(base_list))
 
-    def test_a_new_line_needs_a_unit_test_and_a_test_on_a_device_is_not_enough(self):
-        changelog = CHANGELOG.replace("- Slow start\n", "- Slow start\n" + NEW)
+    def test_a_new_fault_needs_a_unit_test_and_a_test_on_a_device_is_not_enough(self):
         test = "// Fixes: Crash on a long answer\n@Test fun a() {}\n"
         for path in ("app/src/androidTest/kotlin/ATest.kt", "core/src/brokenInput/kotlin/ATest.kt", "lint-rules/src/test/kotlin/ATest.kt",
                      "app/src/testFixtures/kotlin/ATest.kt"):
             self.assertEqual(["No unit test proves 'Crash on a long answer' on the code of main. A test on a device is not run there. Mark a test of "
                               "app/src/test or core/src/test with '// Fixes: Crash on a long answer', or the test of its kind with '// Fixes the kind "
-                              "(<form>): Crash on a long answer'."], self.found(changelog, {path: test}), path)
+                              "(<form>): Crash on a long answer'."], self.found(WITH_NEW, {path: test}), path)
         for path in ("app/src/test/kotlin/ATest.kt", "core/src/test/kotlin/ATest.kt"):
-            self.assertEqual([], self.found(changelog, {path: test}), path)
-        self.assertEqual([], self.found(changelog, {PLACE: marked("table", line="Crash on a long answer")}))
-        self.assertEqual(1, len(self.found(changelog, {PLACE: "// Fixes: Crash on a long answer\nclass T {\n"})))
+            self.assertEqual([], self.found(WITH_NEW, {path: test}), path)
+        self.assertEqual([], self.found(WITH_NEW, {PLACE: marked("table", line="Crash on a long answer")}))
+        self.assertEqual(1, len(self.found(WITH_NEW, {PLACE: "// Fixes: Crash on a long answer\nclass T {\n"})))
 
-    def test_a_line_that_the_base_has_needs_no_new_test(self):
-        self.assertEqual([], self.found(CHANGELOG, {}))
+    def test_a_fault_that_the_base_has_needs_no_new_test(self):
+        self.assertEqual([], self.found(FAULT_LIST, {}))
+        # A base without the list of the faults has them in its changelog.
+        self.assertEqual([], self.found(FAULT_LIST, {}, base_faults=""))
 
     def test_the_list_only_gets_shorter(self):
-        self.assertEqual([], self.found(CHANGELOG, {}, without_kind=()))
+        self.assertEqual([], self.found(FAULT_LIST, {}, without_kind=()))
         self.assertEqual(["scripts/fixes-without-kind.txt only gets shorter. These lines are new in it: Crash on an empty answer. Write a test of their kind."],
-                         self.found(CHANGELOG, {}, without_kind=("Slow start", "Crash on an empty answer")))
+                         self.found(FAULT_LIST, {}, without_kind=("Slow start", "Crash on an empty answer")))
         # Taking a line off does not make room for another one.
-        self.assertEqual(1, len(self.found(CHANGELOG, {}, without_kind=("Crash on an empty answer",))))
+        self.assertEqual(1, len(self.found(FAULT_LIST, {}, without_kind=("Crash on an empty answer",))))
 
-    def test_a_line_of_the_list_can_follow_a_new_text_of_the_changelog(self):
-        changelog = CHANGELOG.replace("Slow start", "Slow start of the app")
+    def test_a_line_of_the_list_can_follow_a_new_text_of_a_fault(self):
+        changelog = CHANGELOG.replace("- Slow start\n", "")
+        fault_list = FAULT_LIST.replace("Slow start", "Slow start of the app")
         files = {PLACE: "// Fixes: Slow start of the app\n@Test fun a() {}\n"}
-        self.assertEqual([], self.found(changelog, files, without_kind=("Slow start of the app",)))
-        self.assertEqual(1, len(self.found(changelog, files, without_kind=("Slow start of the app", "Crash on an empty answer"))))
+        self.assertEqual([], self.found(fault_list, files, without_kind=("Slow start of the app",), changelog=changelog))
+        self.assertEqual(1, len(self.found(fault_list, files, without_kind=("Slow start of the app", "Crash on an empty answer"),
+                                           changelog=changelog)))
 
     def test_a_base_without_the_list_allows_the_first_one(self):
-        self.assertEqual([], self.found(CHANGELOG, {}, base_list=None))
+        self.assertEqual([], self.found(FAULT_LIST, {}, base_list=None))
 
 
 class Script(unittest.TestCase):
@@ -173,6 +191,7 @@ class Script(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = pathlib.Path(folder.name)
         self.write("CHANGELOG.md", CHANGELOG)
+        self.write("scripts/fixed_faults.txt", FAULT_LIST)
         self.write(PLACE, TABLE)
         self.write("scripts/fixes-without-kind.txt", "# Older fixes\nSlow start\n")
         self.git("init", "-q", "-b", "main")
@@ -199,7 +218,7 @@ class Script(unittest.TestCase):
     def test_the_state_of_the_files_and_the_change_against_the_base_are_checked(self):
         clean = "Every fix has a test of its kind. Older fixes without one, listed in scripts/fixes-without-kind.txt: 1\n"
         self.assertEqual((0, clean), self.run_script("main"))
-        self.write("CHANGELOG.md", CHANGELOG.replace("- Slow start\n", "- Slow start\n" + NEW))
+        self.write("scripts/fixed_faults.txt", WITH_NEW)
         for arguments, lines in (((), 1), (("main",), 2)):
             code, printed = self.run_script(*arguments)
             self.assertEqual((1, lines), (code, len(printed.splitlines())), printed)

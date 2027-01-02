@@ -156,7 +156,7 @@ jobs:
           python3 scripts/check_change_size.py "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
           git show "$BASE_SHA:scripts/check_change_size.py" > "$RUNNER_TEMP/check_change_size.py"
           GITHUB_STEP_SUMMARY='' python3 "$RUNNER_TEMP/check_change_size.py" "$BASE_SHA" "$HEAD_SHA" "$MERGED_SHA" "$BRANCH"
-      # A line under Fixed names a test that covers the kind of its fault. A line that the base does not have names a unit test as well, which the job
+      # A fault of scripts/fixed_faults.txt names a test that covers its kind. A fault that the base does not have names a unit test as well, which the job
       # "Fix tests on the code of main" runs on the code of main. The step fetches the base in the same way as the step before.
       - name: Check that every fix has a test of the kind of its fault
         if: github.event_name == 'pull_request'
@@ -597,8 +597,8 @@ jobs:
 
   regression:
     name: Fix tests on the code of main
-    # A test that proves a fix fails while the fault is there. This job runs the unit tests of a pull request that are marked for a line under
-    # Fixed of the changelog on the code of main, where each must fail. In a stack that is the code of the pull request below, so each pull request proves
+    # A test that proves a fix fails while the fault is there. This job runs the unit tests of a pull request that are marked for a fault of
+    # scripts/fixed_faults.txt on the code of main, where each must fail. In a stack that is the code of the pull request below, so each pull request proves
     # its own fixes, also when it leaves the slow jobs out. Most pull requests mark no test, and then nothing is prepared for a build.
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04

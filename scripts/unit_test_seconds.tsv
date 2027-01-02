@@ -313,7 +313,7 @@ app:io.github.yyan115.opentune.FaultMessagesTest#aDownloadThatBrokeOffIsToldAsIn
 app:io.github.yyan115.opentune.FaultMessagesTest#aStatusAndAnUnreadableAnswerHaveTextsOfTheirOwn	7
 app:io.github.yyan115.opentune.FaultMessagesTest#everyLostConnectionIsToldAsALostConnection	2
 app:io.github.yyan115.opentune.FixedLinesTest#everyFixedLineOfTheNextReleaseHasATest	2
-app:io.github.yyan115.opentune.FixedLinesTest#everyMarkerNamesALineOfTheChangelog	2
+app:io.github.yyan115.opentune.FixedLinesTest#everyMarkerNamesAFaultOrALineOfTheChangelog	2
 app:io.github.yyan115.opentune.FlacStreamTest#aFileThatIsNoFlacFileIsRefused	9
 app:io.github.yyan115.opentune.FlacStreamTest#theExtractorOfThePlayerReadsEveryFrameAsASampleWithItsTime	10
 app:io.github.yyan115.opentune.FlacStreamTest#theFramesTileTheAudioOfTheFileAndHoldItsSamples	7

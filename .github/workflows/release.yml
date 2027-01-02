@@ -13,8 +13,8 @@ name: Release
 # Cutting a release
 #   main is protected, so a release has four parts.
 #   1. A pull request that prepares the version. List every change that users can see under Unreleased in CHANGELOG.md. On a
-#      branch run "python3 scripts/release.py prepare X.Y.Z", commit VERSION, CHANGELOG.md and fastlane, and open a pull request
-#      titled "Release X.Y.Z". Merge it when the checks pass.
+#      branch run "python3 scripts/release.py prepare X.Y.Z", commit VERSION, CHANGELOG.md, scripts/fixed_faults.txt and fastlane,
+#      and open a pull request titled "Release X.Y.Z". Merge it when the checks pass.
 #   2. A green nightly run of the merged commit, with every Android version and screen: "gh workflow run nightly.yml --ref main".
 #      Merge nothing else until part 3 has started, because this workflow releases the newest commit of main, and only the nightly
 #      run of that commit counts. "python3 scripts/release.py nightly COMMIT" says whether it is green. The newest run of the commit
