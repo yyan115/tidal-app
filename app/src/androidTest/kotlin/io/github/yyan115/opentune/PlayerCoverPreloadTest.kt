@@ -72,6 +72,7 @@ class PlayerCoverPreloadTest {
         val first = song(1, Color.RED)
         val second = song(2, Color.BLUE)
         compose.runOnIdle { SingletonImageLoader.get(app).memoryCache?.clear() }
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, offline = true, setupPending = false) }
             model.play(listOf(first, second), 0, "", shuffle = false)
@@ -118,6 +119,7 @@ class PlayerCoverPreloadTest {
 
     /** Plays [songs] and waits until the first one of them plays. */
     private fun play(songs: List<Track>, offline: Boolean) {
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings {
                 it.copy(welcomeDone = true, offline = offline, setupPending = false)

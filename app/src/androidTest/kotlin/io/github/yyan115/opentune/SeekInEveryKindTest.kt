@@ -132,6 +132,7 @@ class SeekInEveryKindTest {
                 )
             }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun restore() {

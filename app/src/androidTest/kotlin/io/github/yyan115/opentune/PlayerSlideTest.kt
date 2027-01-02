@@ -59,6 +59,7 @@ class PlayerSlideTest {
             quality = "FLAC"
         )
         app.library.save(track)
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)

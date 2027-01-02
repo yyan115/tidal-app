@@ -95,6 +95,7 @@ class LocalPlaybackTest {
         )
         app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
+        compose.awaitThePlayer(model)
         // The player keeps the shuffle setting between tests, so every test starts with shuffle
         // off.
         compose.runOnIdle {

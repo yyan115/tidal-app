@@ -78,6 +78,7 @@ class PlayerGesturesTest {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)
             }
         }
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(tracks) }
         compose.waitUntil(15_000) {
             model.state.value.playback.queue.size == 3 && model.state.value.playback.playing

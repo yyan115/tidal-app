@@ -84,6 +84,7 @@ class DebugLogEventsTest {
         }
         compose.waitUntil(10_000) { model.state.value.settings.offline }
         started = System.currentTimeMillis()
+        compose.awaitThePlayer(model)
     }
 
     /**

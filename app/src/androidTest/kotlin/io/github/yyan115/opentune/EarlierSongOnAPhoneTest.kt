@@ -78,6 +78,7 @@ class EarlierSongOnAPhoneTest {
         }
         val controller = connect()
         try {
+            compose.awaitThePlayer(model)
             compose.runOnIdle {
                 model.settings {
                     it.copy(

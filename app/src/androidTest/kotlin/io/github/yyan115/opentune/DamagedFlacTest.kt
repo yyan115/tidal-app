@@ -59,6 +59,7 @@ class DamagedFlacTest {
         }
         OutputPolicy.state.clear()
         began = System.currentTimeMillis()
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

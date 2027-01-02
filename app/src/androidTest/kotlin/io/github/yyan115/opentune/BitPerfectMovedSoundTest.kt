@@ -84,6 +84,7 @@ class BitPerfectMovedSoundTest {
                 )
             }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun restore() {

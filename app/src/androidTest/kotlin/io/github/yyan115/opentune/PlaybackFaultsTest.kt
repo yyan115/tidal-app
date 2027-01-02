@@ -58,6 +58,7 @@ class PlaybackFaultsTest {
             }
         }
         since = System.currentTimeMillis()
+        screen.awaitThePlayer(model)
     }
 
     @After fun clean() {

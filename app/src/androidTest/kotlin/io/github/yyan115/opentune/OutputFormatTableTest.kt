@@ -114,6 +114,7 @@ class OutputFormatTableTest {
             tracks[row.asset] = track
         }
         compose.waitUntil(10_000) { model.state.value.local.size >= rows.size }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

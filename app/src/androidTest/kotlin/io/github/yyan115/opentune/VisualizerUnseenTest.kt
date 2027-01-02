@@ -52,6 +52,7 @@ class VisualizerUnseenTest {
             model.clearQueue()
             model.settings { it.copy(welcomeDone = true, visualizer = true, bitPerfect = false) }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun clean() {

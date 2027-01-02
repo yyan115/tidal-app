@@ -46,6 +46,7 @@ class PlayerFormatTest {
         // A song of TIDAL whose record has no format: only the stream that plays knows it, as for
         // every song that is not downloaded.
         val song = Track("2200401", "Format Walk", "Format Artist", durationMs = 2_000)
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings { it.copy(offline = false, welcomeDone = true, setupPending = false) }
             model.play(listOf(song), 0, "", shuffle = false)

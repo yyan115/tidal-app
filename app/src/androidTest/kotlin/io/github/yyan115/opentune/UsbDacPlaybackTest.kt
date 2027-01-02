@@ -180,6 +180,7 @@ class UsbDacPlaybackTest {
                 )
             }
         }
+        compose.awaitThePlayer(model)
     }
 
     @After fun tearDown() {

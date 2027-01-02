@@ -39,6 +39,7 @@ class WholeQueueOnAPhoneTest {
             val factory = ViewModelProvider.AndroidViewModelFactory(app)
             model = ViewModelProvider(screens, factory)[MainViewModel::class.java]
         }
+        awaitThePlayer(model)
     }
 
     @After fun close() {
