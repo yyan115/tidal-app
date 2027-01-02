@@ -208,9 +208,14 @@ def times(repository: str, jobs: list[dict], budgets: dict, by_job: bool = False
     night most jobs run hundreds of tests and go on after a test that failed, so there a job that failed counts as well."""
     ran = [job for job in jobs if job.get("status") == "completed" and job.get("conclusion") != "skipped"
            and check_job_times.seconds(job.get("started_at"), job.get("completed_at")) is not None]
-    first = {check_job_times.own_name(job["name"]): job["started_at"] for job in ran}
-    # A job that started before the job that builds for it can have waited for its runner. The other waits are short, and the log of every job is too much.
-    late = [job for job in ran if first.get(check_job_times.source_of(job, budgets), "") > job["started_at"]]
+    # A job that started before the job that builds for it can have waited for its runner. The other waits are short, and the log of every job is too much. A job
+    # that takes what several others have at their end waits for them in every run.
+    late = []
+    for job in ran:
+        pattern = check_job_times.source_of(job, budgets)
+        sources = [other for other in ran if pattern and not fits(job, pattern) and fits(other, pattern)]
+        if len(sources) > 1 or any(other["started_at"] > job["started_at"] for other in sources):
+            late.append(job)
     check_job_times.read_moments(repository, late, budgets)
     lost = {id(job): sum(check_job_times.not_counted(job, budgets).values()) for job in ran}
     ended = ("success", "failure") if "machine_minutes" in budgets else ("success",)
