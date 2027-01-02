@@ -130,6 +130,20 @@ class StalePagesTest {
         }
     }
 
+    @Test fun aListThatWasClosedShowsWhatTidalHoldsWhenItIsOpenedLater() {
+        hits()
+        loadMore()
+        stage.until("the rows") { has("Song 6") }
+        compose.runOnIdle { model.closeDetail() }
+        compose.waitForIdle()
+        minutesPass()
+        // TIDAL has another first song by now.
+        stage.pages["pages/data/hits"] =
+            stage.page(stage.trackList(3, 9).replace("Song 1", "New song"))
+        compose.runOnIdle { model.openPage(PageRoute.path("pages/data/hits", "Hits")) }
+        untilThere("New song")
+    }
+
     // Fixes the kind (table): Rows added with Load more lost after coming back to a page
     @Test fun rowsOfAnOlderPageAreNotPutOnANewOne() {
         val more = CountDownLatch(1)

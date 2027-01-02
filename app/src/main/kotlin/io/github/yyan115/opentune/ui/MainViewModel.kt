@@ -900,7 +900,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) {
             return
         }
-        if (!LibraryFreshness.mayLook(syncFailedAt, SystemClock.elapsedRealtime())) return
+        if (!ui.value.mayLook(syncFailedAt, SystemClock.elapsedRealtime())) return
         work.launch {
             val now = try {
                 app.tidal.probeLibrary()
@@ -2164,10 +2164,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshFolders()
     }
 
-    /**
-     * Deletes a folder after moving its playlists to the top level, because TIDAL hides the
-     * playlists of a deleted folder.
-     */
+    /** Deletes a folder after moving its playlists out, which TIDAL would hide with it. */
     @IgnorableReturnValue fun deleteFolder(folder: Release) = accountAction {
         val inside = app.tidal.playlistFolder(folder.id)
         if (inside.any { it.type == ReleaseType.FOLDER }) {
@@ -2176,13 +2173,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         inside.forEach { app.tidal.moveToFolder(it.id, TidalClient.ROOT_FOLDER) }
         app.tidal.removeFolder(folder.id)
-        ui.update { it.copy(folders = it.folders - folder.id) }
+        ui.update { it.copy(folders = it.folders - folder.id).withoutRow(folder) }
         refreshFolders()
         notify(app.getString(R.string.notify_folder_deleted))
     }
 
     @IgnorableReturnValue fun moveToFolder(playlist: Release, folderId: String) = accountAction {
         app.tidal.moveToFolder(playlist.id, folderId)
+        ui.update { it.withoutRow(playlist) }
         refreshFolders()
     }
 

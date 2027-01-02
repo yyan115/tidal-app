@@ -85,15 +85,23 @@ class PagesViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Loads the page of [route]. [tell] gets the reason when a load that the listener asked for,
-     * [force], fails for a page that stays on the screen.
+     * [force], fails for a page that stays on the screen. A page that is [opened] was not on the
+     * stack of screens before.
      */
-    fun load(route: PageRoute, force: Boolean = false, tell: (String) -> Unit = {}) {
+    fun load(
+        route: PageRoute,
+        force: Boolean = false,
+        tell: (String) -> Unit = {},
+        opened: Boolean = false
+    ) {
         val key = route.key
         val current = mutable.value[key]
         if (current?.loading == true) return
         // A page that comes back into view keeps the rows that Load more added to it, and with them
-        // the place in the list. A pull down loads it anew.
-        if (!force && current?.page != null && (current.hasMore() || current.isFresh())) return
+        // the place in the list. One that is opened keeps them while it is fresh. A pull down loads
+        // it anew.
+        val kept = current != null && (current.isFresh() || (!opened && current.hasMore()))
+        if (!force && current?.page != null && kept) return
         update(key) { it.copy(loading = true, error = null) }
         work.launch {
             val account = app.tidal.accountId
