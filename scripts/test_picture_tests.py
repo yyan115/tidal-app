@@ -117,6 +117,14 @@ class PictureTests(unittest.TestCase):
             self.assertIn(folder, compare["run"])
             self.assertIn(f"-PpicturesFolder={folder}", str(drawings))
 
+    def test_the_nightly_run_draws_the_screens_on_their_side_and_judges_them(self):
+        jobs = yaml.safe_load(NIGHTLY.read_text(encoding="utf-8"))["jobs"]
+        drawing = next(step["run"] for step in jobs["turned-pictures"]["steps"] if ":app:pictureTests" in step.get("run", ""))
+        self.assertIn('"-PpicturesFilter=Turned*"', drawing)
+        self.assertNotIn("picturesRules=off", drawing)
+        for name in ("last-times", "budgets"):
+            self.assertIn("turned-pictures", jobs[name]["needs"])
+
     def test_the_job_has_a_time_budget_and_the_budget_job_waits_for_it(self):
         budgets = json.loads((ROOT / ".github" / "time-budgets.json").read_text(encoding="utf-8"))
         self.assertIn("Picture tests, * screen", budgets["job_minutes"])

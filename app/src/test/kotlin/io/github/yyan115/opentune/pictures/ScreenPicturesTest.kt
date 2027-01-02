@@ -123,7 +123,13 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
             "ltr"
         }
         val name =
-            listOf(slug(case.state), row.theme, "text-${row.scale}x", row.size.name, direction)
+            listOf(
+                slug(case.state),
+                row.theme,
+                "text-${row.scale}x",
+                slug(row.size.name),
+                direction
+            )
         return File(
             File(System.getProperty("picture.output")!!, case.screen),
             name.joinToString("--") + ".png"
@@ -186,7 +192,8 @@ abstract class ScreenPicturesTest(private val screen: String, private val size: 
         }
         val failures = mutableListOf<String>()
         var renders = 0
-        val rows = ScreenMatrix.rows().filter { it.size.name == size }
+        val turned = ScreenMatrix.turnedSizes.any { it.name == size }
+        val rows = ScreenMatrix.rows(turned = turned).filter { it.size.name == size }
         // The row with the smallest text shows the most of a screen.
         val fullest = rows.minBy { it.scale }
         background.hold()

@@ -35,17 +35,24 @@ object ScreenMatrix {
         "a control with no name",
         "controls on top of each other",
         "touch area under 48 dp",
+        "cut by the edge",
         "has contrast"
     )
 
     val sizes = listOf(Size("small", 320, 568), Size("normal", 393, 852), Size("wide", 600, 960))
 
-    /** The rows of the covering array of the settings, in which every [strength] of them meet. */
-    fun rows(strength: Int = 2): List<Row> = CoveringArray.generate(
+    /** The same screens on their side, as a listener holds a phone or a tablet in two hands. */
+    val turnedSizes = sizes.map { Size("turned ${it.name}", it.height, it.width) }
+
+    /**
+     * The rows of the covering array of the settings, in which every [strength] of them meet. The
+     * screens stand upright, or lie on their side when they are [turned].
+     */
+    fun rows(strength: Int = 2, turned: Boolean = false): List<Row> = CoveringArray.generate(
         listOf(
             appThemes.map { it.id },
             listOf(1.0f, 1.3f, 2.0f),
-            sizes,
+            if (turned) turnedSizes else sizes,
             listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)
         ),
         strength
