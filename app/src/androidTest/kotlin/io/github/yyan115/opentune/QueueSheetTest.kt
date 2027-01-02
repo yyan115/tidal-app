@@ -114,9 +114,7 @@ class QueueSheetTest {
     private fun closeQueue() {
         // Back, because the sheet can reach to the top of the screen, which leaves nothing outside
         // it to tap.
-        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
-            android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
-        )
+        KeyToTheWindow.backFrom(compose, "queue-list")
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty()
         }
