@@ -244,9 +244,9 @@ int main(int count, char** words) {
     describe();
     plug();
     for (;;) {
-        int64_t due = INT64_MAX;
+        int64_t time = now(), due = time + 1000000000;
         for (int i = 0; i < 2; i++) if (queues[i].first && queues[i].first->due < due) due = queues[i].first->due;
-        int64_t wait = due == INT64_MAX ? 1000000000 : due > now() ? due - now() : 0;
+        int64_t wait = due > time ? due - time : 0;
         struct pollfd ready = {.fd = controller, .events = POLLIN};
         if (ppoll(&ready, 1, &(struct timespec){wait / 1000000000, wait % 1000000000}, NULL) < 0 && errno != EINTR) fail("poll");
         if (ready.revents) receive();

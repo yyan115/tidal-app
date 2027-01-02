@@ -70,7 +70,7 @@ rm -rf $there/played
 mkdir -p $there/played
 END
 wait_for "The sound service" 30 "dumpsys media.audio_policy | grep -F AUDIO_DEVICE_OUT_SPEAKER"
-adb shell "setsid $there/software_dac $there/played $rates $bits > $there/software_dac.txt 2>&1 < /dev/null &"
+adb shell "setsid $there/software_dac $there/played $rates $bits > $there/played/messages.txt 2>&1 < /dev/null &"
 wait_for "The USB DAC as an output of Android" 30 "dumpsys media.audio_policy | grep -F 'Software DAC'" ||
-  { adb shell "cat $there/software_dac.txt $there/played/events.txt /proc/asound/cards"; exit 1; }
+  { adb shell "cat $there/played/*.txt /proc/asound/cards"; exit 1; }
 echo "Android has a USB DAC that takes $bits bits at $rates Hz, and $answer bit-perfect output."
