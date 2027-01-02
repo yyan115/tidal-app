@@ -85,12 +85,13 @@ first=0; last=$((shards - 1))
 if [ -n "$part" ]; then first=$((part - 1)); last=$first; fi
 status=0; code=0
 for ((shard = first; shard <= last; shard++)); do
+  # The screen is set before each shard, so that a shard never starts with what the shard before it left behind. It is set for a shard that has passed as well,
+  # because the checks that follow the tests run on the screen of the run, also on an emulator that was started again.
+  set_screen || { stop_when_lost; exit 1; }
   if [ -f "shard-results/$shard/passed" ]; then
     echo "Shard $shard passed before the emulator was lost, so it does not run again."
     continue
   fi
-  # The screen is set before each shard, so that a shard never starts with what the shard before it left behind.
-  set_screen || { stop_when_lost; exit 1; }
   # To find the tests, the runner loads every class of the test app with those of its libraries, which takes seven seconds on a slow runner. All tests are in the
   # package of the app (see scripts/test_run_device_tests.py), so it looks only there.
   selection=(package=io.github.yyan115.opentune)

@@ -7,11 +7,14 @@ results from before the loss, what adb said, and whether the device came back. A
 "lost-emulator-" (.github/actions/run-on-emulator). A test that is often the one that ran may be the reason, and the table of this script shows it.
 
 Usage: scripts/lost_emulators.py [FOLDER]
+       scripts/lost_emulators.py --add WHAT
+With --add the script writes down a loss during WHAT, a check of a job that is no test.
 Without a FOLDER the script reads every record that GitHub still has, which is 90 days of runs, with the gh tool. With a FOLDER it reads the record files under it and asks
 GitHub for nothing. The table goes to the output and to GITHUB_STEP_SUMMARY when it is set.
 """
 import collections
 import concurrent.futures
+import datetime
 import io
 import json
 import os
@@ -36,6 +39,15 @@ def read(path: pathlib.Path = LOG) -> list[dict]:
 def add(entry: dict, path: pathlib.Path = LOG) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps([*read(path), entry], indent=1), encoding="utf-8")
+
+
+def entry(test: str | None, announced: int | None = None, words: str = "", back: tuple[float, float] | None = None, arguments: list[str] = [], results: list[dict] = []) -> dict:
+    """The record of one loss in the job that runs now."""
+    return {
+        "run": os.environ.get("GITHUB_RUN_ID", ""), "attempt": os.environ.get("GITHUB_RUN_ATTEMPT", ""), "android": os.environ.get("API", ""),
+        "start": os.environ.get("EMULATOR_ATTEMPT", ""), "at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "test": test,
+        "announced": announced, "adb": words, "back_after": back[0] if back else None, "uptime": back[1] if back else None, "arguments": arguments,
+        "results": results}
 
 
 def gh(path: str) -> bytes:
@@ -73,8 +85,11 @@ def render(losses: list[dict]) -> str:
 
 
 def main(arguments: list[str]) -> int:
+    if arguments[:1] == ["--add"] and len(arguments) == 2:
+        add(entry(arguments[1]))
+        return 0
     if len(arguments) > 1 or arguments and arguments[0].startswith("-"):
-        print("Usage: scripts/lost_emulators.py [FOLDER]", file=sys.stderr)
+        print("Usage: scripts/lost_emulators.py [FOLDER], or scripts/lost_emulators.py --add WHAT", file=sys.stderr)
         return 2
     losses = [loss for path in sorted(pathlib.Path(arguments[0]).rglob(LOG.name)) for loss in read(path)] if arguments else download()
     text = render(losses)
