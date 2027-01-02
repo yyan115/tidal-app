@@ -251,7 +251,7 @@ class AppFaultsTest {
             val line = line(Fault.RESTORE_FAILED)
             assertTrue(line, line.contains("BackupException"))
             // The listener is told after the fault is written, so the test waits for the text.
-            screen.waitUntil(5_000) { model.state.value.message != null }
+            screen.waitUntilWhileThePhoneRuns { model.state.value.message != null }
             assertEquals(app.getString(R.string.error_backup_invalid), model.state.value.message)
         } finally {
             file.delete()

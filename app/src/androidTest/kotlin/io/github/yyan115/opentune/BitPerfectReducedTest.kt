@@ -184,7 +184,7 @@ class BitPerfectReducedTest {
         compose.onNode(
             hasText("Close") and hasClickAction() and hasAnyAncestor(isDialog())
         ).performClick()
-        compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
+        compose.waitUntilWhileThePhoneRuns { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
         outputs.assertNone(lines())
     }

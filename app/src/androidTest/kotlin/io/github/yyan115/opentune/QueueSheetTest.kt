@@ -102,11 +102,11 @@ class QueueSheetTest {
 
     private fun openQueue(count: Int) {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Queue · $count").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Queue · $count").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
@@ -116,7 +116,7 @@ class QueueSheetTest {
         // Back, because the sheet can reach to the top of the screen, which leaves nothing outside
         // it to tap.
         KeyToTheWindow.backFrom(compose, "queue-list")
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty()
         }
     }
@@ -160,8 +160,8 @@ class QueueSheetTest {
         val before = sheetHeight()
         compose.onNodeWithText("Clear").performClick()
         compose.onAllNodes(hasText("Clear") and hasClickAction()).onLast().performClick()
-        compose.waitUntil(5_000) { model.state.value.playback.queue.isEmpty() }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.isEmpty() }
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText(
                 "Queue is empty",
                 substring = true,
@@ -174,11 +174,11 @@ class QueueSheetTest {
     @Test fun theShuffledLabelIsDrawnInTheColourOfSecondaryTextInEveryTheme() {
         play(5, shuffle = true)
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Queue · 5").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Queue · 5").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("queue-shuffled").fetchSemanticsNodes().isNotEmpty()
         }
         for (theme in appThemes) {
@@ -228,7 +228,7 @@ class QueueSheetTest {
         compose.onNodeWithContentDescription("Drag handle").performTouchInput {
             swipe(center, center.copy(y = center.y + screen * 0.5f), 400)
         }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("queue-sheet").fetchSemanticsNodes().isEmpty()
         }
     }

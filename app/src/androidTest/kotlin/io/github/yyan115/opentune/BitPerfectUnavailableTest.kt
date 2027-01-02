@@ -199,7 +199,7 @@ class BitPerfectUnavailableTest {
         compose.onNode(
             hasText("Close") and hasClickAction() and hasAnyAncestor(isDialog())
         ).performClick()
-        compose.waitUntil(5_000) { !shown("Bit-perfect output unavailable") }
+        compose.waitUntilWhileThePhoneRuns { !shown("Bit-perfect output unavailable") }
         assertFalse("The song stays paused after the message", model.state.value.playback.playing)
         assertNull(model.state.value.playback.error)
         outputs.assertNone(lines())
@@ -268,7 +268,10 @@ class BitPerfectUnavailableTest {
         dac.silent = true
         val before = outputs.opened
         compose.runOnIdle { model.settings { it.copy(bitPerfect = true) } }
-        compose.waitUntil(5_000) { shown("Bit-perfect output failed") || outputs.opened > before }
+        compose.waitUntilWhileThePhoneRuns {
+            shown("Bit-perfect output failed") ||
+                outputs.opened > before
+        }
         assertEquals("Outputs that opened with the setting on: ${lines()}", before, outputs.opened)
         stopsAsAFailedConnection()
     }

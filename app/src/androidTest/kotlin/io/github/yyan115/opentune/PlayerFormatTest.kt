@@ -62,7 +62,7 @@ class PlayerFormatTest {
                 // rebuilt from it.
                 val repeat = model.state.value.playback.repeat
                 compose.runOnIdle { model.toggleRepeat() }
-                compose.waitUntil(5_000) { model.state.value.playback.repeat != repeat }
+                compose.waitUntilWhileThePhoneRuns { model.state.value.playback.repeat != repeat }
             }
         } finally {
             watch.cancel()
