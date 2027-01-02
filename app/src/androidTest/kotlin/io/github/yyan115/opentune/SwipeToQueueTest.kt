@@ -29,6 +29,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /** A swipe to the right on a track shows two buttons, and a long swipe plays the track next. */
@@ -38,8 +39,11 @@ class SwipeToQueueTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private val app get() = compose.activity.application as OpenTuneApp
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private lateinit var playing: Track
     private lateinit var tracks: List<Track>
@@ -54,19 +58,26 @@ class SwipeToQueueTest {
         quality = "FLAC"
     )
 
+    /** The songs are in the library before the screen starts, so its first reading has them. */
+    @get:Rule(order = -1)
+    val songs = object : ExternalResource() {
+        override fun before() {
+            val file = File(app.filesDir, "swipe-test.flac")
+            InstrumentationRegistry.getInstrumentation().context.assets.open(
+                "night-walk.flac"
+            ).use { input -> file.outputStream().use(input::copyTo) }
+            val uri = Uri.fromFile(file).toString()
+            playing = local("now", "Swipe Playing", uri)
+            tracks = listOf(
+                local("a", "Swipe Alpha", uri),
+                local("b", "Swipe Beta", uri),
+                local("c", "Swipe Gamma", uri)
+            )
+            (tracks + playing).forEach(app.library::save)
+        }
+    }
+
     @Before fun showTheDeviceList() {
-        val file = File(app.filesDir, "swipe-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        val uri = Uri.fromFile(file).toString()
-        playing = local("now", "Swipe Playing", uri)
-        tracks = listOf(
-            local("a", "Swipe Alpha", uri),
-            local("b", "Swipe Beta", uri),
-            local("c", "Swipe Gamma", uri)
-        )
-        (tracks + playing).forEach(app.library::save)
         compose.runOnIdle {
             model.settings { it.copy(theme = "dark", welcomeDone = true, offline = false) }
         }

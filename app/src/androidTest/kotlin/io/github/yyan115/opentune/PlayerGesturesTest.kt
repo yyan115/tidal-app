@@ -39,6 +39,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -51,28 +52,38 @@ class PlayerGesturesTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private val app get() = compose.activity.application as OpenTuneApp
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private lateinit var tracks: List<Track>
 
-    @Before fun playThreeTracks() {
-        val file = File(app.filesDir, "gestures-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        tracks = listOf("First", "Second", "Third").mapIndexed { index, title ->
-            Track(
-                "local:gesture-$index",
-                "$title Song",
-                "Gesture test",
-                "Local audio checks",
-                durationMs = 30_000,
-                localUri = Uri.fromFile(file).toString(),
-                quality = "FLAC"
-            )
+    /** The songs are in the library before the screen starts, so its first reading has them. */
+    @get:Rule(order = -1)
+    val songs = object : ExternalResource() {
+        override fun before() {
+            val file = File(app.filesDir, "gestures-test.flac")
+            InstrumentationRegistry.getInstrumentation().context.assets.open(
+                "night-walk.flac"
+            ).use { input -> file.outputStream().use(input::copyTo) }
+            tracks = listOf("First", "Second", "Third").mapIndexed { index, title ->
+                Track(
+                    "local:gesture-$index",
+                    "$title Song",
+                    "Gesture test",
+                    "Local audio checks",
+                    durationMs = 30_000,
+                    localUri = Uri.fromFile(file).toString(),
+                    quality = "FLAC"
+                )
+            }
+            tracks.forEach(app.library::save)
         }
-        tracks.forEach(app.library::save)
+    }
+
+    @Before fun playThreeTracks() {
         compose.runOnIdle {
             model.settings {
                 it.copy(theme = "dark", welcomeDone = true, offline = false, visualizer = false)
