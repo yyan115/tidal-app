@@ -47,6 +47,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 @UnstableApi
@@ -61,13 +62,40 @@ class LocalPlaybackTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
 
     @get:Rule(order = 1)
     val closedKeyboard = ClosedKeyboard()
     private lateinit var app: OpenTuneApp
     private lateinit var model: MainViewModel
     private lateinit var track: Track
+
+    /** The song is in the library before the screen starts, so its first reading has it. */
+    @get:Rule(order = -1)
+    val song = object : ExternalResource() {
+        override fun before() {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val app = instrumentation.targetContext.applicationContext as OpenTuneApp
+            app.library.playlists().filter {
+                it.title == "Evening"
+            }.forEach { app.library.deletePlaylist(it.id) }
+            val file = File(app.filesDir, "playback-test.flac")
+            instrumentation.context.assets.open("night-walk.flac").use { input ->
+                file.outputStream().use(input::copyTo)
+            }
+            track = Track(
+                "local:playback-test",
+                "Night Walk",
+                "Playback test",
+                "Local audio checks",
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC · 24-bit · 96 kHz"
+            )
+            app.library.save(track)
+        }
+    }
 
     @Before fun seedOriginalTestAudio() {
         app = compose.activity.application as OpenTuneApp
@@ -78,23 +106,6 @@ class LocalPlaybackTest {
                 it.copy(theme = "light", offline = false, welcomeDone = true, visualizer = false)
             }
         }
-        app.library.playlists().filter {
-            it.title == "Evening"
-        }.forEach { app.library.deletePlaylist(it.id) }
-        val file = File(app.filesDir, "playback-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        track = Track(
-            "local:playback-test",
-            "Night Walk",
-            "Playback test",
-            "Local audio checks",
-            durationMs = 30_000,
-            localUri = Uri.fromFile(file).toString(),
-            quality = "FLAC · 24-bit · 96 kHz"
-        )
-        app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
         compose.awaitThePlayer(model)
         // The player keeps the shuffle setting between tests, so every test starts with shuffle

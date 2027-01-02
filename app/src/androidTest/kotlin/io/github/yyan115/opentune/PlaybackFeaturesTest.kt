@@ -23,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -41,10 +42,35 @@ class PlaybackFeaturesTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
     private lateinit var app: OpenTuneApp
     private lateinit var model: MainViewModel
     private lateinit var track: Track
+
+    /** The song is in the library before the screen starts, so its first reading has it. */
+    @get:Rule(order = -1)
+    val song = object : ExternalResource() {
+        override fun before() {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val app = instrumentation.targetContext.applicationContext as OpenTuneApp
+            val file = File(app.filesDir, "features-test.flac")
+            instrumentation.context.assets.open("night-walk.flac").use { input ->
+                file.outputStream().use(input::copyTo)
+            }
+            track = Track(
+                "local:features-test",
+                "Night Walk",
+                "Playback test",
+                "Local audio checks",
+                durationMs = 30_000,
+                localUri = Uri.fromFile(file).toString(),
+                quality = "FLAC · 24-bit · 96 kHz",
+                replayGain = -6.0
+            )
+            app.library.save(track)
+        }
+    }
 
     @Before fun seedAudio() {
         app = compose.activity.application as OpenTuneApp
@@ -53,21 +79,6 @@ class PlaybackFeaturesTest {
             model.clearQueue()
             model.settings { it.copy(offline = true, normalization = "off", equalizer = false) }
         }
-        val file = File(app.filesDir, "features-test.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
-        track = Track(
-            "local:features-test",
-            "Night Walk",
-            "Playback test",
-            "Local audio checks",
-            durationMs = 30_000,
-            localUri = Uri.fromFile(file).toString(),
-            quality = "FLAC · 24-bit · 96 kHz",
-            replayGain = -6.0
-        )
-        app.library.save(track)
         compose.waitUntil(10_000) { model.state.value.local.any { it.id == track.id } }
         compose.awaitThePlayer(model)
     }

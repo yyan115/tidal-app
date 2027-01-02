@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -29,9 +30,10 @@ class WatchControlTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-
     @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+
+    @get:Rule(order = 1)
     val companion = CompanionApp()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as OpenTuneApp
@@ -44,22 +46,31 @@ class WatchControlTest {
     @IgnorableReturnValue
     private fun press(command: String) = companion.send(command)
 
+    private lateinit var songs: List<Track>
+
+    /** The songs are in the library before the screen starts, so its first reading has them. */
+    @get:Rule(order = -1)
+    val library = object : ExternalResource() {
+        override fun before() {
+            songs = (1..3).map { number ->
+                val file = File(app.filesDir, "watch-$number.flac")
+                instrumentation.context.assets.open("night-walk.flac").use { input ->
+                    file.outputStream().use(input::copyTo)
+                }
+                Track(
+                    "local:watch-$number",
+                    "Watch Song $number",
+                    "Watch test",
+                    localUri = Uri.fromFile(file).toString(),
+                    durationMs = 30_000
+                )
+            }
+            songs.forEach(app.library::save)
+        }
+    }
+
     @Before fun playTwoSongs() {
         companion.allow()
-        val songs = (1..3).map { number ->
-            val file = File(app.filesDir, "watch-$number.flac")
-            instrumentation.context.assets.open("night-walk.flac").use { input ->
-                file.outputStream().use(input::copyTo)
-            }
-            Track(
-                "local:watch-$number",
-                "Watch Song $number",
-                "Watch test",
-                localUri = Uri.fromFile(file).toString(),
-                durationMs = 30_000
-            )
-        }
-        songs.forEach(app.library::save)
         compose.runOnIdle {
             model.clearQueue()
             model.settings { it.copy(offline = true, welcomeDone = true, setupPending = false) }

@@ -26,6 +26,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 
 /**
@@ -47,8 +48,11 @@ class OutputFormatTableTest {
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
-    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
-    private val app get() = compose.activity.application as OpenTuneApp
+    @get:Rule(order = 0)
+    val compose = createAndroidComposeRule<MainActivity>()
+    private val app
+        get() = InstrumentationRegistry.getInstrumentation()
+            .targetContext.applicationContext as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
     /**
@@ -80,23 +84,10 @@ class OutputFormatTableTest {
         !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
     }
 
-    @Before fun prepare() {
-        compose.runOnIdle {
-            model.clearQueue()
-            model.settings {
-                it.copy(
-                    theme = "dark",
-                    offline = false,
-                    welcomeDone = true,
-                    visualizer = false,
-                    bitPerfect = false,
-                    normalization = "off",
-                    equalizer = false
-                )
-            }
-        }
-        OutputPolicy.state.clear()
-        rows.forEach { row ->
+    /** The songs are in the library before the screen starts, so its first reading has them. */
+    @get:Rule(order = -1)
+    val songs = object : ExternalResource() {
+        override fun before() = rows.forEach { row ->
             val file = File(app.filesDir, "table-${row.asset}")
             InstrumentationRegistry.getInstrumentation().context.assets.open(
                 row.asset
@@ -113,6 +104,24 @@ class OutputFormatTableTest {
             app.library.save(track)
             tracks[row.asset] = track
         }
+    }
+
+    @Before fun prepare() {
+        compose.runOnIdle {
+            model.clearQueue()
+            model.settings {
+                it.copy(
+                    theme = "dark",
+                    offline = false,
+                    welcomeDone = true,
+                    visualizer = false,
+                    bitPerfect = false,
+                    normalization = "off",
+                    equalizer = false
+                )
+            }
+        }
+        OutputPolicy.state.clear()
         compose.waitUntil(10_000) { model.state.value.local.size >= rows.size }
         compose.awaitThePlayer(model)
     }
