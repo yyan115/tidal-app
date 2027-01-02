@@ -61,6 +61,7 @@ END
 fi
 
 # The DAC is unplugged while the sound service starts again with the names that it knows now.
+restart="$(adb shell date +%s.%N | tr -d '\r')"
 adb shell sh << END
 pkill software_dac
 for list in /vendor/lib64/android.hardware.audio.common@7.1-enums.so /system/lib64/libaudiohal@7.1.so; do
@@ -73,6 +74,9 @@ rm -rf $there/played
 mkdir -p $there/played
 END
 wait_for "The sound service" 30 "dumpsys media.audio_policy | grep -F AUDIO_DEVICE_OUT_SPEAKER"
+# Android notices the restart some seconds later and connects its devices again. A DAC that is plugged in before that gets connected twice, and its output then keeps the number
+# of the first connection, so that no app can learn which device the sound goes to.
+wait_for "The notice of Android that the sound service started again" 60 "logcat -d -T $restart -s AS.AudioService:I | grep -F 'Audioserver started'"
 adb shell "setsid $there/software_dac $there/played $rates $bits > $there/played/messages.txt 2>&1 < /dev/null &"
 wait_for "The USB DAC as an output of Android" 30 "dumpsys media.audio_policy | grep -F 'Software DAC'" ||
   { adb shell "cat $there/played/*.txt /proc/asound/cards"; exit 1; }

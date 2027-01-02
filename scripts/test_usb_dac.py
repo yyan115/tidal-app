@@ -21,6 +21,8 @@ case "$*" in
   "shell grep usb-dac /proc/mounts") echo "${LAID-usb-dac}" ;;
   "shell cat /vendor/etc/audio_policy_configuration.xml") printf '  <xi:include href="r_submix_audio_policy_configuration.xml"/>\n' ;;
   *"Software DAC"*) echo "${DAC-Software DAC}" ;;
+  "shell date"*) echo 1000.5 ;;
+  *"logcat -d -T 1000.5 "*"Audioserver started"*) echo "${NOTICED-started}" ;;
   "shell dumpsys"* | "shell getprop"*) echo 1 ;;
 esac
 """
@@ -76,6 +78,14 @@ class Install(Run):
         done, _ = self.install("plays", DAC="")
         self.assertEqual(1, done.returncode)
         self.assertIn("::error::The USB DAC as an output of Android did not come within 30 seconds.", done.stdout)
+
+    def test_the_dac_is_plugged_in_after_android_noticed_the_restart_of_the_sound_service(self):
+        _, calls = self.install("plays")
+        order = [calls.index(part) for part in ("shell date", "setprop ctl.restart audioserver", "Audioserver started", "setsid ")]
+        self.assertEqual(sorted(order), order)
+        done, calls = self.install("plays", NOTICED="")
+        self.assertEqual(1, done.returncode)
+        self.assertNotIn("setsid ", calls)
 
     def test_it_changes_nothing_on_a_phone(self):
         done, calls = self.install("plays", QEMU="")
