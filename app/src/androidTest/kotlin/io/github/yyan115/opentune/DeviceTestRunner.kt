@@ -42,7 +42,12 @@ class DeviceTestRunner : AndroidJUnitRunner() {
     override fun onStart() {
         val waited = AppNetwork().await()
         Log.i("DeviceTestRunner", "The app can use the network after $waited ms")
-        if (!forTheMonkey) BackdropActivity.show(targetContext, context.packageName)
+        if (!forTheMonkey) {
+            BackdropActivity.show(targetContext, context.packageName)
+            // On a phone that has just started, the screen of the first test came while Android 14
+            // still opened the backdrop. The display then stayed black for the whole test.
+            val _ = QuietScreen.settle(1_000, 20_000)
+        }
         DeviceChecks.turned?.turn()
         super.onStart()
     }
