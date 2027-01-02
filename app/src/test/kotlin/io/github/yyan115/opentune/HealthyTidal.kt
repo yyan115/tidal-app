@@ -68,7 +68,13 @@ internal class HealthyTidal(sessions: SessionStore) : Interceptor {
     val lost = CopyOnWriteArrayList<Pair<String, String>>()
 
     /** The changes of saved songs whose refusal reached the app. */
-    val refused = CopyOnWriteArrayList<Change>()
+    val refused = CopyOnWriteArrayList<Refusal>()
+
+    /** How many requests have arrived, so that a refusal can be told from a later choice. */
+    val asked = AtomicInteger()
+
+    /** A [change] that was refused, which arrived as the request of the number [asked]. */
+    data class Refusal(val change: Change, val asked: Int)
 
     /** The requests of an account that name something of the other one. */
     val mixed = CopyOnWriteArrayList<String>()
@@ -156,6 +162,7 @@ internal class HealthyTidal(sessions: SessionStore) : Interceptor {
         try {
             val request = chain.request()
             if (down) throw IOException("No connection")
+            val number = asked.incrementAndGet()
             val (code, body, tag, refusal) = synchronized(this) { answer(request) }
             val lost = request.method != "GET" && code == OK && take(losses)
             if (lost) noteLost()
@@ -178,7 +185,7 @@ internal class HealthyTidal(sessions: SessionStore) : Interceptor {
             if (chain.call().isCanceled()) throw IOException("Canceled")
             if (lost) throw AnswerLostException(IOException("Connection reset"))
             // The app knows of a refusal only once its answer arrives.
-            refusal?.let { refused += it }
+            refusal?.let { refused += Refusal(it, number) }
             return Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code)
                 .message("Answer").apply { if (tag != null) header("ETag", tag) }
                 .body(body.toString().toResponseBody(null)).build()
