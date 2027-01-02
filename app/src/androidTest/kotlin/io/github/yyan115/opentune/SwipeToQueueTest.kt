@@ -128,39 +128,42 @@ class SwipeToQueueTest {
 
     @Test fun aShortSwipeShowsTheTwoButtonsAndAddToQueueAddsTheTrack() {
         swipeRow("Swipe Alpha", SHORT)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasText("Play next") and hasClickAction()).assertIsDisplayed()
         compose.onNode(hasText("Add to queue") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { queue() == listOf("Swipe Playing", "Swipe Alpha") }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns { queue() == listOf("Swipe Playing", "Swipe Alpha") }
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty()
         }
     }
 
     @Test fun thePlayNextButtonGoesAheadOfTheTracksAddedBefore() {
         swipeRow("Swipe Alpha", SHORT)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasText("Add to queue") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { queue().size == 2 }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns { queue().size == 2 }
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty()
         }
         swipeRow("Swipe Beta", SHORT)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(hasText("Play next") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { queue() == listOf("Swipe Playing", "Swipe Beta", "Swipe Alpha") }
+        compose.waitUntilWhileThePhoneRuns {
+            queue() ==
+                listOf("Swipe Playing", "Swipe Beta", "Swipe Alpha")
+        }
     }
 
     @Test fun aLongSwipePlaysTheTrackNextAndTheRowReturns() {
         swipeRow("Swipe Gamma")
-        compose.waitUntil(5_000) { queue() == listOf("Swipe Playing", "Swipe Gamma") }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns { queue() == listOf("Swipe Playing", "Swipe Gamma") }
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty()
         }
         compose.onNodeWithText("Swipe Gamma").assertIsDisplayed()
@@ -168,11 +171,11 @@ class SwipeToQueueTest {
 
     @Test fun aTapOnAnOpenRowClosesItAndPlaysNothing() {
         swipeRow("Swipe Beta", SHORT)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Swipe Beta").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("swipe-actions").fetchSemanticsNodes().isEmpty()
         }
         assertEquals(

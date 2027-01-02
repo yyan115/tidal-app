@@ -75,7 +75,7 @@ class BitPerfectSettingsTest {
         compose.onNodeWithText(text).performClick()
     }
 
-    private fun says(text: String) = compose.waitUntil(5_000) {
+    private fun says(text: String) = compose.waitUntilWhileThePhoneRuns {
         compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     }
 
@@ -105,11 +105,11 @@ class BitPerfectSettingsTest {
             )
         )
         compose.onNodeWithText("Turn on").performClick()
-        compose.waitUntil(5_000) { settings.bitPerfect }
+        compose.waitUntilWhileThePhoneRuns { settings.bitPerfect }
         assertEquals(false, settings.equalizer)
         assertEquals("off", settings.normalization)
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Equalizer"))
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText(
                 "Not compatible with bit-perfect output"
             ).fetchSemanticsNodes().isNotEmpty()
@@ -129,12 +129,12 @@ class BitPerfectSettingsTest {
     @Test fun aSettingThatIsNotCompatibleOffersToTurnBitPerfectOff() {
         show(equalizer = false, normalization = "off")
         tap("Bit-perfect USB output")
-        compose.waitUntil(5_000) { settings.bitPerfect }
+        compose.waitUntilWhileThePhoneRuns { settings.bitPerfect }
         tap("Equalizer")
         says("Turn off bit-perfect output?")
         says("Equalizer is not compatible with it.")
         assertEquals(listOf("Equalizer"), heavy("Equalizer is not compatible with it."))
         compose.onNodeWithText("Turn off").performClick()
-        compose.waitUntil(5_000) { !settings.bitPerfect }
+        compose.waitUntilWhileThePhoneRuns { !settings.bitPerfect }
     }
 }

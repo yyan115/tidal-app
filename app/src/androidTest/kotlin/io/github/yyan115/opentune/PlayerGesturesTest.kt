@@ -134,37 +134,37 @@ class PlayerGesturesTest {
 
     @Test fun draggingTheSmallPlayerUpOpensTheFullPlayerAndDraggingItDownClosesIt() {
         dragVertically("mini-player", -screenHeight() * .6f, 250)
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithTag("player-title").assertIsDisplayed()
         dragVertically("player-cover", screenHeight() * .5f, 250)
-        compose.waitUntil(5_000) { !playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { !playerIsOpen() }
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
     }
 
     @Test fun aShortSlowDragLetsTheFullPlayerFallBackToWhereItWas() {
         dragVertically("mini-player", -screenHeight() * .15f, 900, rests = true)
-        compose.waitUntil(5_000) { !playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { !playerIsOpen() }
         compose.onNodeWithTag("mini-player").assertIsDisplayed()
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         dragVertically("player-cover", screenHeight() * .15f, 900, rests = true)
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithTag("player-title").assertIsDisplayed()
     }
 
     @Test fun aFastFlickOpensThePlayerFromAShortDrag() {
         dragVertically("mini-player", -screenHeight() * .2f, 60)
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
     }
 
     @Test fun aSwipeOnTheCoverChangesTheTrackInBothDirectionsAndResistsAtTheEnds() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithTag("player-cover").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 1 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 1 }
         compose.onNode(hasTestTag("player-title") and hasText("Second Song")).assertIsDisplayed()
         compose.onNodeWithTag("player-cover").performTouchInput { swipeRight() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 0 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 0 }
         compose.onNodeWithTag("player-cover").performTouchInput { swipeRight() }
         compose.waitForIdle()
         assertEquals("There is no track before the first one", 0, model.state.value.playback.index)
@@ -174,7 +174,7 @@ class PlayerGesturesTest {
 
     @Test fun theMenuOfTheFullPlayerCanStopPlayback() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithContentDescription("Track options").performClick()
         compose.onNode(hasText("Stop playback") and hasClickAction()).performClick()
         // Stopping clears the queue, so the app asks first, as it does for Clear.
@@ -186,8 +186,8 @@ class PlayerGesturesTest {
         compose.onNodeWithContentDescription("Track options").performClick()
         compose.onNode(hasText("Stop playback") and hasClickAction()).performClick()
         compose.onNode(hasText("Stop") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { model.state.value.playback.queue.isEmpty() }
-        compose.waitUntil(5_000) { !playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.isEmpty() }
+        compose.waitUntilWhileThePhoneRuns { !playerIsOpen() }
         compose.onAllNodesWithTag("mini-player").assertCountEquals(0)
     }
 
@@ -207,21 +207,21 @@ class PlayerGesturesTest {
     @Test fun theSmallPlayerHasNoNextButtonBecauseASwipeChangesTheTrack() {
         compose.onAllNodesWithContentDescription("Next track").assertCountEquals(0)
         compose.onNodeWithTag("mini-player").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 1 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 1 }
     }
 
     @Test fun aSwipeOnTheSmallPlayerBeforeTheFirstTrackAndAfterTheLastOneSaysSo() {
         compose.onNodeWithTag("mini-player").performTouchInput { swipeRight() }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Start of queue").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals("The track stays", 0, model.state.value.playback.index)
         compose.onNodeWithTag("mini-player").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 1 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 1 }
         compose.onNodeWithTag("mini-player").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 2 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 2 }
         compose.onNodeWithTag("mini-player").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("End of queue").fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals("The track stays", 2, model.state.value.playback.index)
@@ -229,9 +229,9 @@ class PlayerGesturesTest {
 
     @Test fun aSwipeOnTheCoverOfTheFullPlayerSaysSoInsideTheFullPlayer() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithTag("player-cover").performTouchInput { swipeRight() }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Start of queue").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("Start of queue").assertIsDisplayed()
@@ -239,7 +239,7 @@ class PlayerGesturesTest {
         compose.runOnIdle { model.play(tracks, 2) }
         compose.waitUntil(10_000) { model.state.value.playback.index == 2 }
         compose.onNodeWithTag("player-cover").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("End of queue").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("End of queue").assertIsDisplayed()
@@ -247,9 +247,9 @@ class PlayerGesturesTest {
 
     @Test fun theStopActionIsTheLastRowOfTheMenuOfTheFullPlayer() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithContentDescription("Track options").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Stop playback").fetchSemanticsNodes().isNotEmpty()
         }
         val text = androidx.compose.ui.semantics.SemanticsProperties.Text
@@ -295,7 +295,7 @@ class PlayerGesturesTest {
 
     @Test fun theQueueHasOneWayInAndOneIconInTheFullPlayer() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) { playerIsOpen() }
+        compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         // The bottom button has the count and is the only way in. The card shows the next song and
         // is only a preview.
         compose.onNode(hasText("Queue · 3") and hasClickAction()).assertExists()

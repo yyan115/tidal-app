@@ -99,7 +99,7 @@ class PlayerSlideTest {
             moveBy(Offset(0f, -screen * .2f))
             moveBy(Offset(0f, -screen * .2f))
         }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("player-cover").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
@@ -109,7 +109,7 @@ class PlayerSlideTest {
             moveBy(Offset(0f, -screen * .3f))
             up()
         }
-        compose.waitUntil(5_000) { coverTop() < coverAtHalf - screen * .3f }
+        compose.waitUntilWhileThePhoneRuns { coverTop() < coverAtHalf - screen * .3f }
         compose.waitForIdle()
         val settled = coverTop()
         assertEquals(
@@ -128,12 +128,12 @@ class PlayerSlideTest {
 
     @Test fun theBackKeyAndTheCloseButtonSlideItAwayAgain() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("player-cover").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
         compose.onNodeWithContentDescription("Close player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("player-container").fetchSemanticsNodes().isEmpty()
         }
         compose.onNodeWithTag("mini-player").assertIsDisplayed()

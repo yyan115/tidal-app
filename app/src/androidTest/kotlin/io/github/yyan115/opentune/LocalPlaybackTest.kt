@@ -127,7 +127,7 @@ class LocalPlaybackTest {
         compose.waitUntil(10_000) { outputs.playedMs() > 500 }
         screenshot("library-playing")
         compose.onNodeWithContentDescription("Pause").performClick()
-        compose.waitUntil(5_000) { !model.state.value.playback.playing }
+        compose.waitUntilWhileThePhoneRuns { !model.state.value.playback.playing }
         assertTrue(model.state.value.playback.duration > 29_000)
     }
 
@@ -149,7 +149,7 @@ class LocalPlaybackTest {
         compose.onNode(hasContentDescription("Reorder Second Track")).performTouchInput {
             swipeLeft()
         }
-        compose.waitUntil(5_000) { model.state.value.playback.queue.size == 2 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.size == 2 }
         assertEquals(listOf(track.id, track.id), model.state.value.playback.queue.map(Track::id))
         screenshot("queue")
     }
@@ -161,10 +161,10 @@ class LocalPlaybackTest {
         compose.onNodeWithTag("mini-player").performClick()
         compose.onNodeWithText("Queue · 5").performClick()
         compose.onNode(hasContentDescription("Reorder Remove 2")).performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.queue.size == 4 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.size == 4 }
         // The row of the fourth track moved up by one place, and its swipe removes that track.
         compose.onNode(hasContentDescription("Reorder Remove 4")).performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.queue.size == 3 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.size == 3 }
         assertEquals(
             listOf("Remove 1", "Remove 3", "Remove 5"),
             model.state.value.playback.queue.map(Track::title)
@@ -364,11 +364,11 @@ class LocalPlaybackTest {
         }
         assertNull(model.state.value.playback.error)
         assertTrue(model.state.value.playback.playing)
-        compose.waitUntil(5_000) { outputs.playedMs() > 500 }
+        compose.waitUntilWhileThePhoneRuns { outputs.playedMs() > 500 }
         // A seek opens a new output.
         val opened = outputs.opened
         compose.seekFromElsewhere(model, 15_000)
-        compose.waitUntil(5_000) { outputs.opened > opened && outputs.playedMs() > 500 }
+        compose.waitUntilWhileThePhoneRuns { outputs.opened > opened && outputs.playedMs() > 500 }
         assertTrue("The song is at ${model.position.value}", model.position.value in 15_000..25_000)
         compose.runOnIdle { model.togglePlay() }
     }
@@ -379,7 +379,7 @@ class LocalPlaybackTest {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
-        compose.waitUntil(5_000) { outputs.playedMs() > 500 }
+        compose.waitUntilWhileThePhoneRuns { outputs.playedMs() > 500 }
         compose.onNodeWithTag("mini-player").performClick()
         compose.onNodeWithContentDescription("Audio details").performClick()
         compose.onNodeWithTag("source-codec").assertTextEquals("FLAC")
@@ -388,7 +388,7 @@ class LocalPlaybackTest {
         // The sheet has no Done button, and it closes with Back.
         compose.onAllNodesWithText("Done").assertCountEquals(0)
         KeyToTheWindow.backFrom(compose, "source-codec", Back.Key)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("source-codec").fetchSemanticsNodes().isEmpty()
         }
         compose.onNodeWithContentDescription("Close player").performClick()
@@ -400,10 +400,10 @@ class LocalPlaybackTest {
         compose.onNodeWithText("New playlist").performClick()
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
-        compose.waitUntil(5_000) { app.library.playlists().any { it.title == "Evening" } }
+        compose.waitUntilWhileThePhoneRuns { app.library.playlists().any { it.title == "Evening" } }
         val playlist = app.library.playlists().first { it.title == "Evening" }
         compose.runOnIdle { model.addToPlaylist(playlist, track) }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             model.state.value.localPlaylists.any { it.id == playlist.id && it.trackIds.size == 1 }
         }
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Evening"))
@@ -422,15 +422,15 @@ class LocalPlaybackTest {
         compose.onNodeWithText("Add to playlist").performScrollTo().performClick()
         // The page behind the sheet has a button with the same words, and its playlist is empty.
         val new = hasText("New playlist") and hasAnyAncestor(hasTestTag("add-to-playlist"))
-        compose.waitUntil("The sheet is open", 5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodes(new).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(new).performClick()
         compose.onNodeWithText("Name").performTextInput("Evening")
         compose.onNodeWithText("Create", useUnmergedTree = true).performClick()
         fun playlists() = app.library.playlists().filter { it.title == "Evening" }
-        compose.waitUntil("The playlist is there", 5_000) { playlists().isNotEmpty() }
-        compose.waitUntil("The playlist holds the song", 5_000) {
+        compose.waitUntilWhileThePhoneRuns { playlists().isNotEmpty() }
+        compose.waitUntilWhileThePhoneRuns {
             playlists().single().trackIds == listOf(track.id)
         }
         assertEquals(track.id, app.library.playlistTracks(playlists().single().id).single().id)
@@ -443,7 +443,7 @@ class LocalPlaybackTest {
             compose.runOnIdle { model.play(listOf(track, track)) }
             compose.waitUntil(10_000) { model.state.value.playback.queue.size == 2 }
             compose.runOnIdle { model.removeLocal(track) }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns {
                 model.state.value.local.none { it.id == track.id } &&
                     model.state.value.playback.queue.isEmpty()
             }
@@ -475,18 +475,18 @@ class LocalPlaybackTest {
         // applies it to the whole app.
         compose.onNodeWithTag("theme-pager").performTouchInput { swipeLeft() }
         // The app shows the swiped theme at once, and the saved theme stays until Use.
-        compose.waitUntil(5_000) { model.previewTheme.value != null }
+        compose.waitUntilWhileThePhoneRuns { model.previewTheme.value != null }
         assertEquals("light", model.state.value.settings.theme)
         compose.onNodeWithTag("theme-apply").performClick()
-        compose.waitUntil(5_000) { model.state.value.settings.theme != "light" }
-        compose.waitUntil(5_000) { model.previewTheme.value == null }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.settings.theme != "light" }
+        compose.waitUntilWhileThePhoneRuns { model.previewTheme.value == null }
         val chosen = model.state.value.settings.theme
         compose.onNodeWithContentDescription("Back").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
         }
         compose.activityRule.scenario.recreate()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             ViewModelProvider(
                 compose.activity
             )[MainViewModel::class.java].state.value.settings.theme == chosen
@@ -509,9 +509,9 @@ class LocalPlaybackTest {
         // The update check can be turned off.
         list.performScrollToNode(hasText("Check for updates"))
         compose.onNode(hasText("Check for updates") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { !model.state.value.settings.checkUpdates }
+        compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.checkUpdates }
         compose.onNode(hasText("Check for updates") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { model.state.value.settings.checkUpdates }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.settings.checkUpdates }
         // Experimental is a section of the list and not a page, so its rows show without a tap.
         list.performScrollToNode(hasText("Experimental"))
         list.performScrollToNode(hasText("Equalizer"))
@@ -537,13 +537,16 @@ class LocalPlaybackTest {
             compose.onNodeWithTag("repeats-list").performScrollToNode(hasText("Night Walk"))
             compose.onNodeWithText("Night Walk").assertIsDisplayed()
             compose.onNodeWithText("Allow").performScrollTo().performClick()
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns {
                 compose.onAllNodesWithText("No avoided tracks").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(app.library.playedSince(0).isEmpty())
             // Every time window is one choice of several.
             compose.onNode(hasText("Off") and hasClickAction()).performClick()
-            compose.waitUntil(5_000) { model.state.value.settings.avoidRepeatMinutes == 0 }
+            compose.waitUntilWhileThePhoneRuns {
+                model.state.value.settings.avoidRepeatMinutes ==
+                    0
+            }
             compose.onAllNodesWithText("AVOIDED TRACKS").assertCountEquals(0)
             compose.onNodeWithContentDescription("Back").performClick()
             compose.onNodeWithTag("settings-list").assertIsDisplayed()
@@ -568,7 +571,7 @@ class LocalPlaybackTest {
             compose.onNode(hasText("7 days") and hasClickAction()).performClick()
             compose.onNode(hasText("7 days") and hasClickAction()).assertIsSelected()
             compose.onNode(hasText("30 days") and hasClickAction()).assertIsNotSelected()
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns {
                 compose.onAllNodesWithText("Night Walk").fetchSemanticsNodes().isNotEmpty()
             }
         } finally {
@@ -583,13 +586,13 @@ class LocalPlaybackTest {
         )
         try {
             compose.runOnIdle { model.settings { it.copy(setupPending = true) } }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns {
                 compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Permissions").assertIsDisplayed()
             compose.onNodeWithTag("setup-continue").performClick()
-            compose.waitUntil(5_000) { !model.state.value.settings.setupPending }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.setupPending }
+            compose.waitUntilWhileThePhoneRuns {
                 compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isEmpty()
             }
         } finally {
@@ -625,7 +628,7 @@ class LocalPlaybackTest {
 
     private fun screenshot(name: String) {
         compose.waitForIdle()
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(250, 5_000)
+        val _ = QuietScreen.settle(250)
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (
             output?.let(::File) ?: File(app.getExternalFilesDir(null), "screenshots")
@@ -677,13 +680,13 @@ class LocalPlaybackTest {
             up()
         }
         val _ = dragFirstRowDown()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             model.state.value.playback.queue.map(Track::title) ==
                 listOf("Second Track", "First Track", "Third Track")
         }
         compose.waitForIdle()
         val _ = dragFirstRowDown()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             model.state.value.playback.queue.map(Track::title) ==
                 listOf("Second Track", "Third Track", "First Track")
         }
@@ -694,7 +697,7 @@ class LocalPlaybackTest {
         compose.runOnIdle { model.play(tracks) }
         compose.waitUntil(10_000) { model.state.value.playback.queue.size == 12 }
         compose.runOnIdle { model.toggleShuffle() }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             model.state.value.playback.shuffle &&
                 model.state.value.playback.queue.map(Track::id) != tracks.map(Track::id)
         }
@@ -710,7 +713,7 @@ class LocalPlaybackTest {
         compose.runOnIdle {
             model.queue(track.copy(id = "local:next-up", title = "Next Up"), next = true)
         }
-        compose.waitUntil(5_000) { model.state.value.playback.queue.size == 13 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.size == 13 }
         assertEquals(
             "Next Up",
             model.state.value.playback.queue[model.state.value.playback.index + 1].title
@@ -719,7 +722,7 @@ class LocalPlaybackTest {
         // A track added by hand keeps its place ahead of the rest of the queue when shuffle turns
         // off, and the other tracks come back in order.
         val restored = listOf(tracks.first().id, "local:next-up") + tracks.drop(1).map(Track::id)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             !model.state.value.playback.shuffle &&
                 model.state.value.playback.queue.map(Track::id) == restored
         }
@@ -743,9 +746,9 @@ class LocalPlaybackTest {
         assertEquals("A tap leaves the queue alone", 3, model.state.value.playback.queue.size)
         assertEquals("A tap leaves the track alone", 0, model.state.value.playback.index)
         compose.onNodeWithTag("mini-player").performTouchInput { swipeLeft() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 1 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 1 }
         compose.onNodeWithTag("mini-player").performTouchInput { swipeRight() }
-        compose.waitUntil(5_000) { model.state.value.playback.index == 0 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 0 }
         // There is no track before the first one, so the bar resists and the track stays.
         compose.onNodeWithTag("mini-player").performTouchInput { swipeRight() }
         compose.waitForIdle()
