@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.content.ContentValues
+import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.JsonCodec
@@ -296,10 +297,18 @@ class FolderRemovalSpeedTest {
         reader.start()
         reading.await()
         val start = System.nanoTime()
-        change(folder)
-        val took = (System.nanoTime() - start) / 1_000_000
-        done.set(true)
-        reader.join()
+        // A change that throws must not leave the reader to take a core from the tests after it.
+        val took = try {
+            change(folder)
+            (System.nanoTime() - start) / 1_000_000
+        } finally {
+            done.set(true)
+            reader.join()
+        }
+        Log.i(
+            "FolderRemovalSpeedTest",
+            "$what took $took ms, a reader waited $longest ms, the writing took $written ms"
+        )
         assertEquals("Songs that stay", stay, count("tracks"))
         val limit = written * times
         assertTrue("$what took $took ms, and the writing $written ms", took < limit)
