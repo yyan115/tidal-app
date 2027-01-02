@@ -69,6 +69,11 @@
    "branch": "screen-names-and-states",
    "screens": ["CreditsSheet", "DetailScreen", "ListenScreen", "PageScreen", "SearchScreen"],
    "reason": "Failed credits and failed Home pages offer to try again, and the icon of an empty result is drawn whole."
+  },
+  {
+   "branch": "numbers-in-order-on-mirrored-screens",
+   "screens": ["AddSongsSheet", "AddToPlaylistSheet", "AppDialog", "AppearancePage", "AvoidRepeatsPage", "CreditsSheet", "DebugLogPage", "DetailScreen", "DownloadQueuePage", "EqualizerSheet", "LibraryScreen", "LicenceDocumentPage", "LicencesPage", "ListenScreen", "MoveToFolderDialog", "NormalizationDialog", "NowPlayingScreen", "OnDeviceScreen", "OutputStopDialog", "PageScreen", "PermissionsPage", "QueueSheet", "SearchScreen", "SettingsScreen", "SetupScreen", "SleepTimerSheet", "SourceDetailsSheet", "StatisticsPage", "TurnOffBitPerfectDialog", "TurnOnBitPerfectDialog", "VideoPage", "WelcomeScreen"],
+   "reason": "On mirrored screens a text takes the direction of its words, so numbers and full stops stay where they belong."
   }
  ]
 }

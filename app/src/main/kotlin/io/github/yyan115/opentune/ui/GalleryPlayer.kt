@@ -39,6 +39,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -61,6 +62,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -74,6 +76,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -623,6 +626,27 @@ fun NextInQueue(next: Track) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
+/** The codec and the resolution are one line of a label, which is read from the left. */
+@Composable
+private fun FormatLabel(codec: String, resolution: String) =
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                codec,
+                fontFamily = AppFonts.body,
+                fontSize = 10.sp,
+                letterSpacing = 1.5.sp,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                if (resolution.isEmpty()) "" else "  /  $resolution",
+                fontFamily = AppFonts.mono,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @UnstableApi
 @Composable
@@ -680,14 +704,15 @@ private fun GalleryControls(
         ) {
             val format = SourceReadout.from(player.quality)
             val resolution = listOfNotNull(format.bitsText(), format.rateText()).joinToString(" · ")
+            val codec = if (player.quality.isBlank()) {
+                stringResource(R.string.source_label)
+            } else {
+                format.codec.ifBlank { stringResource(R.string.source_not_reported) }
+            }
             if (largeText) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (player.quality.isBlank()) {
-                            stringResource(R.string.source_label)
-                        } else {
-                            format.codec.ifBlank { stringResource(R.string.source_not_reported) }
-                        },
+                        codec,
                         fontFamily = AppFonts.body,
                         fontSize = 10.sp,
                         letterSpacing = 1.5.sp,
@@ -704,23 +729,7 @@ private fun GalleryControls(
                     }
                 }
             } else {
-                Text(
-                    if (player.quality.isBlank()) {
-                        stringResource(R.string.source_label)
-                    } else {
-                        format.codec.ifBlank { stringResource(R.string.source_not_reported) }
-                    },
-                    fontFamily = AppFonts.body,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.5.sp,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    if (resolution.isEmpty()) "" else "  /  $resolution",
-                    fontFamily = AppFonts.mono,
-                    fontSize = 10.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                FormatLabel(codec, resolution)
             }
             Spacer(Modifier.width(7.dp))
             Icon(
