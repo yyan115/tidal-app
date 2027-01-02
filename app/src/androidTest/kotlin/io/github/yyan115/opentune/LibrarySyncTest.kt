@@ -420,6 +420,8 @@ class LibrarySyncTest {
         fake.refuse = "favorites/tracks" to 503
         screen.runOnIdle { model.sync() }
         screen.waitUntil(30_000) { model.state.value.library.error != null }
+        // Home asks for its pages again when the network comes back, whatever the library does.
+        fake.logs = { !it.startsWith("pages/") }
         val mark = fake.log.size
         repeat(3) { lookForChanges() }
         assertEquals(

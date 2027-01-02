@@ -246,16 +246,19 @@ class DownloadRunTest {
     }
 
     @Test fun theSwitchForMobileDataLeavesTheSongThatRunsAloneAndCountsForTheNext() {
-        tidal.slow = "seg2" to 700
+        tidal.hold = "seg2"
         app.downloads.add(songs.take(2))
         until("the first song runs") { PartialDownload.progress(app, songs[0].id) > 0 }
         assertEquals(NetworkType.CONNECTED, rules().single())
         app.settings.update { it.copy(downloadOnWifi = true) }
+        // The first song goes on now, and the second one waits at its first request, so the job of
+        // the new rule stays until the test has seen it.
+        tidal.hold = "${songs[1].id}/playbackinfo"
         until("the rule of the job is Wi-Fi") { rules() == listOf(NetworkType.UNMETERED) }
         assertTrue("The song that ran was finished first", saved(songs[0]))
         assertEquals("The first song was asked for once", 1, asked().count { it == songs[0].id })
         app.settings.update { it.copy(downloadOnWifi = false) }
-        tidal.slow = null
+        tidal.hold = null
         until("the second song is saved") { saved(songs[1]) }
     }
     private fun rules() = manager.getWorkInfosForUniqueWork(Downloads.WORK).get().filter {

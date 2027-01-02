@@ -2,7 +2,6 @@ package io.github.yyan115.opentune
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -13,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Downloads
@@ -105,11 +105,11 @@ class DownloadOutageTest {
         screen.waitUntil(10_000) {
             runCatching { screen.onNodeWithTag("download-queue").assertIsDisplayed() }.isSuccess
         }
+        // Both counts in one look, so that the page does not change between them.
         screen.waitUntil(10_000) {
-            screen.onAllNodesWithText(reason).fetchSemanticsNodes().isNotEmpty()
+            screen.onAllNodesWithText(reason).fetchSemanticsNodes().size == 1 &&
+                screen.onAllNodes(hasText("Queued")).fetchSemanticsNodes().size == songs.size - 1
         }
-        screen.onAllNodesWithText(reason).assertCountEquals(1)
-        screen.onAllNodes(hasText("Queued")).assertCountEquals(songs.size - 1)
     }
 
     private fun assertEverySongArrives() {
@@ -153,12 +153,22 @@ class DownloadOutageTest {
         assertTrue("The screen is built again", AppThreads.awaitFree())
         assertEquals("After a turn of the phone", waiting, job())
         screen.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        // The job has just gone into a wait, so that it does not start by itself while the app is
+        // opened, and only the opening ends the wait.
+        screen.waitUntil(60_000) { waitsForAWhile() }
         screen.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         screen.waitUntil(10_000) { job() != waiting }
         tidal.refuse = null
         assertEverySongArrives()
     }
 
-    private fun job() = WorkManager.getInstance(app).getWorkInfosForUniqueWork(Downloads.WORK)
-        .get().singleOrNull { !it.state.isFinished }?.id
+    private fun job() = unfinished()?.id
+
+    private fun unfinished() = WorkManager.getInstance(app)
+        .getWorkInfosForUniqueWork(Downloads.WORK).get().singleOrNull { !it.state.isFinished }
+
+    private fun waitsForAWhile() = unfinished()?.let {
+        it.state == WorkInfo.State.ENQUEUED &&
+            it.nextScheduleTimeMillis - System.currentTimeMillis() >= 5_000
+    } == true
 }

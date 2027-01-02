@@ -116,9 +116,10 @@ class DownloadConnectionTest {
     // Fixes: Interrupted downloads starting over from the beginning
     @Test fun theNextTryGoesOnWithTheSegmentsThatArrivedAndKeepsThePercentage() = runBlocking {
         tidal.breaks["seg2.m4s"] = 1
-        app.downloads.waitScale = 0.2
+        // The wait before the next try lasts until the test ends it.
+        app.downloads.waitScale = 100.0
         val job = async(Dispatchers.Default) { run() }
-        // The song waits for two seconds now, and the queue shows how far it came.
+        // The song waits for its next try now, and the queue shows how far it came.
         withTimeout(20_000) {
             while (PartialDownload.progress(app, track.id) == 0 ||
                 app.downloads.transfer.value != null
@@ -131,6 +132,8 @@ class DownloadConnectionTest {
             app.library.get(track.id)?.localUri
         )
         assertTrue("The song keeps its place in the queue", app.downloads.list.waits(track.id))
+        app.downloads.waitScale = 0.0
+        app.downloads.nudge()
         job.await()
         assertTrue("The second try succeeds", saved)
         assertEquals(

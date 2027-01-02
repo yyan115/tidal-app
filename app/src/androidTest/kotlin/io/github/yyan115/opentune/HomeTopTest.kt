@@ -11,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.PageRoute
 import io.github.yyan115.opentune.ui.PagesViewModel
 import org.junit.Rule
@@ -42,10 +43,11 @@ class HomeTopTest {
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
 
-    // The page of the listener takes a while, so that Home shows the other parts before it comes.
+    // The page of the listener comes when a test lets it, so that Home shows the other parts before
+    // it comes.
     private val tidal = FakeTidal().apply {
         pages = { path, _ -> mapOf("pages/for_you" to forYou, "pages/home" to general)[path] }
-        slow = "pages/for_you" to 4_000L
+        hold = "pages/for_you"
     }
 
     private val opened = TestRule { base, description ->
@@ -76,6 +78,10 @@ class HomeTopTest {
         EmptyPlayer()
     ).around(LibraryCleanup()).around(tidal).around(opened).around(screen)
     private val pages get() = ViewModelProvider(screen.activity)[PagesViewModel::class.java]
+    private val model get() = ViewModelProvider(screen.activity)[MainViewModel::class.java]
+
+    private fun listenersPageArrived() = tidal.waiting.get() == 0 &&
+        pages.state.value[PageRoute.ForYou.key]?.let { it.page != null && !it.loading } == true
 
     @Test fun homeOpensAtTheCardOfTheLastTrack() {
         // The rows from the cache show, and TIDAL has not answered yet.
@@ -85,11 +91,10 @@ class HomeTopTest {
         screen.waitForIdle()
         // The played tracks are read after the rows show.
         app.library.played(Track("8800801", "Last Song", "Last Artist", durationMs = 180_000))
-        screen.waitUntil(30_000) { tidal.waiting.get() == 0 }
+        screen.waitUntil(20_000) { model.state.value.recent.any { it.id == "8800801" } }
+        tidal.hold = null
+        screen.waitUntil(30_000) { listenersPageArrived() }
         screen.waitForIdle()
-        assertTrueWithin("The card of the last track is in view") {
-            screen.onAllNodesWithTag("continue-cover").fetchSemanticsNodes().isNotEmpty()
-        }
         screen.onNodeWithTag("continue-cover").assertIsDisplayed()
     }
 
@@ -99,21 +104,9 @@ class HomeTopTest {
             pages.state.value[PageRoute.Home.key]?.page != null && tidal.waiting.get() > 0
         }
         screen.waitForIdle()
-        screen.waitUntil(30_000) { pages.state.value[PageRoute.ForYou.key]?.page != null }
+        tidal.hold = null
+        screen.waitUntil(30_000) { listenersPageArrived() }
         screen.waitForIdle()
-        assertTrueWithin("The first row of the listener is in view") {
-            screen.onAllNodesWithText("Personal mix 1 1").fetchSemanticsNodes().isNotEmpty()
-        }
         screen.onNodeWithText("Personal mix 1 1").assertIsDisplayed()
-    }
-
-    private fun assertTrueWithin(message: String, check: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5_000
-        while (!check()) {
-            if (System.currentTimeMillis() > end) {
-                throw AssertionError(message)
-            }
-            Thread.sleep(100)
-        }
     }
 }
