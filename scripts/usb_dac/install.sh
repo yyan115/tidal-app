@@ -62,11 +62,13 @@ fi
 
 # The DAC is unplugged while the sound service starts again with the names that it knows now.
 restart="$(adb shell date +%s.%N | tr -d '\r')"
-adb shell sh << END
-pkill software_dac
+adb shell sh -e << END
+pkill software_dac || true
 for list in /vendor/lib64/android.hardware.audio.common@7.1-enums.so /system/lib64/libaudiohal@7.1.so; do
-  if grep -q " \$list " /proc/mounts; then umount \$list; fi
-  if [ $answer = plays ]; then mount --bind /mnt/usb-dac/names/\${list##*/} \$list; fi
+  laid=\$(grep -c " \$list " /proc/mounts || true)
+  # The sound service still holds the list, so the list goes away for good only with the restart below.
+  if [ $answer = refuses ] && [ \$laid != 0 ]; then umount -l \$list; fi
+  if [ $answer = plays ] && [ \$laid = 0 ]; then mount --bind /mnt/usb-dac/names/\${list##*/} \$list; fi
 done
 setprop ctl.restart vendor.audio-hal
 setprop ctl.restart audioserver

@@ -71,8 +71,8 @@ class Install(Run):
     def test_android_knows_the_name_of_bit_perfect_output_only_when_the_dac_plays(self):
         for answer in ("plays", "refuses"):
             _, calls = self.install(answer)
-            self.assertIn(f"if [ {answer} = plays ]; then mount --bind", calls)
-            self.assertLess(calls.index("umount"), calls.index("mount --bind"))
+            self.assertIn(f"if [ {answer} = plays ] && [ $laid = 0 ]; then mount --bind", calls)
+            self.assertIn(f"if [ {answer} = refuses ] && [ $laid != 0 ]; then umount -l", calls)
 
     def test_a_dac_that_android_does_not_take_fails(self):
         done, _ = self.install("plays", DAC="")
