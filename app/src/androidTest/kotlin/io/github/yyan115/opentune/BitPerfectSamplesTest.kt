@@ -2,7 +2,6 @@ package io.github.yyan115.opentune
 
 import android.content.ComponentName
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.AudioAttributes
@@ -12,6 +11,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,6 +37,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 34)
 class BitPerfectSamplesTest {
     /** A song of two channels whose samples follow a rule. [bits] is 16, 24 or 32. */
     private class Song(val bits: Int, val rate: Int, val frames: Int, private val seed: Int) {
@@ -88,7 +88,6 @@ class BitPerfectSamplesTest {
     private val songs = mutableListOf<Song>()
 
     @Before fun prepare() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
         app.audioOutputs = { output -> RecordedOutput(output).also { recordings += it } }
         compose.runOnIdle {
             model.clearQueue()

@@ -1,12 +1,12 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.label
@@ -19,7 +19,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -33,6 +32,7 @@ import org.junit.runner.RunWith
  */
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
+@SdkSuppress(minSdkVersion = 34)
 class BitPerfectMovedSoundTest {
     private val dac = MadeUpDac(48_000 to 16).apply { elsewhere = true }
 
@@ -69,7 +69,6 @@ class BitPerfectMovedSoundTest {
     private var startedAt = 0L
 
     @Before fun prepare() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
         startedAt = System.currentTimeMillis()
         compose.runOnIdle {
             app.outputStopped.value = null

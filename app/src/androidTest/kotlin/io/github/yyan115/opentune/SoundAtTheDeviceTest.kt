@@ -1,12 +1,12 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
-import android.os.Build
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
@@ -19,7 +19,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -231,8 +230,9 @@ class SoundAtTheDeviceTest {
         return outputs
     }
 
-    @Test fun everySampleOf16BitFlacFilesReachesABitPerfectDevice() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+    @SdkSuppress(minSdkVersion = 34)
+    @Test
+    fun everySampleOf16BitFlacFilesReachesABitPerfectDevice() {
         val rates = listOf(44_100, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
         assertSound(
             rates.map { file(16, it) },
@@ -248,8 +248,9 @@ class SoundAtTheDeviceTest {
         )
     }
 
-    @Test fun everySampleOf24BitFlacFilesReachesABitPerfectDevice() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+    @SdkSuppress(minSdkVersion = 34)
+    @Test
+    fun everySampleOf24BitFlacFilesReachesABitPerfectDevice() {
         val rates = listOf(48_000, 44_100, 88_200, 96_000, 176_400, 192_000)
         assertSound(
             listOf(encoded()) + rates.map { file(24, it) },
@@ -265,8 +266,9 @@ class SoundAtTheDeviceTest {
         )
     }
 
-    @Test fun everySampleOfAStreamReachesABitPerfectDevice() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+    @SdkSuppress(minSdkVersion = 34)
+    @Test
+    fun everySampleOfAStreamReachesABitPerfectDevice() {
         val rates = listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000)
         assertSound(
             listOf(stream(16, 44_100), stream(16, 44_100)) + rates.map { stream(24, it) },
@@ -284,8 +286,9 @@ class SoundAtTheDeviceTest {
     }
 
     /** A seek opens a new output, and the decoder starts again inside the song. */
-    @Test fun aStreamGoesOnWithItsOwnSamplesAfterASeek() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+    @SdkSuppress(minSdkVersion = 34)
+    @Test
+    fun aStreamGoesOnWithItsOwnSamplesAfterASeek() {
         // Long enough that it still plays when it has passed the place of the seek.
         val song = stream(24, 96_000, seconds = 5)
         play(listOf(song), bitPerfect = true) {

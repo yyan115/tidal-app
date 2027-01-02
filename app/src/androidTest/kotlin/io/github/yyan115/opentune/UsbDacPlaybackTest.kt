@@ -34,7 +34,9 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
+import org.junit.runners.model.Statement
 
 /**
  * The calls of Android 14 that the test makes. They stand apart from the test class, so that the
@@ -78,6 +80,20 @@ private object MixerProbe {
 @SdkSuppress(minSdkVersion = 34)
 @RunWith(AndroidJUnit4::class)
 class UsbDacPlaybackTest {
+    /** Asked before the other rules, so that a run without the argument starts no app. */
+    @get:Rule(order = -5)
+    val argument = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                assumeTrue(
+                    "The run does not say how its USB DAC answers",
+                    expected == "plays" || expected == "refuses"
+                )
+                base.evaluate()
+            }
+        }
+    }
+
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
 
@@ -142,10 +158,6 @@ class UsbDacPlaybackTest {
     private fun logged(text: String) = entries().count { it.text.contains(text) }
 
     @Before fun setUp() {
-        assumeTrue(
-            "The run does not say how its USB DAC answers",
-            expected == "plays" || expected == "refuses"
-        )
         app = compose.activity.application as OpenTuneApp
         model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
         startedAt = System.currentTimeMillis()

@@ -97,8 +97,9 @@ class PlaybackSoakLiveTest {
         for (query in candidates) {
             compose.runOnIdle { model.search(query) }
             val deadline = System.currentTimeMillis() + 20_000
+            // The results on the screen can still be those of the name before.
             while (System.currentTimeMillis() < deadline &&
-                model.state.value.search.tracks.isEmpty()
+                model.state.value.run { search.query != query || searching }
             ) {
                 Thread.sleep(300)
             }

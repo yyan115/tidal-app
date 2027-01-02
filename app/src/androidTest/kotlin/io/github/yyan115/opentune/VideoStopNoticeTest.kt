@@ -1,6 +1,5 @@
 package io.github.yyan115.opentune
 
-import android.os.Build
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -9,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.data.Fault
@@ -17,7 +17,6 @@ import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,8 +81,9 @@ class VideoStopNoticeTest {
     private fun video() = compose.onAllNodes(hasTestTag("video-player")).fetchSemanticsNodes()
 
     // Fixes: Music videos not sent through Bit-perfect USB output
-    @Test fun aVideoThatTheDeviceHasNoFormatForStopsWithTheNotice() {
-        assumeTrue("Bit-perfect output needs Android 14", Build.VERSION.SDK_INT >= 34)
+    @SdkSuppress(minSdkVersion = 34)
+    @Test
+    fun aVideoThatTheDeviceHasNoFormatForStopsWithTheNotice() {
         val since = System.currentTimeMillis()
         tidal.video = server.serve(SongFiles.wav(16, 44_100, 44_100 * 4) { it })
         open(bitPerfect = true)

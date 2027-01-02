@@ -28,6 +28,27 @@ class DeviceTestSoundRulesTest {
     }
 
     /**
+     * A test that leaves itself out by a check of the version passes its run and proves nothing.
+     * With the version in an annotation, the checks that run tests choose a phone that runs it.
+     */
+    @Test fun aTestSaysInAnAnnotationWhichVersionOfAndroidItNeeds() {
+        // These files still check the version while they run. No other file may join them.
+        val before = setOf(
+            "AccessibilityKnownFindingsTest.kt",
+            "CutControlsTest.kt",
+            "QuickReturnTest.kt",
+            "ScreenEndTest.kt",
+            "ScreenTourTest.kt",
+            "VideoBitPerfectTest.kt"
+        )
+        val checking = tests.filterValues { code ->
+            SourceText.find(code, "assumeTrue|assumeFalse|assumeThat").any { "SDK_INT" in it.text }
+        }
+        assertTrue("No test checks a version", checking.isNotEmpty())
+        assertEquals(emptyList<String>(), checking.keys.filterNot { it in before })
+    }
+
+    /**
      * A tap on the seek bar at the place of the player moves nothing and opens no output, so a
      * test that looks at the outputs taps only through the function that waits for another place.
      */
