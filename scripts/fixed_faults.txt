@@ -3,6 +3,8 @@
 
 ## [Unreleased]
 
+## [0.8.6] - 2027-01-03
+
 0 minutes shown for a moment on a running sleep timer	Play queue, player, shuffle, autoplay and sleep timer going wrong
 24-bit output staying off for good on a phone that failed its check once	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
 24-bit output switched off by a damaged or unreadable FLAC file	24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
