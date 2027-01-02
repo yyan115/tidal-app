@@ -71,6 +71,7 @@ class DownloadedAacSeekTest {
             durationMs = 9_000
         )
         app.library.save(song)
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.settings {
                 it.copy(theme = "dark", welcomeDone = true, offline = true, visualizer = false)
@@ -89,7 +90,7 @@ class DownloadedAacSeekTest {
         val before = moves
         move()
         val reached = runCatching {
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 compose.runOnIdle { moves > before && held.playbackState == Player.STATE_READY }
             }
         }.isSuccess

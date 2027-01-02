@@ -75,7 +75,8 @@ class AnotherAccountTest {
         }
         // The app loads the library by itself when the screen starts, before the lists are filled.
         screen.waitUntil(30_000) {
-            fake.log.any { "favorites/artists" in it } && !model.state.value.syncing
+            fake.log.any { "favorites/artists" in it } && !model.state.value.syncing &&
+                model.state.value.playback.known
         }
         screen.runOnIdle { model.sync() }
         waitForTheLibrary(accounts[0])

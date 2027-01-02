@@ -146,14 +146,14 @@ class LiveServiceTest {
         try {
             compose.runOnIdle { model.settings { it.copy(offline = true) } }
             app.library.setFavorite(track, wasSaved)
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 model.state.value.favorites.any { it.id == track.id } == wasSaved
             }
             compose.runOnIdle { model.favorite(track) }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 app.library.pendingFavorites(accountId)[track.id] == !wasSaved
             }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 model.state.value.favorites.any { it.id == track.id } == !wasSaved
             }
             compose.runOnIdle { model.settings { it.copy(offline = false) } }
@@ -216,6 +216,7 @@ class LiveServiceTest {
         val query = InstrumentationRegistry.getArguments().getString("liveQuery")
             ?: "Norah Jones Don't Know Why"
         val track = app.tidal.search(query).tracks.first()
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.clearQueue()
             model.settings {
@@ -249,7 +250,7 @@ class LiveServiceTest {
             model.signOut()
             model.settings { it.copy(offline = true) }
         }
-        compose.waitUntil(5_000) { model.state.value.playback.queue.isEmpty() }
+        compose.waitUntilWhileThePhoneRuns(5_000) { model.state.value.playback.queue.isEmpty() }
         app.sources.clearStreamingCache()
         assertFalse(app.tidal.signedIn)
         // The queue metadata predates the download; resolution must still find the saved copy.
@@ -259,7 +260,10 @@ class LiveServiceTest {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
-        compose.waitUntil(5_000) { outputs.opened > streamed && outputs.playedMs() > 500 }
+        compose.waitUntilWhileThePhoneRuns(5_000) {
+            outputs.opened > streamed &&
+                outputs.playedMs() > 500
+        }
         val nearEnd = model.state.value.playback.duration - 20_000
         // A seek opens a new output.
         val beforeTheSeek = outputs.opened

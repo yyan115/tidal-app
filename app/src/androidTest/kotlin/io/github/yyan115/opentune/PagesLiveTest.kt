@@ -99,6 +99,7 @@ class PagesLiveTest {
         compose.runOnIdle { model.search("Norah Jones Don't Know Why") }
         compose.waitUntil(30_000) { model.state.value.search.tracks.isNotEmpty() }
         val track = model.state.value.search.tracks.first { it.title.startsWith("Don't Know Why") }
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(30_000) { model.state.value.playback.track != null }
 
@@ -303,6 +304,7 @@ class PagesLiveTest {
         assertTrue(tracks.isNotEmpty())
         settle()
         LiveAccount.screenshot("mix-page")
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.playTrackRadio(tracks.first()) }
         compose.waitUntil(30_000) { model.state.value.playback.queue.size > 10 }
         compose.runOnIdle { model.togglePlay() }

@@ -72,9 +72,9 @@ class MixScrollbarTest {
     // Fixes: Scrollbar missing on mixes and artist radios opened from Home
     @Test fun aRadioOfEightyThreeSongsHasAScrollbarThatMovesItAndNamesThePlaceOfASong() {
         open(83)
-        compose.waitUntil(5_000) { exists("fast-scroll") }
+        compose.waitUntilWhileThePhoneRuns(5_000) { exists("fast-scroll") }
         compose.onNodeWithTag("page-list").performTouchInput { swipeUp() }
-        compose.waitUntil(5_000) { exists("fast-scroll-thumb") }
+        compose.waitUntilWhileThePhoneRuns(5_000) { exists("fast-scroll-thumb") }
         compose.onNodeWithTag("page-list").performScrollToIndex(0)
         val height = compose.onNodeWithTag("fast-scroll").fetchSemanticsNode().size.height.toFloat()
         compose.onNodeWithTag("fast-scroll-thumb").performTouchInput {
@@ -118,11 +118,11 @@ class MixScrollbarTest {
 
     @Test fun aScreenReaderMovesTheRadioThroughTheSlider() {
         open(83)
-        compose.waitUntil(5_000) { exists("fast-scroll") }
+        compose.waitUntilWhileThePhoneRuns(5_000) { exists("fast-scroll") }
         compose.onNodeWithTag("fast-scroll").performSemanticsAction(SemanticsActions.SetProgress) {
             val _ = it(1f)
         }
-        compose.waitUntil(5_000) { shown("Radio song 83") }
+        compose.waitUntilWhileThePhoneRuns(5_000) { shown("Radio song 83") }
     }
 
     @Test fun aShortMixHasNoScrollbar() {

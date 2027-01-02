@@ -77,6 +77,7 @@ class OwnSongsWayTest {
         screen = ActivityScenario.launch(MainActivity::class.java).also { scenario ->
             scenario.onActivity { model = ViewModelProvider(it)[MainViewModel::class.java] }
         }
+        awaitThePlayer(model)
     }
 
     private fun tree(path: String): Uri = DocumentsContract.buildTreeDocumentUri(

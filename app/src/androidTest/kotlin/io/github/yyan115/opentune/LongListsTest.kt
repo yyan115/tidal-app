@@ -150,6 +150,7 @@ class LongListsTest(private val size: Int) {
         compose.runOnIdle {
             model.settings { it.copy(welcomeDone = true, setupPending = false, offline = false) }
         }
+        compose.awaitThePlayer(model)
         started = System.currentTimeMillis()
         before = held()
         most = before

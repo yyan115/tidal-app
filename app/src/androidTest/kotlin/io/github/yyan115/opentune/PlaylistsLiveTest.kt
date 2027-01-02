@@ -76,6 +76,7 @@ class PlaylistsLiveTest {
         compose.runOnIdle { model.search("Norah Jones") }
         compose.waitUntil(30_000) { model.state.value.search.tracks.size >= 8 }
         val tracks: List<Track> = model.state.value.search.tracks.distinctBy(Track::id).take(10)
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(tracks, 0, "check") }
         compose.waitUntil(30_000) {
             model.state.value.playback.queue.size == tracks.size &&

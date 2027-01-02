@@ -165,10 +165,15 @@ class DownloadRunTest {
         val receiver = SlowBroadcast(app, slow)
         receiver.send()
         try {
+            val stood = PhoneClock.phone.stoodStill()
+            val from = System.currentTimeMillis()
             DownloadCancelReceiver.intent(app, songs[0]).send()
-            until("the song left the queue behind the slow broadcast", seconds = 6) {
-                !list.waits(songs[0].id)
-            }
+            until("the song left the queue behind the slow broadcast") { !list.waits(songs[0].id) }
+            // A cancel that waits for the broadcast comes after the receiver has returned.
+            assertFalse("The cancel waited for the slow broadcast", receiver.returned)
+            // The time in which the phone stood still is none of the cancel's.
+            val took = System.currentTimeMillis() - from - (PhoneClock.phone.stoodStill() - stood)
+            assertTrue("The cancel took $took ms", took <= 6_000)
         } finally {
             tidal.hold = null
             // The slow receiver has returned before the next test, which may wait for a broadcast.

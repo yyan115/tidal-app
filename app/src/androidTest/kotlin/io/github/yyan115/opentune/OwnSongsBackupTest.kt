@@ -59,6 +59,7 @@ class OwnSongsBackupTest {
         screen.runOnIdle {
             model.settings { it.copy(welcomeDone = true, setupPending = false, offline = true) }
         }
+        screen.awaitThePlayer(model)
     }
 
     @After fun removeTheFiles() {
