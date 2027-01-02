@@ -173,7 +173,13 @@ private fun PlainLyrics(lyrics: Lyrics) {
                 rememberScrollState()
             ).padding(horizontal = 12.dp, vertical = 8.dp)
         ) {
-            Text(lyrics.plain, style = MaterialTheme.typography.bodyLarge, lineHeight = 28.sp)
+            // On a mirrored screen the theme sets every text to the right.
+            Text(
+                lyrics.plain,
+                textAlign = if (lyrics.rightToLeft) TextAlign.Right else TextAlign.Left,
+                style = MaterialTheme.typography.bodyLarge,
+                lineHeight = 28.sp
+            )
             Attribution(lyrics)
         }
     }
