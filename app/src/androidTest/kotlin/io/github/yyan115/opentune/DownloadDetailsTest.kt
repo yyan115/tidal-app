@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.ui.FileFacts
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.SourceDetailsSheet
 import kotlinx.coroutines.runBlocking
@@ -98,10 +99,16 @@ class DownloadDetailsTest {
             localUri = "opentune-offline://2300002",
             quality = "FLAC"
         )
-        compose.setContent { OpenTuneTheme("dark") { SourceDetailsSheet("FLAC", track, null) { } } }
+        // The facts that a file could give are there, and the sheet shows none of them.
+        val facts = FileFacts("Music › OpenTune", "Old.flac", null, 5L, "primary")
+        compose.setContent {
+            OpenTuneTheme("dark") { SourceDetailsSheet("FLAC", track, null, facts = facts) { } }
+        }
         compose.waitForIdle()
+        assertEquals("Downloaded", textOf("source-origin"))
         compose.onAllNodesWithTag("source-location").assertCountEquals(0)
         compose.onAllNodesWithTag("source-file").assertCountEquals(0)
+        compose.onAllNodesWithTag("source-size").assertCountEquals(0)
     }
 
     @Test fun aTrackThatIsNotOnTheDeviceHasNoFileRows() {

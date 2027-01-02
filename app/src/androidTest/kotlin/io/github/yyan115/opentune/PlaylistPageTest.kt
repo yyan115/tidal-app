@@ -133,10 +133,21 @@ class PlaylistPageTest {
             tidal.log.drop(mark).any { it.startsWith("GET playlists/list-1/items") }
         }
         // Song 1 was in the playlist before, so the sheet does not offer it while the page loads.
-        val first = hasContentDescription(text(R.string.playlist_add_song, "Song 1"))
-        assertEquals(0, screen.onAllNodes(first).fetchSemanticsNodes().size)
+        assertBothAreMarked()
         tidal.slow = null
         awaitTheReload("POST playlists/list-1/items")
+        screen.waitUntil(30_000) { model.state.value.opened.release?.loading == false }
+        assertBothAreMarked()
+    }
+
+    /** Song 1 and Song 41 stand as songs of the playlist, and neither can be added. */
+    private fun assertBothAreMarked() {
+        listOf("Song 1", "Song 41").forEach {
+            val add = hasContentDescription(text(R.string.playlist_add_song, it))
+            assertEquals(0, screen.onAllNodes(add).fetchSemanticsNodes().size)
+            val mark = hasContentDescription(text(R.string.playlist_song_added, it))
+            assertEquals(1, screen.onAllNodes(mark).fetchSemanticsNodes().size)
+        }
     }
 
     // Fixes: Playlist opened in offline mode staying short after offline mode is off
