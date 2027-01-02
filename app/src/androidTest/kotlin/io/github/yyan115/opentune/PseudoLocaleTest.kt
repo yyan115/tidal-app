@@ -7,7 +7,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.LocaleList
-import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.annotation.StringRes
 import androidx.compose.ui.semantics.SemanticsNode
@@ -215,6 +214,7 @@ class PseudoLocaleTest {
             sweep("On device ${s(filter)}")
         }
 
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(track)) }
         await("playback to start", 30_000) {
             model.state.value.playback.playing || model.state.value.playback.error != null
@@ -268,6 +268,10 @@ class PseudoLocaleTest {
             // English, so they are only checked for opening.
             if (row != R.string.settings_licenses) sweep(name)
             if (row == R.string.settings_licenses) {
+                // The list is read beside the main thread, with a spinner until it is there.
+                await("the licence list") {
+                    compose.onAllNodesWithTag("licences-list").fetchSemanticsNodes().isNotEmpty()
+                }
                 compose.onAllNodes(
                     hasText(s(R.string.brand_name)) and hasClickAction()
                 ).onFirst().performClick()
@@ -451,20 +455,19 @@ class PseudoLocaleTest {
     }
 
     /**
-     * Closes windows with the back key until [base] windows remain. Back only reaches a window that
-     * has the focus, which a slow device gives late, so the key is sent again until the window is
-     * gone.
+     * Closes windows with the back key until [base] windows remain. Each key waits until the top
+     * window has the focus. A keyboard takes the first Back of a dialog with a field, so the key is
+     * sent again while the window stays.
      */
     private fun closeWindow(base: Int) {
         repeat(5) {
-            InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
-            compose.waitForIdle()
-            val deadline = System.currentTimeMillis() + 2_000
-            while (windows() > base && System.currentTimeMillis() < deadline) {
-                Thread.sleep(100)
-                compose.waitForIdle()
+            val window = KeyToTheWindow.backFromTheTopWindow(Back.Key)
+            val closed = runCatching {
+                compose.waitUntilWhileThePhoneRuns(2_000) {
+                    !window.isAttachedToWindow && windows() <= base
+                }
             }
-            if (windows() <= base) return
+            if (closed.isSuccess) return
         }
         throw AssertionError("The window did not close")
     }

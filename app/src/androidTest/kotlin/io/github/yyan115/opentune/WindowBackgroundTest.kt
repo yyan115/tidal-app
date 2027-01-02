@@ -30,10 +30,7 @@ class WindowBackgroundTest {
         compose.runOnIdle { model.settings { it.copy(welcomeDone = true) } }
         for (theme in appThemes) {
             compose.runOnIdle { model.settings { it.copy(theme = theme.id) } }
-            compose.waitUntil(5_000) {
-                (compose.activity.window.decorView.background as? ColorDrawable)?.color ==
-                    theme.scheme.background.toArgb()
-            }
+            compose.waitForIdle()
             assertEquals(
                 "The window in ${theme.id}",
                 theme.scheme.background.toArgb(),

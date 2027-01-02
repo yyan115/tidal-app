@@ -2,7 +2,6 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import android.os.Build
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -109,23 +108,8 @@ class BottomStripSheetsTest {
         }
     }
 
-    /**
-     * Back, once the window of the sheet with [tag] has the focus, so that the key reaches it and
-     * not a window that is closing above it. A sheet can leave nothing outside it to tap.
-     */
-    private fun back(tag: String) {
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().any {
-                (it.root as ViewRootForTest).view.hasWindowFocus()
-            }
-        }
-        InstrumentationRegistry.getInstrumentation().uiAutomation.performGlobalAction(
-            android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK
-        )
-    }
-
     private fun clickText(text: String) {
-        compose.waitUntil(8_000) {
+        compose.waitUntilWhileThePhoneRuns(8_000) {
             compose.onAllNodes(
                 hasText(text) and hasClickAction()
             ).fetchSemanticsNodes().isNotEmpty()
@@ -153,6 +137,7 @@ class BottomStripSheetsTest {
 
     private fun noBandIn(theme: String) {
         useTheme(theme)
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(tracks, 0, "Strip list") }
         compose.waitUntil(15_000) {
             model.state.value.playback.queue.size == 4 && model.state.value.playback.playing
@@ -166,41 +151,41 @@ class BottomStripSheetsTest {
         }
         check("small player on the page")
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithTag("player-cover").fetchSemanticsNodes().isNotEmpty()
         }
         check("full player")
         // The queue sheet.
         clickText("Queue · 4")
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isNotEmpty()
         }
         check("queue sheet")
         compose.onNode(hasText("Clear") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithText("Clear the queue?").fetchSemanticsNodes().isNotEmpty()
         }
         check("clear the queue pop-up")
         compose.onNodeWithText("Cancel").performClick()
-        back("queue-list")
-        compose.waitUntil(5_000) {
+        KeyToTheWindow.backFrom(compose, "queue-list")
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithTag("queue-list").fetchSemanticsNodes().isEmpty()
         }
         // The menu of the track.
         compose.onNodeWithContentDescription("Track options").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isNotEmpty()
         }
         check("track menu")
         clickText("Stop playback")
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithText("Stop playback?").fetchSemanticsNodes().isNotEmpty()
         }
         check("stop playback pop-up")
         compose.onNodeWithText("Cancel").performClick()
         // The audio details and the timer.
         compose.onNodeWithContentDescription("Audio details").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithText("Audio details").fetchSemanticsNodes().size > 1 ||
                 compose.onAllNodesWithTag(
                     "source-origin",
@@ -208,8 +193,8 @@ class BottomStripSheetsTest {
                 ).fetchSemanticsNodes().isNotEmpty()
         }
         check("audio details sheet")
-        back("source-origin")
-        compose.waitUntil(5_000) {
+        KeyToTheWindow.backFrom(compose, "source-origin")
+        compose.waitUntilWhileThePhoneRuns(5_000) {
             compose.onAllNodesWithTag(
                 "source-origin",
                 useUnmergedTree = true

@@ -89,7 +89,7 @@ class AllowAiContentSettingTest {
         show(signedIn = true)
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Allow AI content"))
         compose.onNode(hasText("Allow AI content") and hasClickAction()).performClick()
-        compose.waitUntil(5_000) { !app.settings.state.value.allowAiContent }
+        compose.waitUntilWhileThePhoneRuns(5_000) { !app.settings.state.value.allowAiContent }
         assertFalse(app.settings.state.value.allowAiContent)
     }
 
