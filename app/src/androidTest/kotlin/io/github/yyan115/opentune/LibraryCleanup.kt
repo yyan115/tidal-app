@@ -5,7 +5,10 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.DatabaseUtils.cursorRowToContentValues
 import android.database.sqlite.SQLiteDatabase
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import androidx.media3.common.util.UnstableApi
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkInfo
@@ -17,7 +20,9 @@ import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
+import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.job
 import org.junit.rules.ExternalResource
@@ -156,8 +161,7 @@ class LibraryCleanup(
     /** The unfinished jobs of the app, the parts of songs that it keeps and its files of songs. */
     private fun downloads(): Set<String> = buildSet {
         val unfinished = WorkInfo.State.entries.filterNot { it.isFinished }
-        WorkManager.getInstance(app).getWorkInfos(WorkQuery.fromStates(unfinished))
-            .get(ANSWER_SECONDS, TimeUnit.SECONDS)
+        answered(WorkManager.getInstance(app).getWorkInfos(WorkQuery.fromStates(unfinished)))
             .forEach { add("the job ${it.id} with the tags ${it.tags}, ${it.state}") }
         PartialDownload.kept(app).forEach { add("the progress of the song $it") }
         File(app.filesDir, "downloads").listFiles().orEmpty().forEach { add("the part ${it.name}") }
@@ -168,6 +172,32 @@ class LibraryCleanup(
             arrayOf(app.packageName),
             null
         )?.use { while (it.moveToNext()) add("the file ${it.getString(1)} (${it.getString(0)})") }
+    }
+
+    /**
+     * The answer of WorkManager, which does its tasks one after the other. While the answer is
+     * late, the stacks of its threads and of the main thread say what holds it, in the log and in
+     * the failure.
+     */
+    private fun <T> answered(asked: Future<T>): T {
+        val begun = SystemClock.uptimeMillis()
+        while (true) {
+            try {
+                return asked.get(LOOK_SECONDS, TimeUnit.SECONDS)
+            } catch (late: TimeoutException) {
+                val waited = (SystemClock.uptimeMillis() - begun) / 1_000
+                val held = "WorkManager gave no answer in $waited s\n" + stacksThatCanHoldIt()
+                Log.w("LibraryCleanup", held)
+                if (waited >= ANSWER_SECONDS) throw AssertionError(held, late)
+            }
+        }
+    }
+
+    private fun stacksThatCanHoldIt() = Thread.getAllStackTraces().entries.filter { (thread, _) ->
+        thread == Looper.getMainLooper().thread || "WM" in thread.name ||
+            "androidx.work" in thread.name
+    }.joinToString("\n") { (thread, stack) ->
+        "${thread.name} ${thread.state}\n" + stack.take(24).joinToString("\n") { "    at $it" }
     }
 
     private fun tablesOf(database: SQLiteDatabase): List<String> = database.rawQuery(
@@ -187,6 +217,9 @@ class LibraryCleanup(
 
         /** A rule has no time limit of its own, and one that waits for ever stops the whole run. */
         const val ANSWER_SECONDS = 20L
+
+        /** How often a late answer of WorkManager is looked into. */
+        const val LOOK_SECONDS = 2L
 
         /** Each rule has copies of its own, so that a test of the rule can run another one. */
         val numbers = AtomicInteger()
