@@ -97,8 +97,11 @@ fun PageScreen(
     val entries by pages.state.collectAsStateWithLifecycle()
     // A page that did not load is asked for again when the connection returns.
     val network = LocalNetworkEpoch.current
+    // A screen remembers this while it is on the stack, see KeptScreens.
+    var shown by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(route.key, state.signedIn, state.settings.offline, network) {
-        pages.load(route)
+        pages.load(route, opened = !shown)
+        shown = true
     }
     PageScreenContent(route, entries[route.key] ?: PageUi(), state, vm, pages, onMenu)
 }

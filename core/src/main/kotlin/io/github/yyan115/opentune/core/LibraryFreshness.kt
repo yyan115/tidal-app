@@ -27,10 +27,11 @@ object LibraryFreshness {
 
     /**
      * True when the app may look for changes. [failedAt] is the time of the last failed load of the
-     * library, or null when the last load worked.
+     * library, or null when the last load worked. The library is not [whole] while a list of it
+     * never came, and then the app does not wait longer than between two looks.
      */
-    fun mayLook(failedAt: Long?, now: Long): Boolean =
-        failedAt == null || now - failedAt >= RETRY_AFTER_FAILURE_MS
+    fun mayLook(failedAt: Long?, now: Long, whole: Boolean = true): Boolean = failedAt == null ||
+        now - failedAt >= if (whole) RETRY_AFTER_FAILURE_MS else PROBE_INTERVAL_MS
 
     /**
      * The list that a request of the app changes, or null when the request changes no list that is

@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsActions
@@ -20,6 +21,7 @@ import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.LibraryScreen
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import io.github.yyan115.opentune.ui.PageRoute
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import okhttp3.mockwebserver.MockResponse
@@ -31,6 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -67,6 +70,33 @@ class ControlStatesTest {
     private fun enabled(label: String): Boolean {
         val node = compose.onNodeWithText(label).fetchSemanticsNode()
         return androidx.compose.ui.semantics.SemanticsProperties.Disabled !in node.config
+    }
+
+    @Test fun followCanBeTappedSoonAfterTheFirstLoadOfAListFailed() {
+        stage.artists += 6
+        artistPage("pages/artist", "")
+        val failed = java.util.concurrent.atomic.AtomicBoolean()
+        stage.instead = { line ->
+            MockResponse().setResponseCode(500).takeIf {
+                "favorites/albums?limit=100" in line && failed.compareAndSet(false, true)
+            }
+        }
+        stage.show(wait = false)
+        stage.until("the load failed") {
+            model.state.value.library.error != null && !model.state.value.syncing
+        }
+        compose.runOnIdle { model.openPage(PageRoute.artist("6", "Artist 6")) }
+        val follow = stage.text(R.string.artist_follow)
+        untilThere(follow)
+        assertEquals("While the list is missing", false, enabled(follow))
+        // Two minutes with the app on the screen.
+        repeat(2) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(1))
+            compose.waitForIdle()
+        }
+        val following = stage.text(R.string.artist_following)
+        untilThere(following)
+        assertEquals("After TIDAL answers again", true, enabled(following))
     }
 
     // Fixes: Follow and Save shown as not set while the library loads

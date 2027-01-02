@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.yyan115.opentune.R
+import io.github.yyan115.opentune.core.LibraryFreshness
 import io.github.yyan115.opentune.core.LibraryList
 import io.github.yyan115.opentune.core.Release
 import io.github.yyan115.opentune.core.TidalClient
@@ -242,3 +243,17 @@ fun LazyListScope.insteadOfRows(
         ListStatus.Known -> item(key = "nothing-there", content = empty)
     }
 }
+
+/**
+ * Whether to look for changes of the library after a load that failed at [failedAt]. The buttons
+ * that need a list which never came are off, so it is asked for without the long wait.
+ */
+internal fun AppState.mayLook(failedAt: Long?, now: Long) =
+    LibraryFreshness.mayLook(failedAt, now, library.known.containsAll(LibraryList.entries))
+
+/** The state without the row of [gone] in any playlist folder, once TIDAL took it from there. */
+internal fun AppState.withoutRow(gone: Release) = copy(
+    folders = folders.mapValues { (_, rows) ->
+        rows.filterNot { it.type == gone.type && it.id == gone.id }
+    }
+)

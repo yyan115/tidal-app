@@ -50,6 +50,13 @@ class LibraryFreshnessTest {
         )
     }
 
+    @Test fun aListThatNeverCameIsAskedForWithoutTheLongWait() {
+        val next = 1_000L + LibraryFreshness.PROBE_INTERVAL_MS
+        assertTrue(!LibraryFreshness.mayLook(1_000L, next - 1, whole = false))
+        assertTrue(LibraryFreshness.mayLook(1_000L, next, whole = false))
+        assertTrue(!LibraryFreshness.mayLook(1_000L, next))
+    }
+
     @Test fun everyRequestThatChangesAListNamesThatList() {
         val user = "42"
         assertEquals(
