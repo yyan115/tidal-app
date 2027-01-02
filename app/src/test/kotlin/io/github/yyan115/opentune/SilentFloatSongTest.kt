@@ -90,6 +90,21 @@ class SilentFloatSongTest {
         phone.run()
     }
 
+    // Android 10 frees the input of a damaged block at once. On a busy phone the answer for the
+    // good block was still on its way while the player handed over the rest of the song.
+    // Fixes: 24-bit output switched off by a damaged or unreadable FLAC file
+    @Test fun aLateAnswerForTheGoodStartOfADamagedSongLeavesThePhoneIts24Bits() {
+        phone.answersLate = true
+        phone.leavesOut = true
+        val player = phone.start(deep(LONG, damagedFrom = 1))
+        phone.run()
+        assertTrue("${phone.errors}", phone.unreadable())
+        assertEquals("24 bits", 1, phone.blocks(true))
+        assertTrue("${OutputPolicy.state.blockedReason}", OutputPolicy.state.floatAllowed)
+        assertFalse("${phone.starts}", phone.starts.any { "16-bit" in it })
+        player.release()
+    }
+
     @Test fun aSongThatCannotBeReadLeavesTheNextOneIts24Bits() {
         // How the file is damaged, and how many of its blocks are heard before that.
         val damages = listOf(
