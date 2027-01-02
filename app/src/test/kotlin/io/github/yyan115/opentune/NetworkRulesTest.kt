@@ -56,6 +56,7 @@ class NetworkRulesTest {
         Place("OfflineExporter.kt", Kind.CLIENT, 1, "The same client with a limit for a cover"),
         Place("UpdateChecker.kt", Kind.CLIENT, 1, "The same client with a limit for the check"),
         Place("TidalClient.kt", Kind.REQUEST, 1, "Requests to api.tidal.com and auth.tidal.com"),
+        Place("TidalClient.kt", Kind.CLIENT, 1, "The same client, connections kept for hearts"),
         Place("ListenBrainz.kt", Kind.REQUEST, 2, "Listens and token check, scrobbling server"),
         Place("RangedDownload.kt", Kind.REQUEST, 1, "Song file download from an address of TIDAL"),
         Place("OfflineExporter.kt", Kind.REQUEST, 1, "Cover for the tags of an exported file"),
