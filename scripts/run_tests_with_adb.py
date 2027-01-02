@@ -6,7 +6,7 @@ gigabytes, and started Gradle twice, only to install two files and to start one 
 
   1. It removes what an earlier run left, turns the check of installed files off, and marks the app as the one that is debugged from Android 15 on.
   2. It installs the app, and the test app with its permissions granted, and waits until Android has read the storage of the device after its start,
-     has delivered the broadcasts that wait, and the device is at rest.
+     has delivered the broadcasts that wait, and the device is at rest and its storage takes what is written.
   3. It starts "am instrument" and reads the state of each test from its output. The time of a test is the time between its start and its end in that output.
   4. It fetches the files that the tests wrote into the folder additionalTestOutputDir, such as pictures.
   5. It uninstalls both apps, so that the next run starts without data.
@@ -32,7 +32,7 @@ ends with the code 3, and all tests run again on the new one.
 
 SCREEN_AFTER names a file for the size and the density of the display, as they are after the last test.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
-STORAGE_SECONDS limits the wait for the end of the reading of the storage, 90 when it is not set.
+STORAGE_SECONDS limits the wait for the end of the reading of the storage, and the one for a storage that takes what is written, 90 when it is not set.
 BROADCAST_SECONDS limits the wait for the delivery of the broadcasts, 150 when it is not set.
 REST_SECONDS limits the wait for a device at rest, 45 when it is not set.
 EMULATOR_READY_FILE is the marker of the ready emulator, build-log/emulator-ready when it is not set. EARLIER_FAILURE is 1 when an earlier run of the job had a failed test.
@@ -81,6 +81,8 @@ LOST = 3
 GONE = re.compile(r"device offline|device '[^']*' not found|no devices/emulators found")
 # The filter of the test app that leaves out the tests named in a file, and the file on the device.
 LEAVE_OUT, FINISHED = f"{PACKAGE}FinishedTests", "/data/local/tmp/finished-tests.txt"
+# Writes one block to the storage of the device and ends when the storage has it.
+WRITE = "dd if=/dev/zero of=/data/local/tmp/written bs=4096 count=1 conv=fsync"
 # How long the second connection may take to end after the one of the tests, and how long a lost device is asked whether it is back.
 LOSS_SECONDS = float(os.environ.get("LOSS_SECONDS", 5))
 # The system interface of Android, and how many looks in a row have to find a new process of it before it counts as one that does not stay.
@@ -323,23 +325,34 @@ def busy_share(before: str, after: str) -> float | None:
     return 1 - sum(spent[3:5]) / sum(spent) if sum(spent) > 0 else None
 
 
-def wait_for_rest(device: "Device", limit: float) -> None:
+def wait_for_rest(device: "Device", limit: float, storage_limit: float) -> None:
     """Waits until the device has used less than a third of its processors for three seconds in a row. After a start, Android and the apps of its image go on with work of
     their own, and the first test then measures that work: the screen of the app stood still for two seconds while the app for messages started. A device that does not
-    come to rest within the limit gets its tests all the same, and the output says so. One that gives no numbers does not wait."""
-    began, quiet = time.monotonic(), 0
+    come to rest within the limit gets its tests all the same, and the output says so. One that gives no numbers does not wait.
+
+    A device whose storage stands still looks as if it was at rest, because its work waits for the storage. On one machine the storage of the emulator took nothing for 45
+    seconds, the tests began in these seconds, and neither the app nor the system could write a file or open a database. So each of the three seconds counts only when the
+    storage takes a small write in it. The time in which it takes none has a limit of its own."""
+    began, quiet, stood = time.monotonic(), 0, 0.0
     before = device.shell("cat /proc/stat")
     while quiet < 3:
         if not PROCESSORS.match(before):
             return
-        if time.monotonic() - began >= limit:
+        if time.monotonic() - began - stood >= limit:
             say(f"The device did not come to rest within {limit:.0f} seconds after its start.")
             return
         time.sleep(1)
+        wrote = device.write(storage_limit - stood)
+        if wrote is None:
+            say(f"::warning::The storage of the device took no write within {storage_limit:.0f} seconds. A test that writes a file can fail for it.")
+            return
         after = device.shell("cat /proc/stat")
         busy = busy_share(before, after)
-        quiet = quiet + 1 if busy is not None and busy < 1 / 3 else 0
+        quiet = quiet + 1 if busy is not None and busy < 1 / 3 and wrote < 1 else 0
+        stood += wrote if wrote >= 1 else 0
         before = after
+    if stood:
+        say(f"Waited {stood:.0f} seconds for the storage of the device, which took no write.")
     say(f"The device came to rest after {time.monotonic() - began:.0f} seconds.")
 
 
@@ -379,6 +392,12 @@ class Device:
     def shell(self, command: str) -> str:
         """The output of a command on the device, which may fail."""
         return self.ask("shell", command).stdout.replace("\r", "").strip()
+
+    def write(self, limit: float) -> float | None:
+        """How many seconds the storage of the device needed for a small write. None when it did not take it within the limit."""
+        began = time.monotonic()
+        done = self.ask("shell", WRITE, seconds=max(limit, 0))
+        return None if done.returncode == 124 else time.monotonic() - began
 
     def install(self) -> None:
         self.serial = self.adb("get-serialno").strip()
@@ -641,7 +660,7 @@ def main(arguments: list[str]) -> int:
         signal.signal(signal.SIGTERM, cut)
         wait_for_storage(log_folder, float(os.environ.get("STORAGE_SECONDS", "90")))
         wait_for_broadcasts(device, float(os.environ.get("BROADCAST_SECONDS", "150")))
-        wait_for_rest(device, float(os.environ.get("REST_SECONDS", "45")))
+        wait_for_rest(device, float(os.environ.get("REST_SECONDS", "45")), float(os.environ.get("STORAGE_SECONDS", "90")))
         connection = Connection(device)
         process = device.start(values)
         threading.Thread(target=connection.watch, args=(process,), daemon=True).start()

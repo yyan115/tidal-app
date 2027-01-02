@@ -47,7 +47,7 @@ THREE = tests(("HomeTest#one", PASSED, ""), ("HomeTest#two", PASSED, ""), ("Queu
 # A stand-in for adb. It writes down each call, answers what the script asks, and prints the prepared output for "am instrument". The file "loss" makes the connection
 # break at the end of that output: with "gone" the device never answers again, and with "back" it answers at once. With the file "still" the tests say nothing more and
 # the device does not answer. With the file "crashing" every look at the system interface finds another process, and the tests
-# say nothing more. With the file "slow" the run takes a moment longer.
+# say nothing more. With the file "slow" the run takes a moment longer. Each line of the file "storage" holds the seconds that one write to the storage takes.
 ADB = """#!/usr/bin/env bash
 folder="$(cd "$(dirname "$0")/.." && pwd)"
 echo "$*" >> "$folder/calls"
@@ -57,6 +57,8 @@ case "$*" in
   "shell pidof com.android.systemui") if [ -f "$folder/crashing" ]; then date +%s%N; else echo 712; fi ;;
   "shell echo alive") if [ -f "$folder/still" ]; then sleep 30; fi; if gone; then echo "error: device offline"; exit 1; fi; echo alive ;;
   "shell cat /proc/stat") looks=$(($(cat "$folder/looks" 2> /dev/null || echo 0) + 1)); echo "$looks" > "$folder/looks"; sed -n "${looks}p" "$folder/stat" 2> /dev/null ;;
+  "shell dd if=/dev/zero of=/data/local/tmp/written "*"conv=fsync") writes=$(($(cat "$folder/writes" 2> /dev/null || echo 0) + 1)); echo "$writes" > "$folder/writes"
+    exec sleep "$(sed -n "${writes}p" "$folder/storage" 2> /dev/null | grep . || echo 0)" ;;
   "shell am wait-for-broadcast-idle") [ ! -f "$folder/busy" ] || exec sleep "$(cat "$folder/busy")" ;;
   "shell cat /proc/uptime") if gone || [ -f "$folder/still" ]; then echo "error: device offline"; exit 1; fi; echo "215.31 400.02" ;;
   get-state) if gone; then echo "error: device offline"; exit 1; fi; echo device ;;
@@ -348,6 +350,39 @@ class RunTestsWithAdb(WithAdb):
         self.assertEqual(0, done.returncode, done.stdout + done.stderr)
         self.assertIn("The device did not come to rest within 2 seconds after its start.", done.stdout)
         self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
+
+    def test_the_tests_wait_until_the_storage_takes_what_is_written(self):
+        # The work of the device waits for its storage, so the processors have nothing to do.
+        self.readings(*[2] * 8)
+        (self.root / "storage").write_text("0\n3\n")
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        waited = re.search(r"Waited (\d+) seconds for the storage of the device, which took no write\.", done.stdout)
+        self.assertIsNotNone(waited, done.stdout)
+        self.assertGreaterEqual(int(waited.group(1)), 3)
+        calls = self.calls()
+        writes = [number for number, call in enumerate(calls) if "conv=fsync" in call]
+        # The second look finds the storage that stands still, and three more in a row have to find one that takes a write at once.
+        self.assertEqual(5, len(writes))
+        self.assertLess(writes[-1], next(number for number, call in enumerate(calls) if "am instrument" in call))
+
+    def test_the_wait_for_a_storage_that_takes_nothing_has_a_limit_and_the_tests_run_then(self):
+        self.readings(*[2] * 8)
+        (self.root / "storage").write_text("30\n")
+        self.env["STORAGE_SECONDS"] = "1"
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("::warning::The storage of the device took no write within 1 seconds.", done.stdout)
+        self.assertIn("3 tests, 0 failed, 0 skipped", done.stdout)
+
+    def test_the_time_of_a_storage_that_stands_still_is_none_of_the_time_for_rest(self):
+        self.readings(*[2] * 8)
+        (self.root / "storage").write_text("6\n")
+        self.env["REST_SECONDS"] = "5"
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertIn("The device came to rest after", done.stdout)
+        self.assertNotIn("did not come to rest", done.stdout)
 
     def test_a_device_that_gives_no_numbers_does_not_wait(self):
         done = self.run_script()
