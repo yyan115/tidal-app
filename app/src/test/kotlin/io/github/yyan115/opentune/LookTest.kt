@@ -5,10 +5,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,6 +44,7 @@ import androidx.media3.session.MediaSessionService
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.AppDialog
+import io.github.yyan115.opentune.ui.AppFonts
 import io.github.yyan115.opentune.ui.AppState
 import io.github.yyan115.opentune.ui.DialogConfirm
 import io.github.yyan115.opentune.ui.ErrorCard
@@ -183,6 +186,78 @@ class LookTest {
         }
         assertTrue("At the right", ink(picture.width / 2 until picture.width))
         assertFalse("Not at the left", ink(0 until picture.width / 2))
+    }
+
+    // Fixes: Numbers and full stops at the wrong end of a line on right-to-left phones
+    // Fixes the kind (table): Numbers and full stops at the wrong end of a line on right-to-left phones
+    @Test fun numbersAndFullStopsStayInPlaceOnAMirroredScreen() {
+        val line = "30 tracks left."
+        // The layout that is drawn is asked. The one for a screen reader knows no direction.
+        val drawn = mutableMapOf<Int, TextLayoutResult>()
+        var styles = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                OpenTuneTheme("dark") {
+                    val all = everyStyle()
+                    styles = all.size
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        all.forEachIndexed { at, style ->
+                            Text(
+                                line,
+                                Modifier.fillMaxWidth(),
+                                style = style,
+                                onTextLayout = { drawn[at] = it }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        assertEquals(styles, drawn.size)
+        for ((at, layout) in drawn) {
+            val number = layout.getBoundingBox(0)
+            val stop = layout.getBoundingBox(line.lastIndex)
+            assertTrue("The number comes first in style $at", number.right <= stop.left)
+            val width = layout.size.width.toFloat()
+            assertEquals("At the start side in style $at", width, layout.getLineRight(0), 1f)
+        }
+    }
+
+    @Composable private fun everyStyle() = with(MaterialTheme.typography) {
+        listOf(
+            displayLarge, displayMedium, displaySmall, headlineLarge, headlineMedium,
+            headlineSmall, titleLarge, titleMedium, titleSmall, bodyLarge, bodyMedium, bodySmall,
+            labelLarge, labelMedium, labelSmall, AppFonts.title(27, 32)
+        )
+    }
+
+    // Fixes: Numbers and full stops at the wrong end of a line on right-to-left phones
+    @Test fun theFormatInThePlayerIsReadAsOneLineOnAMirroredScreen() {
+        listOf(MediaLibraryService.SERVICE_INTERFACE, MediaSessionService.SERVICE_INTERFACE)
+            .forEach { shadowOf(app).declareActionUnbindable(it) }
+        val model = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+        val state = AppState(
+            playback = PlaybackState(
+                queue = listOf(Track("1", "A song", "Artist")),
+                index = 0,
+                quality = "FLAC · 16-bit · 44.1 kHz"
+            )
+        )
+        compose.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                OpenTuneTheme("dark") {
+                    val scope = rememberCoroutineScope()
+                    val sheet = remember { PlayerSheet(true, scope) }
+                    NowPlayingScreen(state, model, sheet, {}, {}, {}, {})
+                }
+            }
+        }
+        val resolution = listOf(R.string.unit_bits to "16", R.string.unit_khz to "44.1")
+            .joinToString(" · ") { (unit, number) -> app.getString(unit, number) }
+        val codec = text("FLAC").bounds()
+        val rest = text("  /  $resolution").bounds()
+        assertTrue("The codec stands before the rest", codec.right <= rest.left + 0.5f)
     }
 
     @Test fun thePeriodsKeepTheirHeightAtTheUsualTextSize() {

@@ -11,6 +11,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -115,7 +116,7 @@ object AppFonts {
             fontSize = (size * it.displayScale).sp,
             lineHeight = (line * it.displayScale).sp,
             letterSpacing = it.displayTracking
-        )
+        ).readByWords(LocalLayoutDirection.current)
     }
 }
 

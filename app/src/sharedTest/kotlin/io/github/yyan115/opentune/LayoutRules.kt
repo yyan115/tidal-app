@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 
@@ -64,8 +65,21 @@ object LayoutRules {
         val results = ArrayList<TextLayoutResult>()
         val _ = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(results)
         val layout = results.firstOrNull() ?: return listOf(node.boundsInRoot)
+        // A text that may be as wide as it likes is read in a layout of two billion pixels. At its
+        // right end the places are rounded to hundreds of pixels, so the box of the node counts.
+        val right = layout.layoutInput.style.textAlign == TextAlign.Right
+        if (right && !layout.layoutInput.constraints.hasBoundedWidth) {
+            return listOf(node.boundsInRoot)
+        }
         // The ends of a line are those of its first and its last character, as the left edge of an
         // indented line is not that of its words.
+        // A layout that is read this way is as wide as the text was allowed to be, and its node can
+        // be narrower. Lines at the right are then as far from the drawn ones as the two differ.
+        val back = if (right) {
+            (layout.multiParagraph.width - layout.size.width).coerceAtLeast(0f)
+        } else {
+            0f
+        }
         return (0 until layout.lineCount).map { line ->
             val start = layout.getLineStart(line)
             val end = (layout.getLineEnd(line, visibleEnd = true) - 1).coerceAtLeast(start)
@@ -76,7 +90,7 @@ object LayoutRules {
                 layout.getLineTop(line),
                 maxOf(first.right, last.right),
                 layout.getLineBottom(line)
-            ).translate(node.positionInRoot)
+            ).translate(node.positionInRoot).translate(-back, 0f)
         }
     }
 

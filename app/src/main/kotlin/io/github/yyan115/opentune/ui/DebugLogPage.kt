@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -119,7 +120,7 @@ fun DebugLogContent(state: DebugLogState) {
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
                 textIndent = TextIndent(restLine = 20.sp)
-            )
+            ).readByWords(LocalLayoutDirection.current)
             SelectionContainer(Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     Modifier.fillMaxSize().testTag("debug-log-text"),
