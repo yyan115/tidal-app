@@ -41,7 +41,7 @@ class BackupFullStorageTest {
             .forEach { shadowOf(app).declareActionUnbindable(it) }
         return MainViewModel(app).also {
             models.put("model", it)
-            shadowOf(Looper.getMainLooper()).idle()
+            awaitTheMissingPlayer(it)
         }
     }
 

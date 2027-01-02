@@ -56,7 +56,10 @@ class KeptAccessTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
         listOf(MediaLibraryService.SERVICE_INTERFACE, MediaSessionService.SERVICE_INTERFACE)
             .forEach { shadowOf(app).declareActionUnbindable(it) }
-        MainViewModel(app).also { models.put("model", it) }
+        MainViewModel(app).also {
+            models.put("model", it)
+            awaitTheMissingPlayer(it)
+        }
     }
 
     @After fun close() = models.clear()

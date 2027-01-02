@@ -32,7 +32,7 @@ class GoneSongPlaylistTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(app)
         listOf(MediaLibraryService.SERVICE_INTERFACE, MediaSessionService.SERVICE_INTERFACE)
             .forEach { shadowOf(app).declareActionUnbindable(it) }
-        return MainViewModel(app)
+        return MainViewModel(app).also(::awaitTheMissingPlayer)
     }
 
     private fun await(done: () -> Boolean) {

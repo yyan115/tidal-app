@@ -43,7 +43,7 @@ class PlaylistPageStaysTest {
     private val model by lazy {
         ViewModelProvider(models, ViewModelProvider.AndroidViewModelFactory(app))[
             MainViewModel::class.java
-        ]
+        ].also(::awaitTheMissingPlayer)
     }
 
     /** TIDAL holds two songs on the album. */
