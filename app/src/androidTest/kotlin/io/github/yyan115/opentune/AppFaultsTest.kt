@@ -4,6 +4,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -32,6 +34,7 @@ import java.io.IOException
 import java.io.OutputStream
 import java.io.RandomAccessFile
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import org.junit.After
@@ -417,8 +420,20 @@ class AppFaultsTest {
     }
 
     @Test fun aFrozenScreenIsWrittenWithWhereTheAppStoodAndHowLongItStood() {
-        instrumentation.runOnMainSync { Thread.sleep(3_000) }
-        val line = line(Fault.SCREEN_FROZEN)
+        // Taken first, because the activity is asked on the main thread.
+        val phone = app
+        val seen = AtomicBoolean()
+        // The main thread is held until the line is there, and for three seconds at least.
+        Handler(Looper.getMainLooper()).post {
+            val began = SystemClock.uptimeMillis()
+            fun held() = SystemClock.uptimeMillis() - began
+            while ((!seen.get() && held() < 20_000) || held() < 3_000) Thread.sleep(100)
+        }
+        val line = try {
+            detailOf(Fault.SCREEN_FROZEN, phone.faultLine(Fault.SCREEN_FROZEN, since))
+        } finally {
+            seen.set(true)
+        }
         assertTrue(
             line,
             line.startsWith("main thread blocked for over 2000 ms at ") && line.contains("sleep")

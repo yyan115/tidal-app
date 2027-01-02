@@ -134,7 +134,8 @@ class OutputFormatTableTest {
 
     private fun play(track: Track) {
         val opened = OutputFormat.opened
-        compose.runOnIdle { model.play(listOf(track), 0, "", shuffle = false) }
+        // A song of 1.5 s is over before a late look, so it stands ten times in the queue.
+        compose.runOnIdle { model.play(List(10) { track }, 0, "", shuffle = false) }
         // A song of more than 16 bits waits for the check of the guard first, so the song must be
         // heard before the output is read.
         compose.waitUntil(20_000) {

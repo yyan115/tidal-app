@@ -121,8 +121,17 @@ class WatchControlTest {
         press("next")
         await("the next song") { index() == 1 }
         shows("playing", "on the next song")
+        // The button before goes a song back only while the song stands at its start, which a
+        // song that plays leaves after three seconds. So it is pressed while the player is paused.
+        press("pause")
+        shows("paused", "on the next song")
+        press("next")
+        await("the song after it") { index() == 2 }
+        press("previous")
+        await("the song between") { index() == 1 }
         press("previous")
         await("the song before") { index() == 0 }
+        press("play")
         shows("playing", "on the song before")
         press("toggle")
         shows("paused", "by the one button")
