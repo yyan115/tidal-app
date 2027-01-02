@@ -277,7 +277,8 @@ jobs:
     needs: stack
     if: ${{ !cancelled() && needs.stack.outputs.full_run != 'skip' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The fourth part also waits for the machines of the other three, which a night can hold for long. The time budget does not count that wait.
+    timeout-minutes: ${{ matrix.part == 4 && 45 || 20 }}
     permissions:
       contents: read
       # Reads the coverage of the parts of the app and the state of their jobs.

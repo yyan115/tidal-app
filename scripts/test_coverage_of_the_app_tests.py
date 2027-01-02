@@ -33,9 +33,9 @@ if args[0] == "api" and "/attempts/" in args[1]:
     step = next_step("jobs", "running")
     if step == "refused":
         sys.exit(1)
+    named = "queued" if step.startswith("queued") else "completed"
     for part in (1, 2, 3):
-        ended = "completed" if str(part) in step else "in_progress"
-        print(f"{ended} Checks / Unit tests, part {part} of 4")
+        print(f"{named if str(part) in step else 'in_progress'} Checks / Unit tests, part {part} of 4")
     print("in_progress Unit tests, part 4 of 4")
 elif args[0] == "api":
     part = args[-1].rsplit("-", 1)[1]
@@ -96,6 +96,15 @@ class CoverageOfTheAppTests(unittest.TestCase):
         done = self.take({"artifact1": ["none"], "jobs": ["refused"]}, wait="0.3")
         self.assertEqual(1, done.returncode)
         self.assertIn("Part 1 of the unit tests handed over no coverage", done.stdout)
+
+    def test_a_job_that_waits_for_a_machine_uses_up_none_of_the_time(self):
+        # Each question takes 50 ms at least, so the twenty of them while part 3 waits are longer than the limit.
+        plan = {"artifact3": ["none"] * 24 + ["found"], "jobs": ["queued 3"] * 20 + ["running"]}
+        done = self.take(plan, wait="0.9")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        done = self.take({"artifact3": ["none"], "jobs": ["queued 3"] * 3 + ["running"]}, wait="0.3")
+        self.assertEqual(1, done.returncode)
+        self.assertIn("Part 3 of the unit tests handed over no coverage", done.stdout)
 
     def test_a_missing_value_of_the_run_and_a_wrong_call_are_refused(self):
         self.assertEqual(2, subprocess.run([sys.executable, str(SCRIPT)], capture_output=True).returncode)

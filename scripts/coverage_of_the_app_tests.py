@@ -4,7 +4,8 @@
 The checks of a pull request run the unit tests in four jobs at the same time. Each of the three that run the tests of the app hands over the report of the
 coverage tool when its tests have passed, as the artifact unit-coverage-of-part- with its number. This script waits for the three and takes them. It
 fails when one of these jobs ended without handing its report over, because its tests did not pass then, and when a report does not come within
-COVERAGE_WAIT_SECONDS.
+COVERAGE_WAIT_SECONDS. That time counts from the moment at which each job that is waited for has begun: while a night takes the machines, a job can wait for one for
+longer than its tests need, and on 2027-01-02 a pull request was red for that.
 
 Usage: scripts/coverage_of_the_app_tests.py FOLDER
 The report of part N is FOLDER/part-N/testDebugUnitTest.ic. GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT and GH_TOKEN say which run to read.
@@ -27,12 +28,12 @@ JOB = "unit tests, part {} of 4"
 
 
 class Coverage(apps_handoff.Handoff):
-    def ended(self) -> set[int]:
-        """The parts whose jobs have ended, as far as GitHub tells it."""
+    def states(self) -> dict[int, str]:
+        """How the job of each part stands, as far as GitHub tells it: queued, in_progress or completed."""
         done = subprocess.run(["gh", "api", f"repos/{self.repository}/actions/runs/{self.run}/attempts/{self.attempt}/jobs?per_page=100", "--paginate",
                                "--jq", '.jobs[] | "\\(.status) \\(.name)"'], capture_output=True, text=True)
-        names = [line.lower() for line in done.stdout.splitlines() if line.startswith("completed ")] if done.returncode == 0 else []
-        return {part for part in PARTS if any(name.endswith(JOB.format(part)) for name in names)}
+        jobs = [line.lower().split(" ", 1) for line in done.stdout.splitlines() if " " in line] if done.returncode == 0 else []
+        return {part: state for state, name in jobs for part in PARTS if name.endswith(JOB.format(part))}
 
     def take(self, part: int, folder: pathlib.Path) -> bool:
         target = folder / f"part-{part}"
@@ -48,10 +49,14 @@ class Coverage(apps_handoff.Handoff):
     def wait_for(self, folder: pathlib.Path, limit: float) -> int:
         # scripts/check_job_times.py reads the two moments and does not count the wait against the time budget of the job.
         apps_handoff.say(f"Moment of the job: coverage_asked {apps_handoff.now()}")
-        began, waiting, failures = time.monotonic(), list(PARTS), 0
+        asked, waiting, failures = time.monotonic(), list(PARTS), 0
+        began = asked
         while True:
             # The states are asked first, so that a report that was handed over just before the end of its job is seen.
-            ended = self.ended()
+            states = self.states()
+            ended = {part for part, state in states.items() if state == "completed"}
+            if any(states.get(part) == "queued" for part in waiting):
+                began = time.monotonic()
             waited = time.monotonic() - began
             for part in list(waiting):
                 if self.artifact(ARTIFACT.format(part)):
@@ -64,7 +69,7 @@ class Coverage(apps_handoff.Handoff):
                     return 1
             if not waiting:
                 apps_handoff.say(f"Moment of the job: coverage_came {apps_handoff.now()}")
-                apps_handoff.say(f"Took the coverage of the three parts after {waited:.0f} seconds of waiting.")
+                apps_handoff.say(f"Took the coverage of the three parts after {time.monotonic() - asked:.0f} seconds of waiting.")
                 return 0
             if failures >= 3:
                 apps_handoff.say("::error::The coverage of the tests of the app could not be downloaded.")
