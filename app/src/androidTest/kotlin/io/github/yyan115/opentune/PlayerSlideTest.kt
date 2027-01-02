@@ -132,7 +132,23 @@ class PlayerSlideTest {
             compose.onAllNodesWithTag("player-cover").fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
-        compose.onNodeWithContentDescription("Close player").performClick()
+        slidesAway { compose.onNodeWithContentDescription("Close player").performClick() }
+        compose.onNodeWithTag("mini-player").performClick()
+        compose.waitUntilWhileThePhoneRuns {
+            compose.onAllNodesWithTag("player-cover").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.waitForIdle()
+        slidesAway { KeyToTheWindow.backFrom(compose, "player-cover", Back.Key) }
+    }
+
+    /** [close] sends the player down: it is lower a few frames later, and gone in the end. */
+    private fun slidesAway(close: () -> Unit) {
+        val top = coverTop()
+        compose.mainClock.autoAdvance = false
+        close()
+        repeat(5) { compose.mainClock.advanceTimeByFrame() }
+        assertTrue("The player slides down", coverTop() > top)
+        compose.mainClock.autoAdvance = true
         compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("player-container").fetchSemanticsNodes().isEmpty()
         }
