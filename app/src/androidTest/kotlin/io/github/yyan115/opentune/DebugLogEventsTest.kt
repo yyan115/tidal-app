@@ -94,12 +94,12 @@ class DebugLogEventsTest {
     private fun shuffleAndRepeatOff() {
         if (model.state.value.playback.shuffle) {
             compose.runOnIdle { model.toggleShuffle() }
-            compose.waitUntil(5_000) { !model.state.value.playback.shuffle }
+            compose.waitUntilWhileThePhoneRuns { !model.state.value.playback.shuffle }
         }
         while (model.state.value.playback.repeat != 0) {
             val before = model.state.value.playback.repeat
             compose.runOnIdle { model.toggleRepeat() }
-            compose.waitUntil(5_000) { model.state.value.playback.repeat != before }
+            compose.waitUntilWhileThePhoneRuns { model.state.value.playback.repeat != before }
         }
     }
 

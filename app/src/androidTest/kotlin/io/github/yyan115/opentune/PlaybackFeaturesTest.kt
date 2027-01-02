@@ -166,10 +166,10 @@ class PlaybackFeaturesTest {
                 )
             }
         }
-        compose.waitUntil(5_000) { model.state.value.settings.equalizer }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.settings.equalizer }
         soundGoesOn()
         compose.runOnIdle { model.settings { it.copy(equalizer = false) } }
-        compose.waitUntil(5_000) { !model.state.value.settings.equalizer }
+        compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.equalizer }
         soundGoesOn()
     }
 }

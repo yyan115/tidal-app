@@ -82,7 +82,7 @@ class QueueSavingTest {
         compose.runOnIdle {
             model.queue(list[0].copy(id = "local:save-extra", title = "Saved Extra"))
         }
-        compose.waitUntil(5_000) { model.state.value.playback.queue.size == 5 }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.size == 5 }
         compose.runOnIdle { model.next() }
         compose.waitUntil(15_000) { model.state.value.playback.index == 1 }
         // The service writes a moment after the last change.

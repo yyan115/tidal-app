@@ -101,13 +101,13 @@ class DownloadedSongTest {
 
     @Test fun theAudioDetailsOfThePlayerSayDownloadedOnceTheDownloadHasFinished() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithContentDescription(
                 "Audio details"
             ).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Audio details").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag(
                 "source-origin",
                 useUnmergedTree = true
@@ -117,7 +117,7 @@ class DownloadedSongTest {
         compose.onNodeWithContentDescription("Close sheet").performTouchInput {
             click(androidx.compose.ui.geometry.Offset(width / 2f, height * 0.08f))
         }
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag(
                 "source-origin",
                 useUnmergedTree = true
@@ -125,7 +125,7 @@ class DownloadedSongTest {
         }
         finishTheDownload()
         compose.onNodeWithContentDescription("Audio details").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag(
                 "source-origin",
                 useUnmergedTree = true
@@ -139,23 +139,23 @@ class DownloadedSongTest {
 
     @Test fun theMenuOfThePlayerOffersNoDownloadForASongThatIsOnTheDevice() {
         compose.onNodeWithTag("mini-player").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithContentDescription(
                 "Track options"
             ).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithContentDescription("Track options").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNode(downloadRow).assertExists()
         val _ = KeyToTheWindow.backFromTheTopWindow(Back.Key)
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isEmpty()
         }
         finishTheDownload()
         compose.onNodeWithContentDescription("Track options").performClick()
-        compose.waitUntil(5_000) {
+        compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithText("Play next").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onAllNodes(downloadRow).assertCountEquals(0)

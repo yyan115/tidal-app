@@ -95,7 +95,7 @@ class SongFilesTest {
             // The message of the song before stays until another song plays.
             val since = System.currentTimeMillis()
             play(song(SongKinds.wav[1]))
-            compose.waitUntil(5_000) { logged(since, "sound starts") }
+            compose.waitUntilWhileThePhoneRuns { logged(since, "sound starts") }
             compose.runOnIdle { model.stopPlayback() }
         }
         val begin = System.currentTimeMillis()
@@ -159,7 +159,7 @@ class SongFilesTest {
         for (kind in refused + cutShort) {
             val begin = System.currentTimeMillis()
             play(song(kind), song(SongKinds.wav[1]))
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns {
                 model.state.value.playback.index == 1 && logged(begin, "sound starts")
             }
             assertNull(kind.name, model.state.value.playback.error)

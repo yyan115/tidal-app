@@ -666,7 +666,7 @@ class SeekInEveryKindTest {
         val before = outputs.size
         val again = runCatching {
             compose.runOnIdle { model.previous() }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns {
                 outputs.size > before && taken(outputs.last()).samples >= 44_100
             }
         }.isSuccess
