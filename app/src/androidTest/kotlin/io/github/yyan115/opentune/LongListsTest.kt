@@ -109,9 +109,14 @@ class LongListsTest(private val size: Int) {
             val done = CountDownLatch(1)
             // The thread of a player that was released takes no more work.
             if (Handler(player.looper ?: continue).post(done::countDown)) {
+                val finished = runCatching {
+                    compose.waitUntilWhileThePhoneRuns(MAX_STEP_MS) {
+                        done.count == 0L || !player.isAlive
+                    }
+                }
                 assertTrue(
                     "The player is still at work $MAX_STEP_MS ms after a step with $size songs",
-                    done.await(MAX_STEP_MS, TimeUnit.MILLISECONDS) || !player.isAlive
+                    finished.isSuccess
                 )
             }
         }
@@ -156,9 +161,17 @@ class LongListsTest(private val size: Int) {
         most = before
     }
 
+    // The clock counts a stop of the phone a moment after it ended, so it looks twice more first.
+    private fun stoodStillSoFar(): Long {
+        val clock = PhoneClock.phone
+        val looks = clock.counts()
+        while (clock.counts() < looks + 2) Thread.sleep(10)
+        return clock.stoodStill()
+    }
+
     /**
      * Runs [act], waits for [done] and writes how long it took. A step that takes longer than
-     * [limit] fails the test.
+     * [limit] fails the test. The time in which the phone stood still is none of the step's.
      */
     private fun step(
         name: String,
@@ -166,10 +179,12 @@ class LongListsTest(private val size: Int) {
         act: () -> Unit,
         done: () -> Boolean
     ) {
+        val stood = stoodStillSoFar()
         val from = System.currentTimeMillis()
         act()
-        compose.waitUntil(maxOf(limit * 4, 20_000)) { done() }
-        val took = System.currentTimeMillis() - from
+        compose.waitUntilWhileThePhoneRuns(maxOf(limit * 4, 20_000)) { done() }
+        val end = System.currentTimeMillis()
+        val took = end - from - (stoodStillSoFar() - stood)
         most = maxOf(most, held(most))
         Log.i(TAG, "$size songs, $name: $took ms, ${(most - before) / 1024 / 1024} MB")
         assertTrue("$name took $took ms with $size songs, and it may take $limit ms", took <= limit)
