@@ -71,7 +71,8 @@ class Needs(unittest.TestCase):
         shutil.rmtree(root, True)
         (root / "scripts").mkdir(parents=True)
         (root / ".github" / "workflows").mkdir(parents=True)
-        shutil.copy(SCRIPT, root / "scripts" / SCRIPT.name)
+        for script in (SCRIPT.name, "ask_again.py"):
+            shutil.copy(FOLDER / script, root / "scripts" / script)
         for name, text in workflows.items():
             (root / ".github" / "workflows" / name).write_text(text)
         (self.folder / "budgets.json").write_text(json.dumps({"check_minutes": 10, "job_minutes": MINUTES}))

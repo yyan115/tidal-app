@@ -75,6 +75,8 @@ import time
 
 import yaml
 
+import ask_again
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SELF = "Time budgets"
 # A line that a device job writes into its log, such as "Moment of the job: tests_ready 2026-12-22T05:24:35Z". The moments are:
@@ -91,6 +93,8 @@ WAIT_FOR_COVERAGE = "Wait for the coverage of the other job"
 # The log of a job can be missing for some seconds after the job ended, and never for ten minutes. A run of the night reads the logs of hundreds of earlier
 # jobs, and the pauses for those without a log took minutes of it.
 LOG_ARRIVES_SECONDS = 600
+# GitHub can need a moment to list a job as ended, also one that this job needs. The jobs are listed again then, so many times and with this pause.
+LISTINGS, LISTING_PAUSE = 6, 2 * ask_again.PAUSE
 # The one step of a service that GitHub does not list, because it is a part of the step that runs the tests.
 INSTALL = "Install of the emulator and its system image"
 
@@ -348,7 +352,9 @@ def needed_jobs(jobs: list[dict]) -> dict[int, list[dict]] | None:
 def listed(repository: str, run: str, attempt: int) -> list[dict]:
     """The jobs of one attempt of a run, as GitHub lists them."""
     address = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=50"
-    text = subprocess.run(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"], check=True, capture_output=True, text=True).stdout
+    done = ask_again.ask(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"])
+    done.check_returncode()
+    text = done.stdout
     return [json.loads(line) for line in text.splitlines() if line.strip()]
 
 
@@ -389,6 +395,11 @@ def read_jobs(path: str | None, budgets: dict) -> list[dict]:
         return [json.loads(line) for line in pathlib.Path(path).read_text().splitlines() if line.strip()]
     repository, run, attempt = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_RUN_ID"], int(os.environ["GITHUB_RUN_ATTEMPT"])
     jobs = listed(repository, run, attempt)
+    for _ in range(LISTINGS - 1):
+        if all(job.get("status") == "completed" or own_name(job["name"]) == own_job() for job in jobs):
+            break
+        time.sleep(LISTING_PAUSE)
+        jobs = listed(repository, run, attempt)
     if any(carried_over(job) for job in jobs):
         first_runs(jobs, [job for number in range(attempt - 1, 0, -1) for job in listed(repository, run, number)])
     read_moments(repository, jobs, budgets)

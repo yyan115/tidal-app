@@ -104,7 +104,7 @@ class Slack(unittest.TestCase):
         self.answers = self.folder / "answers"
         self.answers.mkdir()
         (self.root / "scripts").mkdir(parents=True)
-        for script in ("limit_slack.py", "check_job_times.py", "check_limits.py"):
+        for script in ("limit_slack.py", "check_job_times.py", "check_limits.py", "ask_again.py"):
             shutil.copy(FOLDER / script, self.root / "scripts" / script)
         self.write(".github/limits.json", json.dumps(REGISTRY))
         self.write(".github/time-budgets.json", json.dumps(BUDGETS, indent=1) + "\n")

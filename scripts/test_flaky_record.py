@@ -110,7 +110,7 @@ class Reader(unittest.TestCase):
         calls.write_text("", encoding="utf-8")
         summary = self.folder / "summary.md"
         environment = {**os.environ, "PATH": f"{gh.parent}:{os.environ['PATH']}", "GH_RUNS": str(self.folder / "runs.json"), "GH_RECORDS": str(self.records),
-                       "GH_CALLS": str(calls), "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_REPOSITORY": "owner/app"}
+                       "GH_CALLS": str(calls), "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_REPOSITORY": "owner/app", "ASK_AGAIN_PAUSE": "0"}
         done = subprocess.run([sys.executable, str(SCRIPT), *options], capture_output=True, text=True, env=environment)
         return done, calls.read_text(encoding="utf-8").splitlines(), summary.read_text(encoding="utf-8") if summary.exists() else ""
 
@@ -182,7 +182,9 @@ class Reader(unittest.TestCase):
     def test_an_answer_of_github_that_is_an_error_fails_the_script_with_a_message(self):
         done, calls, _ = self.run_script([{"databaseId": 500, "conclusion": "success"}], "--runs", "1")
         self.assertEqual(1, done.returncode)
-        self.assertEqual(1, len([call for call in calls if call.startswith("run download")]), "An error is no run without the artifact")
+        downloads = [call for call in calls if call.startswith("run download")]
+        # The same download is asked again, and the records are not asked for one by one instead.
+        self.assertEqual((3, 1), (len(downloads), len(set(downloads))), "An error is no run without the artifact")
         self.assertIn("::error::The records of run 500 could not be downloaded: HTTP 500", done.stdout + done.stderr)
 
     def test_the_records_of_a_folder_are_read_without_github_and_a_file_that_is_no_record_is_left_out(self):
