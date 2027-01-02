@@ -277,6 +277,8 @@ class UsbDacPlaybackTest {
                 app.outputStopped.value != null || logged(", bit-perfect, USB ") >= 1
             }
             playsFor(3_000)
+            val last = entries().last { it.text.startsWith("output opened in ") }
+            assertTrue(last.text, last.text.contains(", bit-perfect, USB "))
             assertEquals(48_000, preferredRate())
         } else {
             compose.waitUntil(30_000) {
@@ -290,7 +292,9 @@ class UsbDacPlaybackTest {
             )
         }
         val log = lines().joinToString("\n")
-        assertTrue(log, logged("bit-perfect output missing: ") == 1)
+        // Android can send the next output to the speaker as well before it moves it. The app
+        // notices each output through the mixer once.
+        assertEquals(log, logged(", mixer, "), logged("bit-perfect output missing: "))
         assertTrue(log, logged("bit-perfect requested: ") >= 1)
     }
 
@@ -350,6 +354,30 @@ class UsbDacPlaybackTest {
             hasText("The USB DAC stopped responding at 16-bit 48 kHz."),
             useUnmergedTree = true
         ).assertExists()
+    }
+
+    @Test fun everySampleOfASongReachesTheDacUnchanged() {
+        assumeTrue("The DAC refuses bit-perfect output", expected == "plays")
+        // Every sample differs from the one before it, so one that was changed or left out shows.
+        fun sample(index: Int) = ((index * 7_919L + 1_000) % 60_001).toInt() - 30_000
+        val file = File(app.filesDir, "usb-dac-samples.wav")
+        file.writeBytes(SongFiles.wav(16, 48_000, 48_000 * 8, ::sample))
+        val song = bitPerfectSong.copy(
+            id = "local:usb-dac-samples",
+            title = "Samples",
+            localUri = Uri.fromFile(file).toString(),
+            quality = "WAV · 16-bit · 48 kHz"
+        )
+        app.library.save(song)
+        compose.runOnIdle { model.play(listOf(song), 0, "", shuffle = false) }
+        playsFor(4_000)
+        val heard = SoftwareDac.heard()
+        val holes = SoftwareDac.holes(heard, ::sample)
+        assertTrue("The DAC got ${heard.size} samples", heard.size > 3 * 2 * 48_000)
+        assertTrue(
+            "$holes holes in the song, and Android was late ${SoftwareDac.late()} times",
+            holes <= SoftwareDac.late()
+        )
     }
 
     @Test fun theBitPerfectRequestComesAfterTheOutputOfTheEarlierSongIsReleased() {
