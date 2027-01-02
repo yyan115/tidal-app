@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <application android:networkSecurityConfig="@xml/network_security_config">
         <activity android:name=".preview.ThemePreviewActivity" android:exported="true" />
+        <!-- The empty screen of the tests of single pages keeps its content when Android gives the system new colours. -->
+        <activity android:name="androidx.activity.ComponentActivity" android:configChanges="assetsPaths" />
         <!-- Prepares the app for the checks that run from outside it, in scripts/outside_app.sh. Only the shell of adb holds DUMP. -->
         <receiver android:name=".preview.OutsideCheckReceiver" android:exported="true" android:permission="android.permission.DUMP" />
         <!-- A folder tree for the tests of the folder scan. It serves the files in the private folder documents-test. -->

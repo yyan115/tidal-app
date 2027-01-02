@@ -91,6 +91,9 @@ class DisplaySettings(
 
         /** The value of the setting navigation_mode while the phone is used with gestures. */
         private const val GESTURE_MODE = "2"
+
+        /** An overlay of Android that changes nothing but resources, on Android 14 and later. */
+        const val RESOURCES = "com.android.role.notes.enabled"
     }
 
     private var settings = emptyMap<String, String>()
@@ -99,6 +102,7 @@ class DisplaySettings(
     private var night = ""
     private var turned = 0
     private var canBeOff = false
+    private var otherResources = false
 
     /** How often in a row the settings have to be back. One that comes back at once needs one. */
     private var looks = 1
@@ -223,6 +227,7 @@ class DisplaySettings(
             attempt { if (name in unseenByTheBars) back() else settle(back) }
         }
         if (night() != night) attempt { settle { shell("cmd uimode night $night") } }
+        if (otherResources) attempt { settle { change("disable $RESOURCES") } }
         // The camera comes last, because nothing tells when the system interface has taken it.
         (overlays - shown()).sortedBy { it == Edge.CAMERA.overlay }
             .forEach { attempt { settle { change("enable-exclusive --category $it") } } }
@@ -245,6 +250,9 @@ class DisplaySettings(
         shown().let { if (it != overlays) add("the overlays are $it and were $overlays") }
         mode().let { if (it != mode) add("the navigation is in mode $it and was in $mode") }
         night().let { if (it != night) add("the night mode is $it and was $night") }
+        if (otherResources && "[x] $RESOURCES" in shell("cmd overlay list android")) {
+            add("the overlay $RESOURCES is on")
+        }
     }
 
     /**
@@ -307,6 +315,16 @@ class DisplaySettings(
         looks = STAYS
         noteAChange()
         shell("cmd uimode night ${if (on) "yes" else "no"}")
+    }
+
+    /**
+     * Gives the phone other resources of the system, as Android 16 does with its colours a minute
+     * or two after the start of an emulator. Nothing else of the configuration changes.
+     */
+    fun otherResources() {
+        noteAChange()
+        otherResources = true
+        settle { change("enable $RESOURCES") }
     }
 
     /**
