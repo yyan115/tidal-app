@@ -4,11 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,6 +67,36 @@ class LayoutRulesTest {
                 )
             }
         }
+        assertEquals(emptyList<String>(), found)
+    }
+
+    /** A button whose lower half lies below the edge of a screen of 300 dp. */
+    @androidx.compose.runtime.Composable
+    private fun LowScreen(page: Modifier) = Box(Modifier.size(300.dp).testTag("matrix-screen")) {
+        Column(page) {
+            Spacer(Modifier.size(270.dp))
+            Box(Modifier.size(60.dp).clickable { }) { Text("Play") }
+        }
+    }
+
+    @Test fun aControlThatTheEdgeCutsIsFoundWhenNothingBringsItUp() {
+        val unbounded = Modifier.wrapContentHeight(Alignment.Top, unbounded = true)
+        val found = problems { LowScreen(unbounded) }
+        assertEquals("$found", 1, found.count { "cut by the edge" in it && "\"Play\"" in it })
+    }
+
+    @Test fun aControlThatGetsNoRoomOnALowPageIsFound() {
+        val found = problems {
+            Column(Modifier.size(300.dp)) {
+                Spacer(Modifier.size(300.dp))
+                Box(Modifier.size(60.dp).clickable { }) { Text("Play") }
+            }
+        }
+        assertEquals("$found", 1, found.count { "cut by the edge" in it && "\"Play\"" in it })
+    }
+
+    @Test fun aControlBelowTheEdgeOfAPageThatScrollsIsNoProblem() {
+        val found = problems { LowScreen(Modifier.verticalScroll(rememberScrollState())) }
         assertEquals(emptyList<String>(), found)
     }
 

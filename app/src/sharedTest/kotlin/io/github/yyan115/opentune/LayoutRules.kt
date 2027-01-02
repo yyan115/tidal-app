@@ -9,6 +9,7 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 
 /**
  * Rules that every screen keeps in every state and on every phone setting. They read what is on the
@@ -137,7 +138,8 @@ object LayoutRules {
         val merged = compose.runOnUiThread {
             unmerged.map { checkNotNull(it.root).semanticsOwner.rootSemanticsNode }
         }
-        for (root in merged) {
+        for ((index, root) in merged.withIndex()) {
+            found += cut(root, if (index == 0 && box != null) box else root.boundsInRoot)
             val controls = mutableListOf<SemanticsNode>()
             fun walk(node: SemanticsNode) {
                 if (node.config.contains(SemanticsActions.OnClick) && placed(node) &&
@@ -194,6 +196,39 @@ object LayoutRules {
         }
         found += AccessibilityChecks.problems(compose, screen)
         return found.distinct()
+    }
+
+    /**
+     * The controls of the window [root] that an edge of the [screen] cuts and that nothing can
+     * bring up. A list or a page that scrolls shows such a control whole after a scroll. A screen
+     * that is lower than a button needs, as a phone on its side is, shows this first. The way down
+     * from the window says what scrolls, because the parent of a node of this tree can be one that
+     * lies above the list.
+     */
+    private fun cut(root: SemanticsNode, screen: Rect): List<String> {
+        val found = mutableListOf<String>()
+        fun walk(node: SemanticsNode, down: Boolean, across: Boolean) {
+            if (node.config.contains(SemanticsActions.OnClick) && node.layoutInfo.isPlaced &&
+                !node.config.contains(SemanticsProperties.HideFromAccessibility)
+            ) {
+                // The whole place of the control, and not the part of it that a list shows.
+                val place = Rect(node.positionInRoot, node.size.toSize())
+                val below = place.top < screen.top - 1f || place.bottom > screen.bottom + 1f
+                val beside = place.left < screen.left - 1f || place.right > screen.right + 1f
+                // A page that is too low gives its last controls no room at all.
+                val gone = place.isEmpty && !down && !across
+                if (gone || (below && !down) || (beside && !across)) {
+                    val name = describe(node).take(30)
+                    found += "cut by the edge and nothing scrolls: \"$name\" at $place on a " +
+                        "screen $screen"
+                }
+            }
+            val scrollsDown = node.config.contains(SemanticsProperties.VerticalScrollAxisRange)
+            val scrollsAcross = node.config.contains(SemanticsProperties.HorizontalScrollAxisRange)
+            node.children.forEach { walk(it, down || scrollsDown, across || scrollsAcross) }
+        }
+        walk(root, down = false, across = false)
+        return found
     }
 
     /** The first node under [node] that is the box in which the matrix shows its screen. */
