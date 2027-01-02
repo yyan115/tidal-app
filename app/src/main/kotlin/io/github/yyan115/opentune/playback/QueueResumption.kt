@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaSession
@@ -64,15 +65,24 @@ class QueueResumption(
                 answer.setException(NoSuchElementException("no saved queue"))
                 return@launch
             }
+            val last = withItsCover(saved.items[saved.queue.index])
             answer.set(
-                MediaSession.MediaItemsWithStartPosition(
-                    listOf(saved.items[saved.queue.index]),
-                    0,
-                    saved.queue.positionMs
-                )
+                MediaSession.MediaItemsWithStartPosition(listOf(last), 0, saved.queue.positionMs)
             )
         }.invokeOnCompletion { cause -> cause?.let(answer::setException) }
         return answer
+    }
+
+    /**
+     * [item] with the picture of its cover. Android reads no address there that only the app or its
+     * network can open.
+     */
+    private suspend fun withItsCover(item: MediaItem): MediaItem {
+        val address = item.mediaMetadata.artworkUri?.toString() ?: return item
+        val picture = withContext(Dispatchers.IO) { app.widgetPicture(address) } ?: return item
+        val shown = item.mediaMetadata.buildUpon()
+            .setArtworkData(picture, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+        return item.buildUpon().setMediaMetadata(shown.build()).build()
     }
 
     /**
