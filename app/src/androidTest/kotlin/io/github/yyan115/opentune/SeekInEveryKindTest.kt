@@ -92,16 +92,18 @@ class SeekInEveryKindTest {
         /**
          * The samples at the start of the output after a seek that are not compared. A decoder of
          * AAC can lay the end of the block that it had before the seek over its first block, which
-         * Android 13 does at times. The decoder of HE-AAC also builds its high tones from the
-         * blocks before, so what it returns depends on them for some time: 0.6 s was seen.
+         * Android 13 does at times. The decoder of HE-AAC also builds its high tones from the last
+         * block before the seek. Only a range is known for that one, see [lastBefore], and another
+         * one of the range is heard for up to 0.6 s.
          */
         val started: Int = 0,
         /** The sound after a seek in ms that is taken for the comparison. */
         val listened: Long = 300,
         /**
-         * How far a sample may be off, in the steps of 16 bits. The decoder of HE-AAC keeps its
-         * high tones from the blocks before a flush. After the samples that are not compared, what
-         * it returns depends on them by up to 3 steps, for as long as 1.5 s on Android 11 and 13.
+         * How far a sample may be off, in the steps of 16 bits. After the samples that are not
+         * compared, most of the blocks that the decoder of HE-AAC can have had last before the seek
+         * change what it returns by up to 3 steps, for as long as 1.5 s on Android 11 and 13. The
+         * one in which the song stops changes it by more than 1,000.
          */
         val off: Int = 0
     ) {
@@ -115,6 +117,12 @@ class SeekInEveryKindTest {
 
     /** The samples of a song, left and right in turn, as numbers of 32 bits. */
     private class Sound(val samples: DoubleArray, val rate: Int)
+
+    /**
+     * What an output got after the player was sent to [sought] ms. The output before it got the
+     * song up to [before] ms, counted on when the song repeats.
+     */
+    private data class Heard(val sound: TakenSound, val sought: Long, val before: Long)
 
     @Before fun prepare() {
         app.audioOutputs = { output -> RecordedOutput(output).also { outputs += it } }
@@ -192,44 +200,65 @@ class SeekInEveryKindTest {
     /**
      * What the decoder of the phone makes of [file] from the sample of the number [from] to the end
      * of the file, or up to [enough] samples of sound. The player gives its decoder the samples of
-     * another place after a seek, and empties it first. So a decoder that starts inside the file
-     * gets some samples of its start, and is emptied in the same way.
+     * another place after a seek, and empties it first. What the last samples before that left in a
+     * decoder of HE-AAC is heard after it, so this one gets the samples up to the number [last],
+     * and is emptied in the same way. A song that repeats counts on and begins with its first one.
      */
-    private fun decoded(file: ByteArray, from: Int = 0, enough: Int = Int.MAX_VALUE): Sound =
-        read(file) { extractor ->
-            val format = extractor.getTrackFormat(0)
-            val codec = MediaCodec.createDecoderByType(
-                checkNotNull(format.getString(MediaFormat.KEY_MIME))
-            )
-            codec.configure(format, null, null, 0)
-            codec.start()
-            if (from > 0) {
-                give(extractor, codec, PLAYED_BEFORE)
-                codec.flush()
-                extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                repeat(from) { val _ = extractor.advance() }
-            }
-            val sound = decode(extractor, codec, enough)
-            codec.release()
-            sound
+    private fun decoded(
+        file: ByteArray,
+        from: Int = 0,
+        enough: Int = Int.MAX_VALUE,
+        last: Int? = null
+    ): Sound = read(file) { extractor ->
+        val format = extractor.getTrackFormat(0)
+        val codec = MediaCodec.createDecoderByType(
+            checkNotNull(format.getString(MediaFormat.KEY_MIME))
+        )
+        codec.configure(format, null, null, 0)
+        codec.start()
+        if (last != null) {
+            val first = maxOf(0, last + 1 - PLAYED_BEFORE)
+            repeat(first) { advanceOrRepeat(extractor) }
+            give(extractor, codec, last + 1 - first)
+            codec.flush()
+            extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            repeat(from) { val _ = extractor.advance() }
         }
+        val sound = decode(extractor, codec, enough)
+        codec.release()
+        sound
+    }
 
-    /** Gives [codec] the first [count] samples, and drops what it makes of them. */
+    private fun advanceOrRepeat(extractor: MediaExtractor) {
+        if (!extractor.advance()) extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+    }
+
+    /**
+     * Gives [codec] the next [count] samples and their end, and drops what it makes of them. It
+     * waits until the decoder is through with them, because a flush takes back what it has not
+     * begun.
+     */
     private fun give(extractor: MediaExtractor, codec: MediaCodec, count: Int) {
         val info = MediaCodec.BufferInfo()
         var given = 0
+        var done = false
         val end = System.currentTimeMillis() + 10_000
-        while (given < count) {
+        while (!done) {
             check(System.currentTimeMillis() < end) { "The decoder of the phone took no samples" }
-            val input = codec.dequeueInputBuffer(1_000)
-            if (input >= 0) {
+            val input = if (given > count) -1 else codec.dequeueInputBuffer(1_000)
+            if (input >= 0 && given < count) {
                 val size = extractor.readSampleData(checkNotNull(codec.getInputBuffer(input)), 0)
-                codec.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
-                val _ = extractor.advance()
-                given++
+                codec.queueInputBuffer(input, 0, size, given * 1_000L, 0)
+                advanceOrRepeat(extractor)
+            } else if (input >= 0) {
+                codec.queueInputBuffer(input, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             }
+            if (input >= 0) given++
             val output = codec.dequeueOutputBuffer(info, 1_000)
-            if (output >= 0) codec.releaseOutputBuffer(output, false)
+            if (output >= 0) {
+                codec.releaseOutputBuffer(output, false)
+                done = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
+            }
         }
     }
 
@@ -401,13 +430,13 @@ class SeekInEveryKindTest {
     }
 
     /**
-     * Moves the player with [move] and takes what the new output gets. Gives it with the place in
-     * ms that the player was sent to. [length] is the length of the song in ms, and [kind] tells
-     * how much of the output is compared.
+     * Moves the player with [move] and takes what the new output gets. [length] is the length of
+     * the song in ms, and [kind] tells how much of the output is compared.
      */
-    private fun heardAfter(kind: Kind, length: Long, move: () -> Unit): Pair<TakenSound, Long> {
+    private fun heardAfter(kind: Kind, length: Long, move: () -> Unit): Heard {
         val before = outputs.size
         val moved = moves.size
+        val from = moves.lastOrNull() ?: 0
         move()
         compose.waitUntil(10_000) { moves.size > moved }
         val sought = moves.last()
@@ -416,7 +445,8 @@ class SeekInEveryKindTest {
             outputs.size > before &&
                 taken(outputs.last()).let { it.samples >= it.rate * millis / 1_000 * 2 }
         }
-        return taken(outputs.last()) to sought
+        val last = taken(outputs[before - 1])
+        return Heard(taken(outputs.last()), sought, from + last.samples * 500L / last.rate)
     }
 
     /**
@@ -453,51 +483,60 @@ class SeekInEveryKindTest {
      * The place in ms of a FLAC song from which [heard] is the song. Its samples are known, so
      * every one that was heard is compared with them.
      */
-    private fun placeOfFlac(heard: TakenSound, song: Sound, sought: Long, what: String): Long {
-        val frame = find(heard, song, around(song, sought))
+    private fun placeOfFlac(heard: Heard, song: Sound, what: String): Long {
+        val frame = find(heard.sound, song, around(song, heard.sought))
         assertTrue(
-            "$what: sought $sought ms, and no part of the song there was heard",
+            "$what: sought ${heard.sought} ms, and no part of the song there was heard",
             frame != null
         )
         return checkNotNull(frame) * 1_000L / song.rate
     }
 
     /**
-     * The place in ms of a song of AAC in [file] from which [heard] is its sound. A decoder that
-     * starts inside a song returns what it makes of the samples from there on, so [heard] is held
-     * to what the decoder of the phone makes of the file from the samples around that place. A
-     * song of AAC-LC also sounds as it does from its start, behind the first blocks.
+     * The numbers of the samples of which one was the last that the decoder of the player had when
+     * it was emptied for the seek to what is [heard]. The decoder is ahead of the output. [times]
+     * are the ones of the samples.
      */
-    private fun placeOfAac(
-        heard: TakenSound,
-        file: ByteArray,
-        kind: Kind,
-        sought: Long,
-        what: String
-    ): Long {
+    private fun lastBefore(heard: Heard, times: List<Long>): IntRange {
+        val written = (heard.before * 1_000 / times[1]).toInt()
+        return written..written + AHEAD
+    }
+
+    /**
+     * The place in ms of a song of AAC in [file] from which [heard] is its sound. A decoder that
+     * starts inside a song returns what it makes of the samples from there on, and for HE-AAC of
+     * the last one that it had before. So [heard] is held to what the decoder of the phone makes of
+     * the file from the samples around that place, after each of the samples that can have been the
+     * last one. A song of AAC-LC also sounds as it does from its start, behind the first blocks.
+     */
+    private fun placeOfAac(heard: Heard, file: ByteArray, kind: Kind, what: String): Long {
+        val (sound, sought) = heard
         val times = timesOf(file)
         val at = times.indexOfLast { it <= sought * 1_000 }
-        var place: Long? = null
-        for (from in listOf(at, at + 1, at - 1).filter { it in times.indices }) {
-            val skipped = maxOf(kind.started, heard.rate / 50 * 2)
-            val there = decoded(file, from, heard.samples + 2 * LATEST)
-            val frame = find(heard, there, 0..LATEST, skipped, kind.off) ?: continue
-            place = times[from] / 1_000 + frame * 1_000L / heard.rate
-            break
+        val skipped = maxOf(kind.started, sound.rate / 50 * 2)
+        // The player goes on with the first sample behind the place, so that one comes first.
+        val starts = listOf(at + 1, at, at - 1).filter { it in times.indices }
+        val lasts = lastBefore(heard, times)
+        val place = lasts.firstNotNullOfOrNull { last ->
+            starts.firstNotNullOfOrNull { from ->
+                val there = decoded(file, from, sound.samples + 2 * LATEST, last)
+                find(sound, there, 0..LATEST, skipped, kind.off)
+                    ?.let { times[from] / 1_000 + it * 1_000L / sound.rate }
+            }
         }
         if (place == null) {
-            keep(heard, "unheard-${kind.name}-$sought")
-            val skipped = maxOf(kind.started, heard.rate / 50 * 2)
+            keep(sound, "unheard-${kind.name}-$sought")
             fail(
                 "$what: sought $sought ms, and the sound is not the one of the samples from " +
-                    "there. " + unlike(heard, file, at, skipped)
+                    "there. The decoder had sample ${lasts.first} or a later one before. " +
+                    unlike(sound, file, at, skipped, lasts.first)
             )
         }
         if (kind == Kind.AAC_HIGH) {
             val whole = wholes.getOrPut(file.size) { decoded(file) }
             assertTrue(
                 "$what: sought $sought ms, and the sound is not the one of the song from its start",
-                find(heard, whole, around(whole, sought), SKIPPED * 2) != null
+                find(sound, whole, around(whole, sought), SKIPPED * 2) != null
             )
         }
         return checkNotNull(place)
@@ -517,12 +556,19 @@ class SeekInEveryKindTest {
     /**
      * How far [heard] is from the sound of [file] from each sample around the one of the number
      * [at], for the message of a failed comparison: the frame at which it comes closest, and the
-     * largest difference there with its place. The first [skipped] samples are left out.
+     * largest difference there with its place. The first [skipped] samples are left out. The
+     * decoder gets the samples up to the number [last] before, and is emptied.
      */
-    private fun unlike(heard: TakenSound, file: ByteArray, at: Int, skipped: Int): String {
+    private fun unlike(
+        heard: TakenSound,
+        file: ByteArray,
+        at: Int,
+        skipped: Int,
+        last: Int
+    ): String {
         val samples = timesOf(file).indices
         return (at - 2..at + 2).filter { it in samples }.joinToString("; ") { from ->
-            val there = decoded(file, from, heard.samples + 2 * LATEST)
+            val there = decoded(file, from, heard.samples + 2 * LATEST, last)
             var least = Double.MAX_VALUE
             var frame = 0
             var place = 0
@@ -552,16 +598,10 @@ class SeekInEveryKindTest {
         }
     }
 
-    private fun placeOf(
-        heard: TakenSound,
-        kind: Kind,
-        file: ByteArray,
-        sought: Long,
-        what: String
-    ) = if (kind.asset == null) {
-        placeOfFlac(heard, sound(known(kind)), sought, what)
+    private fun placeOf(heard: Heard, kind: Kind, what: String) = if (kind.asset == null) {
+        placeOfFlac(heard, sound(known(kind)), what)
     } else {
-        placeOfAac(heard, file, kind, sought, what)
+        placeOfAac(heard, bytes(kind), kind, what)
     }
 
     /** A seek with the seek bar in a song of [kind] that the player got by [way]. */
@@ -569,9 +609,10 @@ class SeekInEveryKindTest {
         val what = "$kind $way"
         val track = track(kind, way)
         start(listOf(track), offline = way != Way.STREAM)
-        val (heard, sought) = heardAfter(kind, 9_000) { tapOnTheSeekBar(.6f) }
+        val heard = heardAfter(kind, 9_000) { tapOnTheSeekBar(.6f) }
+        val sought = heard.sought
         assertTrue("$what: the finger was at $sought ms of 9 s", sought in 4_900..5_900)
-        val place = placeOf(heard, kind, bytes(kind), sought, what)
+        val place = placeOf(heard, kind, what)
         assertTrue("$what: sought $sought ms, heard $place ms", abs(place - sought) <= 100)
         assertEquals(what, emptyList<String>(), faults())
     }
@@ -648,11 +689,9 @@ class SeekInEveryKindTest {
         // The decoder of HE-AAC needs more of the song behind a place than the end leaves of it.
         for (place in PLACES.filter { kind != Kind.AAC_LOW || it < 8_000 }) {
             val what = "$kind at $place ms"
-            val (heard, sought) = heardAfter(kind, 9_000) {
-                compose.seekFromElsewhere(model, place)
-            }
-            assertEquals(what, place, sought)
-            val at = placeOfAac(heard, file, kind, sought, what)
+            val heard = heardAfter(kind, 9_000) { compose.seekFromElsewhere(model, place) }
+            assertEquals(what, place, heard.sought)
+            val at = placeOfAac(heard, file, kind, what)
             assertTrue("$what: heard $at ms", abs(at - place) <= 100)
         }
         assertEquals("$kind", emptyList<String>(), faults())
@@ -665,6 +704,21 @@ class SeekInEveryKindTest {
     @Test fun aacHighSoundsTheSameFromTheStartAndAfterSeeksToManyPlaces() = manyPlaces(
         Kind.AAC_HIGH
     )
+
+    /**
+     * The end of the song leaves other high tones in the decoder than the rest of it, and they are
+     * heard after a seek back. The file is cut inside its last sample, so the one before, in which
+     * the tones of the song stop, is the last that the decoder gets.
+     */
+    @Test fun aSeekBackFromTheEndOfASongOfHeAacIsHeardThere() {
+        val song = bytes(Kind.AAC_LOW)
+        start(listOf(own("ended.m4a", song.copyOf(song.size - 100))), offline = true)
+        compose.seekFromElsewhere(model, 8_000)
+        compose.waitUntil(20_000) { moves.isNotEmpty() && ended() }
+        val heard = heardAfter(Kind.AAC_LOW, 9_000) { compose.seekFromElsewhere(model, 6_059) }
+        val place = placeOfAac(heard, song, Kind.AAC_LOW, "after the end")
+        assertTrue("Sought ${heard.sought} ms, heard $place ms", abs(place - 6_059) <= 100)
+    }
 
     /**
      * A seek at [share] of the seek bar in a file of the listener that holds [content]. A song of
@@ -680,10 +734,11 @@ class SeekInEveryKindTest {
         start(listOf(own("shape.m4a", content)), offline = true)
         if (afterTheEnd) compose.waitUntil(10_000) { ended() }
         val length = model.state.value.playback.duration
-        val (heard, sought) = heardAfter(Kind.AAC_HIGH, length) { tapOnTheSeekBar(share) }
+        val heard = heardAfter(Kind.AAC_HIGH, length) { tapOnTheSeekBar(share) }
+        val sought = heard.sought
         val wanted = (length * share).toLong()
         assertTrue("$what: sought $sought of $length ms", abs(sought - wanted) < length / 12)
-        val place = placeOfAac(heard, high, Kind.AAC_HIGH, sought, what)
+        val place = placeOfAac(heard, high, Kind.AAC_HIGH, what)
         assertTrue("$what: sought $sought ms, heard $place ms", abs(place - sought) <= 100)
     }
 
@@ -766,6 +821,9 @@ class SeekInEveryKindTest {
 
         /** The samples that a decoder gets before it is emptied, more than HE-AAC needs. */
         const val PLAYED_BEFORE = 40
+
+        /** The samples by which the decoder of the player can be ahead of its output. */
+        const val AHEAD = 32
 
         /** Places in ms. The segments of the song of AAC-LC start every 2,020 ms. */
         val PLACES = listOf<Long>(
