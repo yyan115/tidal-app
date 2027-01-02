@@ -50,7 +50,12 @@ class MergedManifestRulesTest {
 
     @Test fun theComponentsAreTheOnesOfTheAppAndOfItsLibraries() {
         assertEquals(
-            setOf(own + "MainActivity", "androidx.media3.session.BluetoothValidationActivity"),
+            setOf(
+                own + "MainActivity",
+                // Nothing to see, for Android 16 alone, see ClearTask.kt.
+                own + "ui.ClearTaskActivity",
+                "androidx.media3.session.BluetoothValidationActivity"
+            ),
             names("activity")
         )
         assertEquals(

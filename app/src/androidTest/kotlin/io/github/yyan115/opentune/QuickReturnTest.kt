@@ -82,9 +82,40 @@ class QuickReturnTest {
     // Fixes: Black screen on Android 14 and 15 after reopening the app while a video moves into the small window
     @Test fun theVideoShowsWhenTheAppIsOpenedAgainWhileItGoesSmall() {
         assumeTrue(
-            "The app draws itself in its place on Android 14 and 15",
+            "Android 14 and 15 draw the app in its place from its own task",
             Build.VERSION.SDK_INT in 34..35
         )
+        // Without the repair most of these returns leave the screen black. Android is on the way
+        // into the small window once it has paused the app.
+        returnsShowTheVideo(8) { screen ->
+            until("the app is left") { !onMain { screen.isResumed() } }
+        }
+    }
+
+    // Fixes: Black screen on Android 16 after reopening the app while a video moves into the small window
+    @Test fun theVideoShowsOnAndroid16WhenTheAppIsOpenedAgainWhileItGoesSmall() {
+        assumeTrue(
+            "Android 16 draws the app in its place from another task",
+            Build.VERSION.SDK_INT == 36
+        )
+        // Without the repair about one return in eight leaves the screen black, when the tap comes
+        // a tenth of a second after Android has paused the app.
+        returnsShowTheVideo(16) { screen ->
+            until("the app is left") { !onMain { screen.isResumed() } }
+            val left = SystemClock.uptimeMillis()
+            until("the moment of the tap") {
+                SystemClock.uptimeMillis() >= left + ON_THE_WAY_MILLIS
+            }
+        }
+    }
+
+    private fun MainActivity.isResumed() = lifecycle.currentState == Lifecycle.State.RESUMED
+
+    /**
+     * Leaves a video with the home button, waits until [left] and opens the app again, [returns]
+     * times.
+     */
+    private fun returnsShowTheVideo(returns: Int, left: (MainActivity) -> Unit) {
         val video = Release("55", "A video", "Artist", type = ReleaseType.VIDEO)
         tidal.video = server.serve(SongFiles.wav(16, 8_000, 8_000 * 60) { it % 1_000 })
         instrumentation.runOnMainSync {
@@ -97,7 +128,7 @@ class QuickReturnTest {
         val screen = instrumentation.startActivitySync(launch) as MainActivity
         val tap = "am start -n " + app.packageName + "/" + MainActivity::class.java.name +
             " -a android.intent.action.MAIN -c android.intent.category.LAUNCHER"
-        fun resumed() = onMain { screen.lifecycle.currentState == Lifecycle.State.RESUMED }
+        fun resumed() = onMain { screen.isResumed() }
         try {
             instrumentation.runOnMainSync {
                 ViewModelProvider(screen)[MainViewModel::class.java].open(video)
@@ -117,11 +148,9 @@ class QuickReturnTest {
             while (!theButtonShows() && SystemClock.uptimeMillis() < drawn) Thread.sleep(50)
             if (!theButtonShows()) tapTheMiddle()
             until("the buttons of the paused video") { theButtonShows() }
-            // Without the repair most of these returns leave the screen black.
-            repeat(8) { run ->
+            repeat(returns) { run ->
                 val _ = ScreenOverride.shell("input keyevent KEYCODE_HOME")
-                // Android is on the way into the small window once it has paused the app.
-                until("the app is left") { !resumed() }
+                left(screen)
                 // A tap while the app is on its way into the small window can be lost, and a
                 // listener taps again.
                 var taps = 0
@@ -139,5 +168,9 @@ class QuickReturnTest {
         } finally {
             instrumentation.runOnMainSync { screen.finish() }
         }
+    }
+
+    private companion object {
+        const val ON_THE_WAY_MILLIS = 100L
     }
 }

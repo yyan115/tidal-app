@@ -79,8 +79,7 @@ private val SMALL_WINDOW_FAULT =
  */
 private fun Activity.drawInItsPlace() {
     if (Build.VERSION.SDK_INT !in SMALL_WINDOW_FAULT) return
-    // A small window that Android reports for a screen at full size also counts as a shared one.
-    if (isInMultiWindowMode && !isInPictureInPictureMode) return
+    if (sharesTheDisplay()) return
     getSystemService(ActivityManager::class.java).appTasks
         .firstOrNull { it.taskInfo?.taskId == taskId }?.moveToFront()
 }
@@ -109,8 +108,9 @@ private fun rememberShownWhole(activity: Activity?): Boolean {
     val view = LocalView.current
     DisposableEffect(activity, view) {
         val window = view.windowToken
-        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.VANILLA_ICE_CREAM ||
-            activity == null || window == null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM ||
+            Build.VERSION.SDK_INT > Build.VERSION_CODES.BAKLAVA || activity == null ||
+            window == null
         ) {
             return@DisposableEffect onDispose {}
         }
@@ -199,6 +199,7 @@ private fun VideoPlayerOverlay(
         if (shownWhole) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { activity?.drawInItsPlaceLater() }
     }
+    RedrawFromAnotherTask(activity, shownWhole)
     DisposableEffect(video) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {

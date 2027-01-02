@@ -242,6 +242,102 @@ class SmallWindowReportTest {
         assertFalse(task.hasMovedToFront())
     }
 
+    /** Whether a clear task was asked for since the last question. */
+    private fun clearTaskAsked(): Boolean {
+        var asked = false
+        val _ = screen.activityRule.scenario.onActivity { activity ->
+            asked = generateSequence { shadowOf(activity).nextStartedActivity }.toList()
+                .any { it.component?.className == CLEAR_TASK }
+        }
+        return asked
+    }
+
+    /** Whether a clear task is opened over the video screen that [way] brings back. */
+    private fun opensAClearTask(way: () -> Unit): Boolean {
+        val _ = clearTaskAsked()
+        way()
+        stage.pass(3_000)
+        return clearTaskAsked()
+    }
+
+    private fun intoTheSmallWindowAndBack() {
+        reportTheSmallWindow()
+        leaveAndComeBack()
+    }
+
+    private fun opensAfterTheSmallWindow(version: Int): Boolean {
+        var opens = false
+        onAndroid(version) { opens = opensAClearTask(::intoTheSmallWindowAndBack) }
+        return opens
+    }
+
+    @Config(shadows = [ShadowDisplayReports::class])
+    // Fixes: Black screen on Android 16 after reopening the app while a video moves into the small window
+    @Test
+    fun aVideoScreenThatStaysCutOnAndroid16OpensAClearTask() = onAndroid(36) {
+        stage.open()
+        stage.untilItPlays()
+        assertTrue(opensAClearTask(::intoTheSmallWindowAndBack))
+    }
+
+    @Config(shadows = [ShadowDisplayReports::class])
+    @Test
+    fun aVideoScreenThatAndroid16ShowsWholeOpensNoClearTask() = onAndroid(36) {
+        stage.open()
+        stage.untilItPlays()
+        assertFalse(
+            opensAClearTask {
+                intoTheSmallWindowAndBack()
+                reportTheDisplayShows(whole = true)
+            }
+        )
+    }
+
+    @Config(shadows = [ShadowDisplayReports::class])
+    @Test
+    fun aVideoScreenThatWasNotSmallOpensNoClearTask() = onAndroid(36) {
+        stage.open()
+        stage.untilItPlays()
+        assertFalse(opensAClearTask(::leaveAndComeBack))
+    }
+
+    @Config(shadows = [ShadowDisplayReports::class])
+    @Test
+    fun aVideoScreenThatIsLeftAgainOpensNoClearTask() = onAndroid(36) {
+        stage.open()
+        stage.untilItPlays()
+        assertFalse(
+            opensAClearTask {
+                intoTheSmallWindowAndBack()
+                screen.waitForIdle()
+                stage.turn(on = false)
+            }
+        )
+    }
+
+    @Config(shadows = [ShadowDisplayReports::class])
+    // Fixes the kind (table): Black screen on Android 16 after reopening the app while a video moves into the small window
+    @Test
+    fun onlyAndroid16OpensAClearTask() {
+        stage.open()
+        stage.untilItPlays()
+        assertEquals(listOf(36), (33..37).filter(::opensAfterTheSmallWindow))
+    }
+
+    @Config(shadows = [ShadowDisplayReports::class])
+    @Test
+    fun aClearTaskWaitsForAndroidToBringTheAppBack() = onAndroid(36) {
+        stage.open()
+        stage.untilItPlays()
+        val _ = clearTaskAsked()
+        intoTheSmallWindowAndBack()
+        screen.waitForIdle()
+        stage.pass(1_000)
+        assertFalse(clearTaskAsked())
+        stage.pass(1_000)
+        assertTrue(clearTaskAsked())
+    }
+
     @Test fun leavingTheAppWithAStaleReportPausesTheVideo() {
         reportTheSmallWindow()
         stage.open()
@@ -252,6 +348,9 @@ class SmallWindowReportTest {
         assertFalse("The video was paused when the app was left", stage.state?.playing == true)
     }
 }
+
+/** The screen with nothing to see, by its name, as the test reads what was asked for. */
+private const val CLEAR_TASK = "io.github.yyan115.opentune.ui.ClearTaskActivity"
 
 /** Keeps whoever listens for the report of Android 15, which the build machine never sends. */
 @Implements(className = "android.view.WindowManagerImpl", isInAndroidSdk = false)
