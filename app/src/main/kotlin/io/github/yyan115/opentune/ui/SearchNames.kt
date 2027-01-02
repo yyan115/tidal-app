@@ -22,6 +22,20 @@ internal fun CoroutineScope.keepSearchNamesReady(state: Flow<AppState>): Job =
             .collect { lists -> lists.forEach { list -> list.forEach(::prepare) } }
     }
 
+/**
+ * The songs of this list, each as [held] has it where that one is equal. A reading of the library
+ * makes every song anew, and the names that a song has ready would be made again for each one at
+ * every reading, which a queue of downloads or a scan asks for again and again.
+ */
+internal fun List<Track>.keeping(held: List<Track>): List<Track> {
+    // Most songs stand at the place where they stood, and only the others are looked up.
+    val byId by lazy { held.associateBy(Track::id) }
+    return mapIndexed { place, song ->
+        val before = held.getOrNull(place)?.takeIf { it.id == song.id } ?: byId[song.id]
+        before?.takeIf { it == song } ?: song
+    }
+}
+
 private fun prepare(entry: Any) {
     val _ = when (entry) {
         is Track -> entry.searchText
