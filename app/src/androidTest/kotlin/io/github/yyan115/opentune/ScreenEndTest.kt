@@ -173,14 +173,20 @@ class ScreenEndTest {
     }
 
     @Test fun aScreenUnderADialogOfAnotherAppEnds() {
-        val screen = close {
-            context.startActivity(
-                Intent().setClassName(testApp, DialogActivity::class.java.name)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("ms", DIALOG_MILLIS)
-            )
-            awaitOnTop("DialogActivity")
+        // The dialog stays until the test ends it, so it lies over the screen while that ends.
+        try {
+            val screen = close {
+                context.startActivity(DialogActivity.start(testApp, DIALOG_MILLIS))
+                awaitOnTop("DialogActivity")
+            }
+            assertTrue("The screen is still there", screen.isDestroyed)
+            // Android 10 brings the empty activity of AndroidX Test in front of the dialog.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                assertTrue("The dialog went by itself: ${top()}", "DialogActivity" in top())
+            }
+        } finally {
+            context.startActivity(DialogActivity.start(testApp, 0))
         }
-        assertTrue("The screen is still there", screen.isDestroyed)
         awaitOnTop("BackdropActivity", "Launcher")
     }
 
@@ -223,7 +229,7 @@ class ScreenEndTest {
     private companion object {
         const val EMPTY_ACTIVITY_RESUMED =
             "androidx.test.core.app.InstrumentationActivityInvoker.EMPTY_ACTIVITY_RESUMED"
-        const val DIALOG_MILLIS = 3_000
+        const val DIALOG_MILLIS = 60_000
         const val LIMIT_MILLIS = 20_000L
     }
 }
