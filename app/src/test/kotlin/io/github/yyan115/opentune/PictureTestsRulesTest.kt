@@ -22,7 +22,7 @@ class PictureTestsRulesTest {
 
     @Test fun everySizeOfTheMatrixHasAPictureTestWithTheWindowOfThatSize() {
         for (size in ScreenMatrix.sizes) {
-            val name = size.name.replaceFirstChar { it.uppercase() } + "ScreenPicturesTest.kt"
+            val name = nameOf(size)
             assertTrue(
                 "No picture test for the ${size.name} screen: $name",
                 File(folder, name).exists()
@@ -39,13 +39,36 @@ class PictureTestsRulesTest {
         }
     }
 
+    private fun nameOf(size: ScreenMatrix.Size) =
+        size.name.replaceFirstChar { it.uppercase() } + "ScreenPicturesTest.kt"
+
+    /**
+     * The night draws the phone and the tablet on their side as well. The small phone is left out,
+     * because a screen of 320 dp in height has less room than any phone that is sold.
+     */
+    @Test fun aPhoneAndATabletAreDrawnOnTheirSideInEveryPart() {
+        val text = code("TurnedScreenPicturesTest.kt")
+        for (size in ScreenMatrix.turnedSizes.filter { it.name != "turned small" }) {
+            val window = "w${size.width}dp-h${size.height}dp-land-"
+            val classes = text.split("@Config(").drop(1).filter { window in it }
+            assertEquals("The classes of the ${size.name} screen", 3, classes.size)
+            classes.forEachIndexed { part, of ->
+                assertTrue("Part $part of ${size.name}", "screensOf($part)" in of)
+                assertTrue(
+                    "Part $part of ${size.name} names its size",
+                    SourceText.squeeze("ScreenPicturesTest(screen, \"${size.name}\")") in of
+                )
+            }
+        }
+    }
+
     @Test fun thePartsOfASizeDrawEveryScreenOnce() {
         val drawn = (0 until ScreenPicturesTest.PARTS).flatMap { part ->
             ScreenPicturesTest.screensOf(part).map { it[0] as String }
         }
         assertEquals((ScreenRegistry.rendered - PictureGaps.screens.keys).sorted(), drawn.sorted())
         for (size in ScreenMatrix.sizes) {
-            val name = size.name.replaceFirstChar { it.uppercase() } + "ScreenPicturesTest.kt"
+            val name = nameOf(size)
             val text = code(name)
             for (part in 0 until ScreenPicturesTest.PARTS) {
                 assertTrue("$name has no class for part $part", "screensOf($part)" in text)
@@ -66,12 +89,14 @@ class PictureTestsRulesTest {
         val text = code("ScreenPicturesTest.kt")
         listOf(
             "ScreenCatalog.cases()",
-            "ScreenMatrix.rows()",
+            "ScreenMatrix.rows(turned = turned)",
             "ScreenMatrix.Frame(",
             "LayoutRules.problems(compose,case.screen)",
             "Readability.problemsPerWindow(compose)",
             "captureScreenRoboImage(file)"
-        ).forEach { assertTrue("ScreenPicturesTest has to call $it", it in text) }
+        ).forEach {
+            assertTrue("ScreenPicturesTest has to call $it", SourceText.squeeze(it) in text)
+        }
     }
 
     /**
