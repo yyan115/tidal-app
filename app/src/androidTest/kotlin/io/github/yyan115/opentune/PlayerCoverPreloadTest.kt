@@ -43,7 +43,7 @@ class PlayerCoverPreloadTest {
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
 
-    private fun song(number: Int, colour: Int): Track {
+    private fun song(number: Int, colour: Int, saved: Boolean = true): Track {
         val audio = File(app.filesDir, "preload-$number.flac")
         InstrumentationRegistry.getInstrumentation().context.assets.open(
             "night-walk.flac"
@@ -61,7 +61,7 @@ class PlayerCoverPreloadTest {
             localUri = Uri.fromFile(audio).toString(),
             artwork = Uri.fromFile(cover).toString(),
             durationMs = 30_000
-        ).also(app.library::save)
+        ).also { if (saved) app.library.save(it) }
     }
 
     private fun inMemory(address: String?) = address != null &&
@@ -69,8 +69,10 @@ class PlayerCoverPreloadTest {
 
     // Fixes: Cover and audio format missing in the player after unlocking the phone
     @Test fun theCoverOfTheNextSongIsInMemoryBeforeThePlayerShowsIt() {
-        val first = song(1, Color.RED)
-        val second = song(2, Color.BLUE)
+        // Neither song is in the library, so no list shows a cover of theirs, and the second one
+        // reaches memory only if the app loads it ahead.
+        val first = song(1, Color.RED, saved = false)
+        val second = song(2, Color.BLUE, saved = false)
         compose.runOnIdle { SingletonImageLoader.get(app).memoryCache?.clear() }
         compose.awaitThePlayer(model)
         compose.runOnIdle {

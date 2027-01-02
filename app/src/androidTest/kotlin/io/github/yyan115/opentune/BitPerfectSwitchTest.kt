@@ -46,13 +46,31 @@ class BitPerfectSwitchTest {
             model.stopPlayback()
             model.settings { it.copy(bitPerfect = false, offline = false) }
         }
+        app.mixerPort = null
     }
 
     @Test fun theSwitchReopensTheOutputOnlyForAConnectedUsbDac() {
+        val dac = app.getSystemService(
+            AudioManager::class.java
+        ).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+            .any {
+                it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+            }
+        switchBothWays("night-walk.flac", dac)
+    }
+
+    /** The phones of the checks have no DAC, so one that is made up stands in for it. */
+    @Test fun theSwitchReopensTheOutputForAConnectedDac() {
+        app.mixerPort = MadeUpDac(48_000 to 16)
+        switchBothWays("usb-dac-16-48.flac", dac = true)
+    }
+
+    /** Plays [asset] and turns the setting on and off. A connected [dac] gets a new output. */
+    private fun switchBothWays(asset: String, dac: Boolean) {
         val file = File(app.filesDir, "switch.flac")
-        InstrumentationRegistry.getInstrumentation().context.assets.open(
-            "night-walk.flac"
-        ).use { input -> file.outputStream().use(input::copyTo) }
+        InstrumentationRegistry.getInstrumentation().context.assets.open(asset)
+            .use { input -> file.outputStream().use(input::copyTo) }
         val song = Track(
             "local:switch",
             "Switch Walk",
@@ -73,17 +91,11 @@ class BitPerfectSwitchTest {
             }
         }
         screen.awaitThePlayer(model)
-        screen.runOnIdle { model.play(listOf(song), 0, "", shuffle = false) }
+        // A short song stands a few times in the queue, so that it does not end while they switch.
+        screen.runOnIdle { model.play(List(4) { song }, 0, "", shuffle = false) }
         screen.waitUntil(20_000) {
             model.state.value.playback.playing && outputs.playedMs() > 200
         }
-        val dac = app.getSystemService(
-            AudioManager::class.java
-        ).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-            .any {
-                it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
-                    it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-            }
         for (on in listOf(true, false)) {
             val since = System.currentTimeMillis()
             val before = outputs.opened

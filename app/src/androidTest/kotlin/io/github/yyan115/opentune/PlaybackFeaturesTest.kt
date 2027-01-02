@@ -1,7 +1,9 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
+import android.media.audiofx.Equalizer
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.ContextCompat
@@ -10,8 +12,10 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.EqualizerInfo
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -145,31 +149,73 @@ class PlaybackFeaturesTest {
         }
     }
 
-    @Test fun equalizerCanBeSwitchedOnWhilePlaying() {
+    /** Plays the song and then turns the equalizer on, with its first band at the top. */
+    private fun turnTheEqualizerOn(): EqualizerInfo {
         val info = EqualizerInfo.read(InstrumentationRegistry.getInstrumentation().targetContext) {
             throw AssertionError("The equalizer of the emulator could not be read", it)
         }
         assertNotNull("The emulator should provide the built-in equalizer", info)
         assertTrue(info!!.bands > 0 && info.maxLevel > info.minLevel)
         startPlaying()
+        val levels = List(info.bands) { if (it == 0) info.maxLevel else 0 }
         compose.runOnIdle {
-            model.settings {
-                it.copy(
-                    equalizer = true,
-                    equalizerLevels = List(info.bands) {
-                        if (it == 0) {
-                            info.maxLevel
-                        } else {
-                            0
-                        }
-                    }
-                )
-            }
+            model.settings { it.copy(equalizer = true, equalizerLevels = levels) }
         }
         compose.waitUntilWhileThePhoneRuns { model.state.value.settings.equalizer }
         soundGoesOn()
+        return info
+    }
+
+    private fun turnTheEqualizerOff() {
         compose.runOnIdle { model.settings { it.copy(equalizer = false) } }
         compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.equalizer }
+    }
+
+    @Test fun equalizerCanBeSwitchedOnWhilePlaying() {
+        val began = System.currentTimeMillis()
+        fun log() = app.debugLog.entries().filter { it.at >= began }.map { it.text }
+        val _ = turnTheEqualizerOn()
+        compose.waitUntilWhileThePhoneRuns { "equalizer on" in log() }
+        turnTheEqualizerOff()
+        compose.waitUntilWhileThePhoneRuns { "equalizer off" in log() }
         soundGoesOn()
+        val faults = log().filter { it.startsWith(Fault.EQUALIZER_FAILED.text) }
+        assertEquals(emptyList<String>(), faults)
+    }
+
+    // Android 12 gives no second app the effect of an output that is in use.
+    @SdkSuppress(minSdkVersion = Build.VERSION_CODES.TIRAMISU)
+    @Test
+    fun anotherAppFindsTheEqualizerInTheHandsOfTheApp() {
+        val info = turnTheEqualizerOn()
+        var held: EqualizerOfTheOutput? = null
+        compose.waitUntilWhileThePhoneRuns {
+            held = equalizerForAnotherApp()
+            held?.on == true
+        }
+        assertEquals(EqualizerOfTheOutput(on = true, info.maxLevel, free = false), held)
+        turnTheEqualizerOff()
+        compose.waitUntilWhileThePhoneRuns { equalizerForAnotherApp()?.free == true }
+        soundGoesOn()
+    }
+
+    /** Whether the effect is [on], the level of its first [band], and whether no app holds it. */
+    private data class EqualizerOfTheOutput(val on: Boolean, val band: Int, val free: Boolean)
+
+    /**
+     * What another app finds that asks for the effect of the output of the app. Each look asks
+     * anew, because the effect moves the sound to another output, and an effect that was given
+     * before hears nothing of it any more. Null in the moment in which the old output goes, when
+     * Android gives no effect.
+     */
+    private fun equalizerForAnotherApp(): EqualizerOfTheOutput? {
+        val session = app.debugLog.entries().last { it.text.startsWith("audio session ") }
+        val number = session.text.removePrefix("audio session ").toInt()
+        val other = runCatching { Equalizer(-1, number) }.getOrNull() ?: return null
+        return try {
+            EqualizerOfTheOutput(other.enabled, other.getBandLevel(0).toInt(), other.hasControl())
+        } finally {
+            other.release()
+        }
     }
 }

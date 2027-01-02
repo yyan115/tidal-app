@@ -103,6 +103,8 @@ class AudioPathAndLogTest {
 
     @Test fun aSongThatDoesNotPlayShowsNoPath() {
         details(null)
+        // The sheet is there, so what is not found below is left out by it.
+        value("source-codec").assertTextEquals("FLAC")
         listOf("source-decoder", "source-output", "source-android", "source-device").forEach {
             assertTrue(it, compose.onAllNodesWithTag(it).fetchSemanticsNodes().isEmpty())
         }
