@@ -317,7 +317,8 @@ class StartOfTheNight(unittest.TestCase):
     def test_the_start_gives_its_answer_and_a_night_that_is_left_out_has_the_step_that_names_it(self):
         job = nightly()["jobs"]["start"]
         self.assertEqual(nightly_halves.START_JOB, job["name"])
-        self.assertEqual({"run": "${{ steps.decide.outputs.run }}", "parallel": "${{ steps.decide.outputs.parallel }}"}, job["outputs"])
+        self.assertEqual({"run": "${{ steps.decide.outputs.run }}", "parallel": "${{ steps.decide.outputs.parallel }}",
+                          "on_its_side": "${{ steps.side.outputs.devices }}"}, job["outputs"])
         self.assertEqual({"contents": "read", "actions": "read"}, job["permissions"])
         decide = next(step for step in job["steps"] if step.get("id") == "decide")
         self.assertEqual("python3 scripts/night_start.py", decide["run"])

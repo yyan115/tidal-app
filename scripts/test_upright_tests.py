@@ -30,17 +30,17 @@ class UprightTests(unittest.TestCase):
         self.assertLess(set(tablet), set(phone))
         self.assertTrue(all(name.startswith("io.github.yyan115.opentune.") for name in phone))
 
-    def test_the_night_runs_both_parts_on_a_phone_and_a_tablet_that_are_wider_than_high(self):
+    def test_the_night_runs_both_parts_on_the_phone_and_the_tablet_of_the_upright_nights(self):
         jobs = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))["jobs"]
-        matrix = jobs["device-on-its-side"]["strategy"]["matrix"]
-        self.assertEqual([1, 2], matrix["part"])
-        self.assertEqual(["phone", "tablet"], [screen["name"] for screen in matrix["screen"]])
-        for screen in matrix["screen"]:
-            width, height = map(int, screen["size"].split("x"))
-            self.assertGreater(width, height)
+        job = jobs["device-on-its-side"]
+        self.assertEqual([1, 2], job["strategy"]["matrix"]["part"])
+        step = next(step for step in job["steps"] if step.get("uses") == "./.github/actions/run-on-emulator")
+        sizes = re.findall(r"'(\d+)x(\d+)@(\d+)'", step["env"]["SCREEN"])
+        self.assertTrue(step["env"]["SCREEN"].startswith("${{ matrix.device == 'phone' && "))
         upright = {screen["name"]: screen for screen in jobs["device"]["strategy"]["matrix"]["screen"]}
-        for screen in matrix["screen"]:
-            self.assertEqual(upright[screen["name"]], {**screen, "size": "x".join(reversed(screen["size"].split("x")))})
+        for name, (width, height, density) in zip(("phone", "tablet"), sizes, strict=True):
+            self.assertGreater(int(width), int(height))
+            self.assertEqual(upright[name], {"name": name, "size": f"{height}x{width}", "density": int(density)})
         for name in ("last-times", "budgets"):
             self.assertIn("device-on-its-side", jobs[name]["needs"])
 

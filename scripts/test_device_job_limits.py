@@ -14,6 +14,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import lost_emulators  # noqa: E402
+import night_side  # noqa: E402
 
 LIMIT = ROOT / "scripts" / "limit.sh"
 ALIVE = ROOT / "scripts" / "emulator_alive.sh"
@@ -215,7 +216,8 @@ class DeviceJobRules(unittest.TestCase):
         # The last step can fail the action, and the steps after it would not run.
         self.assertLess(steps.index(keep), len(steps) - 1)
         for name, key, job, _ in device_steps():
-            sizes = [len(values) for values in job["strategy"]["matrix"].values()]
+            # The devices on their side come from scripts/night_side.py, which gives two at most.
+            sizes = [len(night_side.DEVICES if isinstance(values, str) else values) for values in job["strategy"]["matrix"].values()]
             self.assertLessEqual(math.prod(sizes), lost_emulators.JOBS.get(key, 0), f"{name}:{key}")
 
     def test_the_install_of_the_emulator_is_told_to_the_time_check(self):

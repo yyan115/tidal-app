@@ -37,6 +37,16 @@ on:
           - monkey with the fake TIDAL
           - long play
           - release app
+      side:
+        description: The device that lies on its side. The phone and the tablet take turns by the day. A night before a release asks for the one that is missing.
+        required: false
+        default: by the day
+        type: choice
+        options:
+          - by the day
+          - phone
+          - tablet
+          - both
       monkey_events:
         description: The number of events that the Monkey sends to the app. A run with more events can go over the time budget of its job.
         required: false
@@ -70,6 +80,7 @@ jobs:
     outputs:
       run: ${{ steps.decide.outputs.run }}
       parallel: ${{ steps.decide.outputs.parallel }}
+      on_its_side: ${{ steps.side.outputs.devices }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +91,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PARALLEL: ${{ inputs.parallel }}
         run: python3 scripts/night_start.py
+      - name: Choose the device that lies on its side
+        id: side
+        env:
+          SIDE: ${{ inputs.side }}
+        run: python3 scripts/night_side.py choose
       # A run with this step ran no night. It ends green and counts neither as a green night nor as a red one (scripts/nightly_halves.py).
       - name: Leave the night out, a whole one has run on this commit today
         if: steps.decide.outputs.run == 'false'
@@ -225,11 +241,11 @@ jobs:
           path: test-record/
           if-no-files-found: error
 
-  # Every device test and every row of the screen matrix on a phone and on a tablet that lie on their side. What a low screen cuts or hides shows here. The layout of a
-  # device on its side depends on its size and not on its version, so one version runs them. The tests that need a device that stands upright are in
-  # scripts/upright_tests.tsv, each with its reason.
+  # Every device test and every row of the screen matrix on a phone or a tablet that lies on its side. What a low screen cuts or hides shows here. The phone and the tablet
+  # take turns by the day (scripts/night_side.py), because the night has no minutes for both. The layout of a device on its side depends on its size and not on its version,
+  # so one version runs them. The tests that need a device that stands upright are in scripts/upright_tests.tsv, each with its reason.
   device-on-its-side:
-    name: Device on its side, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
+    name: Device on its side, ${{ matrix.device }}, part ${{ matrix.part }} of 2
     needs: [start, device-build]
     if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
@@ -241,9 +257,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        screen:
-          - { name: phone, size: 2400x1080, density: 420 }
-          - { name: tablet, size: 2560x1600, density: 320 }
+        device: ${{ fromJSON(needs.start.outputs.on_its_side) }}
         part: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -265,7 +279,7 @@ jobs:
         env:
           FULL_MATRIX: '1'
           SEED: ${{ inputs.seed || github.run_id }}
-          SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
+          SCREEN: ${{ matrix.device == 'phone' && '2400x1080@420' || '2560x1600@320' }}
           PART: ${{ matrix.part }}
         with:
           api-level: 36
@@ -293,7 +307,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: on-its-side-${{ matrix.screen.name }}-part-${{ matrix.part }}-results
+          name: on-its-side-${{ matrix.device }}-part-${{ matrix.part }}-results
           retention-days: 7
           path: |
             app/build/outputs/androidTest-results/
@@ -304,15 +318,15 @@ jobs:
         if: always()
         env:
           ANDROID: '36'
-          SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
-          JOB: Device on its side, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
+          SCREEN: ${{ matrix.device == 'phone' && '2400x1080@420' || '2560x1600@320' }}
+          JOB: Device on its side, ${{ matrix.device }}, part ${{ matrix.part }} of 2
           SEED: ${{ inputs.seed || github.run_id }}
         run: python3 scripts/record_tests.py test-record/record.json shard-results --android "$ANDROID" --screen "$SCREEN" --job "$JOB"
       - name: Keep the record of the tests
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: test-record-on-its-side-${{ matrix.screen.name }}-part-${{ matrix.part }}
+          name: test-record-on-its-side-${{ matrix.device }}-part-${{ matrix.part }}
           retention-days: 90
           path: test-record/
           if-no-files-found: error
@@ -586,6 +600,11 @@ jobs:
           retention-days: 90
           path: night-records/
           overwrite: true
+      - name: Name the device that lay on its side, and the last one before it
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/night_side.py record
       - name: Print the tests that ran when an emulator was lost
         if: always()
         env:
