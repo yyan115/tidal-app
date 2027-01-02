@@ -51,6 +51,21 @@ object DisplayPicture {
     /** Takes the picture of the display. A test of a display that shows nothing takes its own. */
     var camera: () -> Bitmap? = ::asItIs
 
+    /** What the frame that Android holds of a window shows. */
+    enum class Frame {
+        /** Something other than black. */
+        PICTURE,
+
+        /** Black, such as a page of the app that is black. */
+        BLACK,
+
+        /** The window has drawn nothing yet, or Android gave no copy of its frame. */
+        NOTHING_YET
+    }
+
+    /** Reads the frame of a window. A test of a window that draws late takes its own. */
+    var frameOf: (Window) -> Frame = ::copyOfTheFrame
+
     /**
      * The display while no window of the system or of another app lies over the app. A window that
      * does is given a short time to go. When it stays, the test ends with the name of the window
@@ -68,14 +83,14 @@ object DisplayPicture {
         val end = System.currentTimeMillis() + patienceMillis
         while (true) {
             var over = ScreenWindows.overTheApp()
-            var hidden = false
+            var seen = Seen.THE_APP
             if (over.isEmpty()) {
                 val picture = camera()
                 // A window can come up while the picture is taken.
                 over = ScreenWindows.overTheApp()
                 if (over.isEmpty() && picture != null) {
-                    hidden = hidesTheApp(picture)
-                    if (!hidden) {
+                    seen = seenIn(picture)
+                    if (seen == Seen.THE_APP) {
                         stayed = emptyList()
                         blackSince = null
                         return picture
@@ -84,15 +99,25 @@ object DisplayPicture {
                 picture?.recycle()
             }
             val late = System.currentTimeMillis() > end
-            if (hidden) stopForTheHiddenApp(late)
+            if (seen == Seen.HIDDEN) stopForTheHiddenApp(late)
             if (over.isNotEmpty() && (late || over == stayed)) {
                 stayed = over
                 throw OtherWindowOverTheApp(over)
             }
-            if (late) throw AssertionError("Android gave no picture of the display")
+            if (late) {
+                val why = if (seen == Seen.NOTHING_YET) {
+                    "The window of the app has drawn nothing in $patienceMillis ms"
+                } else {
+                    "Android gave no picture of the display"
+                }
+                throw AssertionError(why)
+            }
             Thread.sleep(200)
         }
     }
+
+    /** What a picture of the display stands for. */
+    private enum class Seen { THE_APP, HIDDEN, NOTHING_YET }
 
     /**
      * Ends the test while the display hides the app. The first test fails once [late] says that
@@ -114,11 +139,19 @@ object DisplayPicture {
     }
 
     /**
-     * Whether the display is black between the bars of the system while a window of the app holds
-     * something else. A black page of the app is black in its window too.
+     * What the picture of the display shows. It is black between the bars of the system while it
+     * hides the app, whose window then holds something else, and while a window of the app has
+     * drawn nothing yet. A black page of the app is black in its window too.
      */
-    private fun hidesTheApp(picture: Bitmap): Boolean =
-        blackBetweenTheBars(picture) && windowsInFront().any(::holdsAPicture)
+    private fun seenIn(picture: Bitmap): Seen {
+        if (!blackBetweenTheBars(picture)) return Seen.THE_APP
+        val frames = windowsInFront().map(frameOf)
+        return when {
+            Frame.PICTURE in frames -> Seen.HIDDEN
+            Frame.NOTHING_YET in frames -> Seen.NOTHING_YET
+            else -> Seen.THE_APP
+        }
+    }
 
     private fun barHeight(name: String): Int {
         val system = Resources.getSystem()
@@ -144,10 +177,10 @@ object DisplayPicture {
         return windows
     }
 
-    /** Whether the frame of [window] that Android holds has something other than black. */
-    private fun holdsAPicture(window: Window): Boolean {
-        val view = window.peekDecorView() ?: return false
-        if (view.width == 0 || view.height == 0) return false
+    /** The frame of [window] that Android holds. */
+    fun copyOfTheFrame(window: Window): Frame {
+        val view = window.peekDecorView() ?: return Frame.NOTHING_YET
+        if (view.width == 0 || view.height == 0) return Frame.NOTHING_YET
         val frame = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         val copied = CountDownLatch(1)
         var result = PixelCopy.ERROR_UNKNOWN
@@ -158,10 +191,19 @@ object DisplayPicture {
                 copied.countDown()
             }, Handler(Looper.getMainLooper()))
         }.isSuccess
-        val holds = asked && copied.await(STILL_MILLIS, TimeUnit.MILLISECONDS) &&
-            result == PixelCopy.SUCCESS && !blackBetweenTheBars(frame)
+        val answered = asked && copied.await(STILL_MILLIS, TimeUnit.MILLISECONDS) &&
+            result == PixelCopy.SUCCESS
+        val held = when {
+            // A window that has drawn nothing gives no data, and a busy phone can be slower than
+            // the wait, so the display is looked at again.
+            !answered -> Frame.NOTHING_YET
+
+            blackBetweenTheBars(frame) -> Frame.BLACK
+
+            else -> Frame.PICTURE
+        }
         frame.recycle()
-        return holds
+        return held
     }
 
     /**

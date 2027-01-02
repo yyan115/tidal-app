@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,7 +15,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.ui.OpenTuneTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,15 +45,31 @@ class ReadabilityToastTest {
                 }
             }
         }
+        // The screen is on the display before the toast lies over it.
+        check(DisplayPicture.drawFrame(compose, 15_000)) { "The screen drew nothing" }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         assertEquals(emptyList<String>(), Readability.problems(compose))
         // A toast without a text is a plain box, so a text under it has no pixels of its own.
         instrumentation.runOnMainSync {
             Toast.makeText(instrumentation.targetContext, " ".repeat(60), Toast.LENGTH_LONG).show()
         }
+        val under = pictureUnderTheToast()
+        assertEquals(emptyList<String>(), Readability.problems(compose, shown = under))
+        under.recycle()
+    }
+
+    // The toast goes by itself, so its picture is taken while it shows, and the reading starts from
+    // that picture however late it comes.
+    private fun pictureUnderTheToast(): Bitmap {
         val end = System.currentTimeMillis() + 5_000
-        while (!Readability.toastShows() && System.currentTimeMillis() < end) Thread.sleep(50)
-        assertTrue("The toast shows", Readability.toastShows())
-        assertEquals(emptyList<String>(), Readability.problems(compose))
+        while (System.currentTimeMillis() < end) {
+            if (Readability.toastShows()) {
+                val picture = DisplayPicture.asItIs()
+                if (Readability.toastShows() && picture != null) return picture
+                picture?.recycle()
+            }
+            Thread.sleep(50)
+        }
+        throw AssertionError("The toast did not show")
     }
 }
