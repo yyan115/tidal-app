@@ -89,6 +89,16 @@ class SongFilesTest {
         .lastOrNull { it.at >= since && it.text.startsWith(Fault.PLAYBACK_ERROR.text) }
         ?.text.orEmpty().contains(", retrying")
 
+    /**
+     * Whether the queue ended after the player turned to [song]. The end of the song before can be
+     * written late, and its line names no song.
+     */
+    private fun ended(since: Long, song: Track) = app.debugLog.entries()
+        .dropWhile {
+            it.at < since || it.song?.id != song.id || !it.text.startsWith("now playing")
+        }
+        .any { it.text.startsWith("queue ended") }
+
     /** What became of a song of this kind: heard, the message of the app, or nothing of both. */
     private fun played(kind: SongKind): String {
         if (model.state.value.playback.error != null) {
@@ -99,14 +109,15 @@ class SongFilesTest {
             compose.runOnIdle { model.stopPlayback() }
         }
         val begin = System.currentTimeMillis()
-        play(song(kind))
+        val track = song(kind)
+        play(track)
         var result = ""
         compose.waitUntil(15_000) {
             val error = model.state.value.playback.error
             result = when {
                 error != null && !triesAgain(begin) -> error
                 logged(begin, "sound starts") -> HEARD
-                logged(begin, "queue ended") -> "over"
+                ended(begin, track) -> "over"
                 else -> ""
             }
             result.isNotEmpty()

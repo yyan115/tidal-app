@@ -77,8 +77,11 @@ class TopResultPlaysTest {
         screen.onNode(hasSetTextAction()).performTextInput("hello")
         val top = app.getString(R.string.search_top_result)
         // The label is in capitals.
+        // The songs of the phone are in the search once the library has been read.
         screen.waitUntil(20_000) {
-            screen.onAllNodes(hasText(top, ignoreCase = true)).fetchSemanticsNodes().isNotEmpty()
+            model.state.value.library.read &&
+                screen.onAllNodes(hasText(top, ignoreCase = true)).fetchSemanticsNodes()
+                    .isNotEmpty()
         }
         // The same song stands again among the tracks below the top result.
         screen.onAllNodes(hasText("Hello") and hasClickAction()).onFirst().performClick()

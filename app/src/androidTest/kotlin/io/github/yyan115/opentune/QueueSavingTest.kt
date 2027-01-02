@@ -10,6 +10,7 @@ import io.github.yyan115.opentune.core.JsonCodec
 import io.github.yyan115.opentune.core.QueueOrder
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
+import io.github.yyan115.opentune.playback.QueueSaver
 import io.github.yyan115.opentune.playback.SavedQueueFiles
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
@@ -97,6 +98,11 @@ class QueueSavingTest {
         )
     }
 
+    /** Whether no thread is in the code that writes the queue. */
+    private fun nobodySaves() = Thread.getAllStackTraces().values.none { stack ->
+        stack.any { it.className.startsWith(QueueSaver::class.java.name) }
+    }
+
     /**
      * The service may stop a moment after the queue was emptied, so it saves the empty queue at
      * once and not after the pause that follows other changes. The player tells the service of the
@@ -106,7 +112,9 @@ class QueueSavingTest {
     @Test fun aQueueThatWasEmptiedIsNotSavedAnyMore() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         compose.runOnIdle { model.play(tracks(2, uri())) }
-        compose.waitUntil(15_000) { savedTitles().size == 2 }
+        // A queue that is emptied while the write of the songs still holds its lock is written
+        // behind it, so the test waits for that write to end.
+        compose.waitUntil(15_000) { savedTitles().size == 2 && nobodySaves() }
         instrumentation.runOnMainSync {
             checkNotNull(PlaybackService.openSession).player.clearMediaItems()
         }
