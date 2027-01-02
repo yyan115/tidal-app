@@ -17,6 +17,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.AudioQuality
 import io.github.yyan115.opentune.core.Mp4Fragments
 import io.github.yyan115.opentune.core.Track
@@ -33,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -483,11 +485,14 @@ class SeekInEveryKindTest {
             place = times[from] / 1_000 + frame * 1_000L / heard.rate
             break
         }
-        assertTrue(
-            "$what: sought $sought ms, and the sound is not the one of the samples from there. " +
-                unlike(heard, decoded(file, at + 1)),
-            place != null
-        )
+        if (place == null) {
+            keep(heard, "unheard-${kind.name}-$sought")
+            val skipped = maxOf(kind.started, heard.rate / 50 * 2)
+            fail(
+                "$what: sought $sought ms, and the sound is not the one of the samples from " +
+                    "there. " + unlike(heard, file, at, skipped)
+            )
+        }
         if (kind == Kind.AAC_HIGH) {
             val whole = wholes.getOrPut(file.size) { decoded(file) }
             assertTrue(
@@ -498,12 +503,53 @@ class SeekInEveryKindTest {
         return checkNotNull(place)
     }
 
-    /** Where [heard] differs from [song], for the message of a failed comparison. */
-    private fun unlike(heard: TakenSound, song: Sound): String {
-        val different = (0 until minOf(heard.samples, song.samples.size))
-            .filter { heard.sample(it) != song.samples[it] }
-        return "${different.size} of ${heard.samples} samples differ from the ones after that " +
-            "place, the last one at ${different.lastOrNull()}"
+    /**
+     * Keeps [heard] among the files of the run as [name], each sample as 32 bits with the low byte
+     * first, so that a sound that was not found can be looked for again.
+     */
+    private fun keep(heard: TakenSound, name: String) {
+        val folder = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
+        val bytes = ByteBuffer.allocate(heard.samples * 4).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(heard.samples) { bytes.putInt(heard.sample(it).toInt()) }
+        File(folder ?: return, "$name.raw").writeBytes(bytes.array())
+    }
+
+    /**
+     * How far [heard] is from the sound of [file] from each sample around the one of the number
+     * [at], for the message of a failed comparison: the frame at which it comes closest, and the
+     * largest difference there with its place. The first [skipped] samples are left out.
+     */
+    private fun unlike(heard: TakenSound, file: ByteArray, at: Int, skipped: Int): String {
+        val samples = timesOf(file).indices
+        return (at - 2..at + 2).filter { it in samples }.joinToString("; ") { from ->
+            val there = decoded(file, from, heard.samples + 2 * LATEST)
+            var least = Double.MAX_VALUE
+            var frame = 0
+            var place = 0
+            for (start in 0..LATEST) {
+                val until = minOf(heard.samples, there.samples.size - start * 2)
+                if (until - skipped <= 4_000) break
+                var most = 0.0
+                var where = skipped
+                var sample = skipped
+                while (sample < until && most < least) {
+                    val off = abs(heard.sample(sample) - there.samples[start * 2 + sample])
+                    if (off > most) {
+                        most = off
+                        where = sample
+                    }
+                    sample++
+                }
+                if (most < least) {
+                    least = most
+                    frame = start
+                    place = where
+                }
+            }
+            val steps = (least / 65_536).toInt()
+            "from sample ${from - at} at frame $frame: " +
+                "$steps steps of 16 bits at $place of ${heard.samples}"
+        }
     }
 
     private fun placeOf(
