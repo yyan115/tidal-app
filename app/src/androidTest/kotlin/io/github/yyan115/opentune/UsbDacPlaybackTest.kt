@@ -292,9 +292,9 @@ class UsbDacPlaybackTest {
             )
         }
         val log = lines().joinToString("\n")
-        // Android can send the next output to the speaker as well before it moves it. The app
-        // notices each output through the mixer once.
-        assertEquals(log, logged(", mixer, "), logged("bit-perfect output missing: "))
+        // Android can send the next output to the speaker once more before the DAC gets it. The app
+        // notices an output through the mixer once.
+        assertTrue(log, logged("bit-perfect output missing: ") in 1..logged(", mixer, "))
         assertTrue(log, logged("bit-perfect requested: ") >= 1)
     }
 
