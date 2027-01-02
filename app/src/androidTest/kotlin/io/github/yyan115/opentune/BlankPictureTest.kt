@@ -4,6 +4,7 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,8 @@ class BlankPictureTest {
         compose.setContent { Box(Modifier.fillMaxSize().background(Color.Red)) }
         compose.waitForIdle()
         val test = DisplayPicture.test
+        // A name of an earlier failure of the display goes before the fault is planted.
+        DisplayPicture.ofTheApp().recycle()
         try {
             // The display that an emulator showed: the bars of the system and black between them.
             DisplayPicture.camera = { DisplayPicture.asItIs()?.let(::blackenedBetweenTheBars) }
@@ -83,6 +86,52 @@ class BlankPictureTest {
             // The picture that is read forgets the fault, so that no later test is left out.
             DisplayPicture.ofTheApp().recycle()
         }
+    }
+
+    // A window can take longer than the screen to draw its first frame, and the display is black
+    // until then.
+    @Test fun aWindowThatHasNotDrawnYetIsWaitedFor() {
+        compose.setContent { Box(Modifier.fillMaxSize().background(Color.Red)) }
+        compose.waitForIdle()
+        val drawnAt = SystemClock.uptimeMillis() + 3_000
+        fun drawn() = SystemClock.uptimeMillis() >= drawnAt
+        try {
+            DisplayPicture.camera = {
+                DisplayPicture.asItIs()?.let {
+                    if (drawn()) it else blackenedBetweenTheBars(it)
+                }
+            }
+            DisplayPicture.frameOf = {
+                if (drawn()) DisplayPicture.copyOfTheFrame(it) else DisplayPicture.Frame.NOTHING_YET
+            }
+            val picture = DisplayPicture.ofTheApp()
+            val middle = picture.getPixel(picture.width / 2, picture.height / 2)
+            assertEquals(android.graphics.Color.RED, middle)
+            picture.recycle()
+            assertTrue("The window was waited for", drawn())
+        } finally {
+            DisplayPicture.camera = DisplayPicture::asItIs
+            DisplayPicture.frameOf = DisplayPicture::copyOfTheFrame
+        }
+    }
+
+    @Test fun aWindowThatNeverDrawsFailsTheTestWithThatReasonAndNoLaterOne() {
+        compose.setContent { Box(Modifier.fillMaxSize().background(Color.Red)) }
+        compose.waitForIdle()
+        try {
+            DisplayPicture.camera = { DisplayPicture.asItIs()?.let(::blackenedBetweenTheBars) }
+            DisplayPicture.frameOf = { DisplayPicture.Frame.NOTHING_YET }
+            DisplayPicture.patienceMillis = 1_000
+            val failure = assertThrows(AssertionError::class.java) {
+                val _ = DisplayPicture.ofTheApp()
+            }
+            assertEquals("The window of the app has drawn nothing in 1000 ms", failure.message)
+        } finally {
+            DisplayPicture.camera = DisplayPicture::asItIs
+            DisplayPicture.frameOf = DisplayPicture::copyOfTheFrame
+            DisplayPicture.patienceMillis = DisplayPicture.PATIENCE_MILLIS
+        }
+        DisplayPicture.ofTheApp().recycle()
     }
 
     private fun blackenedBetweenTheBars(picture: Bitmap): Bitmap {

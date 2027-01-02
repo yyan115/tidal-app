@@ -29,14 +29,19 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class OtherWindowOverTheAppTest {
     @get:Rule val compose = createComposeRule()
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val otherApp = InstrumentationRegistry.getInstrumentation().context.packageName
     private val dialog = "$otherApp/${DialogActivity::class.java.name}"
 
-    @Before fun showAPage() = compose.setContent {
-        Column(Modifier.fillMaxSize().background(Color(0xFF0F1012)).padding(48.dp)) {
-            Text("Easy to read", color = Color(0xFFA2A7AF))
-            Text("Hard to read", color = Color(0xFF2A2C30))
+    @Before fun showAPage() {
+        compose.setContent {
+            Column(Modifier.fillMaxSize().background(Color(0xFF0F1012)).padding(48.dp)) {
+                Text("Easy to read", color = Color(0xFFA2A7AF))
+                Text("Hard to read", color = Color(0xFF2A2C30))
+            }
         }
+        // The page is on the display before another app lies over it.
+        check(DisplayPicture.drawFrame(compose, 15_000)) { "The page drew nothing" }
     }
 
     @After fun waitAsLongAsEveryTestDoes() {
@@ -48,32 +53,42 @@ class OtherWindowOverTheAppTest {
         assertEquals("$problems", listOf("Hard to read"), problems.map { it.split('"')[1] })
     }
 
-    /** Starts the dialog of the other app, which goes by itself after [millis]. */
-    private fun startTheDialog(millis: Int) {
-        val answer = ScreenOverride.shell("am start -W -n $dialog --ei ms $millis")
-        assertTrue("The dialog of the other app did not start: $answer", "Status: ok" in answer)
-        compose.waitUntil(10_000) { ScreenWindows.overTheApp().any { it.owner == otherApp } }
+    /** Runs [during] under the dialog of the other app, which stays until the test ends it. */
+    private fun underTheDialog(during: () -> Unit) {
+        DialogActivity.over(context, otherApp, STAYS_MILLIS) {
+            compose.waitUntil(10_000) { ScreenWindows.overTheApp().any { it.owner == otherApp } }
+            during()
+        }
     }
 
     @Test fun aDialogOfAnotherAppIsNamedAndNoColourIsRead() {
         assertOnlyTheHardTextIsFound()
-        startTheDialog(millis = 6_000)
-        DisplayPicture.patienceMillis = 1_000
-        val end =
-            assertThrows(OtherWindowOverTheApp::class.java) {
-                val _ = Readability.problems(compose)
-            }
-        assertEquals(
-            "The app cannot be seen, so none of its colours was read. " +
-                "Over it lies the window \"$dialog\" of $otherApp",
-            end.message
-        )
+        underTheDialog {
+            DisplayPicture.patienceMillis = 1_000
+            val end =
+                assertThrows(OtherWindowOverTheApp::class.java) {
+                    val _ = Readability.problems(compose)
+                }
+            assertEquals(
+                "The app cannot be seen, so none of its colours was read. " +
+                    "Over it lies the window \"$dialog\" of $otherApp",
+                end.message
+            )
+        }
         compose.waitUntil(15_000) { ScreenWindows.overTheApp().isEmpty() }
         assertOnlyTheHardTextIsFound()
     }
 
     @Test fun aDialogThatGoesByItselfIsWaitedFor() {
-        startTheDialog(millis = 3_000)
-        assertOnlyTheHardTextIsFound()
+        underTheDialog {
+            // The dialog goes a second from now, while the colours are read.
+            context.startActivity(DialogActivity.start(otherApp, 1_000))
+            assertOnlyTheHardTextIsFound()
+        }
+    }
+
+    private companion object {
+        // Longer than any of these tests, which end the dialog themselves.
+        const val STAYS_MILLIS = 60_000
     }
 }
