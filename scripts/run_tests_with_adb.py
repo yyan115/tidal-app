@@ -53,6 +53,7 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 
+import failed_tests
 import lost_emulators
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -600,6 +601,7 @@ def main(arguments: list[str]) -> int:
         run.stop(reason)
         failed = [case for case in run.cases if case.outcome == "failed"]
         write()
+        say_failed()
         for case in failed:
             log = log_of(case, log_folder)
             if log:
@@ -611,6 +613,11 @@ def main(arguments: list[str]) -> int:
         cases = [*kept, *(case for case in run.cases if case.outcome)]
         if cases:
             (RESULTS / f"TEST-{device.serial}.xml").write_bytes(as_xml(cases, device.serial, notes))
+
+    def say_failed() -> None:
+        # The log of the job names each failed test with the start of its failure.
+        failed_tests.main([str(RESULTS)])
+        sys.stdout.flush()
 
     def cut(*_: object) -> None:
         finish("It was stopped at its time limit.")
@@ -635,6 +642,7 @@ def main(arguments: list[str]) -> int:
         connection.close()
         if lost:
             write()
+            say_failed()
             return report_loss(device, kept, run, loss["announced"] if loss else run.announced, arguments)
         ended = connection.ended
 

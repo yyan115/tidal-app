@@ -22,6 +22,7 @@ clean() { [ "$failed" = 0 ] && [ "${EARLIER_FAILURE:-0}" = 0 ]; }
 
 end() {
   local code=$?
+  [ -z "${log_of_root:-}" ] || kill "$log_of_root" 2> /dev/null
   if [ "$code" != 0 ] && clean && ! answers; then
     python3 scripts/lost_emulators.py --add "${0##*/}"
     rm -f "${EMULATOR_READY_FILE:-build-log/emulator-ready}"
@@ -79,6 +80,7 @@ home() { adb shell am start -W -a android.intent.action.MAIN -c android.intent.c
 pass() { echo "PASS  $1"; }
 fail() {
   echo "FAIL  $1"
+  echo "::error title=Failed check from outside::${0##*/}: $1"
   # The checks after a device that is gone say nothing about the app, so the script ends, and its end tells whether the emulator was lost.
   ! clean || answers || exit 1
   failed=1
@@ -95,6 +97,25 @@ until_player() {
   done
   echo "wanted $wanted $title, the stand-in saw: ${seen:-no answer}" >&2
   return 1
+}
+
+# Switches adb to root, which the emulator images without the Play Store allow. The answer of "adb root" can be lost although the switch took place, so the emulator is
+# asked. The switch ends the log of the emulator that the job writes, so a second one goes into a file of its own in logcat/.
+to_root() {
+  adb root > /dev/null 2>&1
+  adb wait-for-device
+  local user=""
+  for _ in $(seq 1 10); do
+    user="$(adb shell id -u | tr -d '\r')"
+    [ "$user" = 0 ] && break
+    sleep 1
+  done
+  [ "$user" = 0 ] || { fail "The emulator gave no root, and adb shell runs as user ${user:-unknown}"; return 1; }
+  if [ -d logcat ]; then
+    local name="${0##*/}"
+    adb logcat -v threadtime -b main,system,crash '*:I' > "logcat/${name%.sh}-start-${EMULATOR_ATTEMPT:-1}.txt" 2>&1 < /dev/null &
+    log_of_root=$!
+  fi
 }
 
 [ "$(app seed)" = "seeded 3" ] || { echo "The app did not take the songs."; exit 1; }

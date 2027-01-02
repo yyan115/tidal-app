@@ -18,6 +18,8 @@ case "$*" in
   "shell lose") touch "$folder/lost" ;;
   "shell getprop ro.boot.qemu") echo 1 ;;
   "shell echo alive") echo alive ;;
+  "shell id -u") cat "$folder/user" 2> /dev/null || echo 2000 ;;
+  logcat*) echo "a line of the log" ;;
   *"--es command seed") echo 'Broadcast completed: result=0, data="seeded 3"' ;;
   *"--es command state"*) echo 'Broadcast completed: result=0, data="{PACKAGE}|playing|Outside Song 1"' ;;
 esac
@@ -79,6 +81,23 @@ class LostDuringTheChecks(unittest.TestCase):
         self.assertEqual(1, done.returncode, done.stdout + done.stderr)
         self.assertTrue(self.marker.exists())
         self.assertIn("FAIL  One", done.stdout)
+        self.assertIn("::error title=Failed check from outside::check.sh: One\n", done.stdout)
+
+    def test_an_emulator_without_root_fails_the_checks_that_need_it(self):
+        done = self.check('to_root || exit 1')
+        self.assertEqual(1, done.returncode, done.stdout + done.stderr)
+        self.assertIn("FAIL  The emulator gave no root, and adb shell runs as user 2000", done.stdout)
+
+    def test_a_second_log_of_the_emulator_is_written_after_the_switch_to_root(self):
+        (self.root / "logcat").mkdir()
+        (self.root / "user").write_text("0\n")
+        done = self.check('to_root\nsleep 1', EMULATOR_ATTEMPT="2")
+        self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+        self.assertEqual("a line of the log\n", (self.root / "logcat" / "check-start-2.txt").read_text())
+
+    def test_no_check_from_outside_leaves_itself_out(self):
+        for script in ("check_outside_events.sh", "check_first_press.sh"):
+            self.assertNotIn("SKIP", (SCRIPTS / script).read_text(encoding="utf-8"), script)
 
 
 if __name__ == "__main__":
