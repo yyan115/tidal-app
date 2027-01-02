@@ -162,11 +162,33 @@ class Job(unittest.TestCase):
     def test_both_apps_have_the_signature_of_one_key(self):
         build = str(self.jobs()["monkey-build"]["steps"])
         self.assertEqual(2, build.count("scripts/sign_for_emulator.sh"))
-        self.assertIn("gh release download --repo", build)
         script = next(step for step in self.jobs()["release-app"]["steps"] if step.get("uses") == "./.github/actions/run-on-emulator")["with"]["script"]
         self.assertIn("scripts/check_release_app.sh monkey-app/app-release.apk monkey-app/previous-release.apk", script)
         # The switch to root cuts the connection of the log.
         self.assertLess(script.index("adb root"), script.index("adb logcat"))
+
+    def test_the_app_of_the_last_release_is_found_although_every_release_is_a_prerelease(self):
+        step = next(step for step in self.jobs()["monkey-build"]["steps"] if "gh release download" in step.get("run", ""))
+        lines = step["run"][step["run"].index("# The app that the listeners have now"):]
+        with tempfile.TemporaryDirectory() as directory:
+            folder = pathlib.Path(directory)
+            (folder / "scripts").mkdir()
+            (folder / "monkey-app").mkdir()
+            (folder / "scripts" / "sign_for_emulator.sh").write_text('#!/usr/bin/env bash\ncp "$1" "$2"\n', encoding="utf-8")
+            # gh as it is: without a tag it asks for the newest release that is no prerelease, and there is none.
+            (folder / "gh").write_text("""#!/usr/bin/env bash
+case "$1 $2 $3" in
+  "release list "*) [[ "$*" == *--exclude-drafts* ]] && echo v9.8.7 || echo draft ;;
+  "release download v9.8.7") mkdir previous-app; echo "the last release" > previous-app/OpenTune.apk ;;
+  *) echo "release not found" >&2; exit 1 ;;
+esac
+""", encoding="utf-8")
+            for name in ("gh", "scripts/sign_for_emulator.sh"):
+                (folder / name).chmod(0o755)
+            environment = {**os.environ, "PATH": f"{folder}:{os.environ['PATH']}", "GITHUB_REPOSITORY": "a/b", "RUNNER_TEMP": directory}
+            done = subprocess.run(["bash", "-e", "-c", lines], cwd=folder, capture_output=True, text=True, env=environment, timeout=60)
+            self.assertEqual(0, done.returncode, done.stdout + done.stderr)
+            self.assertEqual("the last release\n", text(folder / "monkey-app" / "previous-release.apk"))
 
     def test_a_result_reaches_the_record_of_the_night_and_every_job_that_judges_the_night_waits_for_it(self):
         jobs = self.jobs()

@@ -758,8 +758,10 @@ jobs:
           mkdir monkey-app
           scripts/sign_for_emulator.sh "$1" monkey-app/app-release.apk
           cp app/build/outputs/mapping/release/mapping.txt monkey-app/mapping.txt
-          # The app that the listeners have now, for the check of the update. Android takes an update only from the same key.
-          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir previous-app
+          # The app that the listeners have now, for the check of the update. Android takes an update only from the same key. The releases are marked as prereleases, and
+          # gh finds no newest release among them by itself, so it is named.
+          tag=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir previous-app
           set -- previous-app/*.apk
           [ "$#" -eq 1 ] || { echo "::error::The last release has $# apps and not one."; exit 1; }
           scripts/sign_for_emulator.sh "$1" monkey-app/previous-release.apk
