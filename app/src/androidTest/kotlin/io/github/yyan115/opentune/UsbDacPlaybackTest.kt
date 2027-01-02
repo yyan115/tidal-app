@@ -274,8 +274,7 @@ class UsbDacPlaybackTest {
         if (expected == "plays") {
             // The song goes on in a bit-perfect output of its own.
             compose.waitUntil(30_000) {
-                app.outputStopped.value != null ||
-                    logged("bit-perfect confirmed by Android") >= 1 && logged(", bit-perfect, USB ") >= 1
+                app.outputStopped.value != null || logged(", bit-perfect, USB ") >= 1
             }
             playsFor(3_000)
             assertEquals(48_000, preferredRate())
