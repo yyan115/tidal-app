@@ -162,6 +162,8 @@ class DeviceTestRulesTest {
         val rules = listOf(
             "CompanionApp.kt",
             "DisplaySettings.kt",
+            // Keeps the system interface from the service of the player while a test ends it.
+            "FreePlayerService.kt",
             "RealNetwork.kt",
             // The rule SmallScreen puts back what this class has read.
             "ScreenOverride.kt",

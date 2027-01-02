@@ -45,6 +45,9 @@ import org.junit.runner.RunWith
 @UnstableApi
 @RunWith(AndroidJUnit4::class)
 class OwnSongsWayTest {
+    @get:Rule(order = -4)
+    val freeService = FreePlayerService()
+
     @get:Rule(order = -3)
     val emptyPlayer = EmptyPlayer()
 
