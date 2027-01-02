@@ -62,7 +62,8 @@ class MixScrollbarTest {
                 Release("mix-radio-$count", "Artist Radio", "", null, type = ReleaseType.MIX)
             )
         }
-        compose.waitUntil(20_000) { shown("Radio song 1") }
+        compose.scrollUntilThere("page-list", hasText("Radio song 1"), timeoutMillis = 20_000)
+        compose.onNodeWithTag("page-list").performScrollToIndex(0)
     }
     private fun shown(text: String) =
         compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()

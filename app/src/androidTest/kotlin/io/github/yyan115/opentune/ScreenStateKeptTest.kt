@@ -5,11 +5,11 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
@@ -94,10 +94,8 @@ class ScreenStateKeptTest {
 
     /** Opens the long playlist and waits until the model has all its songs. */
     private fun openTheLongList() {
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("Long list").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithText("Long list").performClick()
+        compose.scrollUntilThere("device-list", hasText("Long list"))
+        compose.onNodeWithText("Long list").performScrollTo().performClick()
         waitFor("detail-list")
         compose.waitUntil(20_000) { model.state.value.detailTracks.size == 60 }
     }

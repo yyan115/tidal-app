@@ -1,8 +1,11 @@
 package io.github.yyan115.opentune
 
+import android.util.Log
 import android.view.Choreographer
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -115,16 +118,30 @@ class AvoidRepeatsKeyboardTest {
         }
         compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Avoid repeats"))
         compose.onNode(hasText("Avoid repeats") and hasClickAction()).performClick()
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("repeats-days").fetchSemanticsNodes().isNotEmpty()
-        }
-        compose.onNodeWithTag("repeats-days").performClick()
-        val _ = settledKeyboardTop()
+        compose.scrollUntilThere("repeats-list", hasTestTag("repeats-days"))
+        openTheKeyboard()
         compose.onNodeWithTag("repeats-days").performTextReplacement("")
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(ERROR).fetchSemanticsNodes().isNotEmpty()
         }
         compose.waitForIdle()
+    }
+
+    /**
+     * Taps the field of the days. The keyboard of Android 12L can keep the height of the screen
+     * from before the test, and Android then shows nothing of it. It is built anew in that case.
+     */
+    private fun openTheKeyboard() {
+        val days = compose.onNodeWithTag("repeats-days")
+        days.performClick()
+        try {
+            compose.waitUntil(10_000) { keyboardTop() != null }
+        } catch (_: ComposeTimeoutException) {
+            Log.w("AvoidRepeatsKeyboardTest", "The keyboard did not come and is built anew")
+            SoftKeyboard.renew()
+            days.performClick()
+        }
+        val _ = settledKeyboardTop()
     }
 
     private fun assertTheKeyboardCoversNothing() {

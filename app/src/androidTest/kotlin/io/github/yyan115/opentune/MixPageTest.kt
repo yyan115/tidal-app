@@ -85,6 +85,7 @@ class MixPageTest {
 
     @Test fun aMixOfOneSongShowsIt() {
         show(PageFixtures.page(PageFixtures.mixHeader, PageFixtures.list(1)))
+        compose.scrollUntilThere("page-list", hasText("Page song 1"))
         compose.onNodeWithText("Page song 1").assertExists()
         compose.onAllNodesWithText("Load more").assertCountEquals(0)
     }

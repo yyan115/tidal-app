@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
 import androidx.lifecycle.ViewModelProvider
@@ -201,9 +203,8 @@ class TrackMenuRowsTest {
         compose.runOnIdle {
             model.open(Release(playlist.id, playlist.title, "", type = ReleaseType.PLAYLIST))
         }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("file-missing").fetchSemanticsNodes().size == 1
-        }
+        compose.scrollUntilThere("detail-list", hasTestTag("file-missing"))
+        compose.onAllNodesWithTag("file-missing").assertCountEquals(1)
         val options = text(R.string.track_options).replace("%1\$s", "Menu Missing")
         // On a small screen the song lies at the lower edge of the list, and a tap can miss it.
         compose.onNodeWithTag("detail-list").performScrollToNode(hasContentDescription(options))
@@ -302,6 +303,9 @@ class TrackMenuRowsTest {
     @Test fun theQuestionBeforeAFileIsRemovedStaysWhenTheScreenIsBuiltAgain() {
         openMenuOf("Menu Remove")
         val row = hasText(text(R.string.track_remove_file)) and hasClickAction()
+        compose.waitUntilWhileThePhoneRuns(10_000) {
+            runCatching { compose.onNode(row).performScrollTo() }.isSuccess
+        }
         compose.waitUntilDisplayed(row)
         compose.onNode(row).performClick()
         // The question comes over the list of the device, where no playlist is open.

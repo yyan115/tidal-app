@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelProvider
@@ -69,6 +70,8 @@ class PlaylistPageTest {
     private fun tap(label: String) {
         val button = hasText(label) and hasClickAction()
         screen.waitUntil(30_000) { screen.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        // The menu of a song is longer than a low screen. A tab of a page does not scroll.
+        val _ = runCatching { screen.onAllNodes(button).onFirst().performScrollTo() }
         screen.onAllNodes(button).onFirst().performClick()
     }
 

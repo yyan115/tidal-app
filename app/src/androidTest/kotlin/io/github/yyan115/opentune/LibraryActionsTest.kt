@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune
 
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -188,6 +190,14 @@ class LibraryActionsTest {
         }
     }
 
+    /** Brings [what] of the library onto a screen that is too low for all of it. */
+    private fun bringUp(what: SemanticsMatcher) {
+        screen.waitUntil(15_000) {
+            screen.onAllNodesWithTag("library-list").fetchSemanticsNodes().isNotEmpty()
+        }
+        screen.onNodeWithTag("library-list").performScrollToNode(what)
+    }
+
     @Test fun aGreyedSavedSongShowsTheMessageAndShuffleStartsTheSongsThatMayPlay() {
         fake.tracks.addAll(listOf(701, 702))
         fake.marked.add(702)
@@ -199,9 +209,7 @@ class LibraryActionsTest {
             model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702")
         }
         screen.onNode(hasText("Library") and hasClickAction()).performClick()
-        screen.waitUntil(15_000) {
-            screen.onAllNodesWithText("Song 702").fetchSemanticsNodes().isNotEmpty()
-        }
+        bringUp(hasText("Song 702"))
         screen.onAllNodesWithTag("ai-tag", useUnmergedTree = true).assertCountEquals(1)
         screen.onAllNodesWithTag("ai-blocked", useUnmergedTree = true).assertCountEquals(1)
         screen.runOnIdle { model.messageShown() }
@@ -213,6 +221,7 @@ class LibraryActionsTest {
         }
         assertEquals("The greyed song did not start", emptyList<String>(), queue)
         // Shuffle on the title starts the songs that may play.
+        bringUp(hasTestTag("shuffle-all"))
         screen.onNodeWithTag("shuffle-all").performClick()
         screen.waitUntil(30_000) { queue == listOf("701") }
     }
@@ -224,9 +233,8 @@ class LibraryActionsTest {
             model.state.value.favorites.map(Track::id).toSet() == setOf("701", "702")
         }
         screen.onNode(hasText("Library") and hasClickAction()).performClick()
-        screen.waitUntil(15_000) {
-            screen.onAllNodesWithText("Song 702").fetchSemanticsNodes().isNotEmpty()
-        }
+        bringUp(hasText("Song 702"))
+        bringUp(hasText("Tracks") and hasClickAction())
         screen.onNode(hasText("Tracks") and hasClickAction()).assertIsDisplayed()
         screen.onAllNodes(hasText("Saved tracks") and hasClickAction()).assertCountEquals(0)
         // The player names the list for a tap on a song and for Shuffle. Another list plays first
@@ -237,7 +245,10 @@ class LibraryActionsTest {
         val row = hasText("Song 701") and !hasAnyAncestor(hasTestTag("mini-player"))
         for (start in listOf<() -> Unit>({
             screen.onNode(row).performClick()
-        }, { screen.onNodeWithTag("shuffle-all").performClick() })) {
+        }, {
+            bringUp(hasTestTag("shuffle-all"))
+            screen.onNodeWithTag("shuffle-all").performClick()
+        })) {
             // The song 701 plays first, so that the small player shows the title that the row of
             // the list has too.
             screen.runOnIdle {
@@ -247,6 +258,7 @@ class LibraryActionsTest {
             screen.waitUntil(15_000) {
                 screen.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
             }
+            bringUp(row)
             screen.onAllNodes(row).assertCountEquals(1)
             start()
             screen.waitUntil(30_000) { source() == "Saved tracks" }

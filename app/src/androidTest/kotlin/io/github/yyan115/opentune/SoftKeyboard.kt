@@ -25,7 +25,15 @@ class SoftKeyboard : ExternalResource() {
         )
     }
 
-    private companion object {
-        const val SETTING = "show_ime_with_hard_keyboard"
+    companion object {
+        private const val SETTING = "show_ime_with_hard_keyboard"
+
+        /** Android builds the keyboard anew, with the size that the screen has now. */
+        fun renew() {
+            val keyboard = ScreenOverride.shell("settings get secure default_input_method").trim()
+            for (step in listOf("disable", "enable", "set")) {
+                ScreenOverride.shell("ime $step $keyboard")
+            }
+        }
     }
 }

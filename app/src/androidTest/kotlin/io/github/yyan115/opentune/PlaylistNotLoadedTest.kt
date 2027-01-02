@@ -87,6 +87,7 @@ class PlaylistNotLoadedTest {
     }
 
     private fun assertThatItSaysWhy(moment: String) {
+        compose.scrollUntilThere("detail-list", hasText(text(R.string.action_retry)))
         assertEquals(moment, 0, count(R.string.detail_no_tracks))
         assertEquals(moment, 1, count(R.string.action_retry))
     }
@@ -152,7 +153,9 @@ class PlaylistNotLoadedTest {
             compose.runOnIdle { model.open(opened) }
             settled()
             assertEquals(0, count(R.string.detail_no_tracks))
-            compose.onNodeWithText(text(R.string.page_error_offline)).assertIsDisplayed()
+            val reason = text(R.string.page_error_offline)
+            compose.onNodeWithTag("detail-list").performScrollToNode(hasText(reason))
+            compose.onNodeWithText(reason).assertIsDisplayed()
         }
     }
 }

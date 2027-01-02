@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -79,8 +81,14 @@ class DetailRowsTest {
 
     @Test fun aMixShowsTheNumberAndTheCoverOfEachSong() = numberThenCover(ReleaseType.MIX)
 
+    /** The cover at the top fills a low screen, so the rows are brought up first. */
+    private fun bringUpTheRows() {
+        compose.onNodeWithTag("detail-list").performScrollToNode(hasText("Song 1"))
+    }
+
     private fun numberThenCover(type: ReleaseType) {
         show(type)
+        bringUpTheRows()
         assertTrue("The page draws rows", rows() >= 1)
         assertEquals("Every row that is drawn has its number", rows(), numbers())
         assertEquals("Every row that is drawn has its cover", rows(), covers())
@@ -105,6 +113,7 @@ class DetailRowsTest {
 
     @Test fun anAlbumNumbersItsTracks() {
         show(ReleaseType.ALBUM)
+        bringUpTheRows()
         assertTrue("The page draws rows", rows() >= 1)
         assertEquals("Every row that is drawn has its number", rows(), numbers())
         assertEquals(0, covers())

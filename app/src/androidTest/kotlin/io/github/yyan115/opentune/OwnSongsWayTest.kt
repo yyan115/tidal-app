@@ -139,6 +139,7 @@ class OwnSongsWayTest {
     private fun press(tag: String): List<String> {
         compose.runOnIdle { model.stopPlayback() }
         compose.waitUntil(20_000) { queue().isEmpty() }
+        compose.onNodeWithTag("detail-list").performScrollToNode(hasTestTag(tag))
         compose.onAllNodesWithTag(tag).onFirst().performClick()
         compose.waitUntil(20_000) { queue().isNotEmpty() }
         return queue()

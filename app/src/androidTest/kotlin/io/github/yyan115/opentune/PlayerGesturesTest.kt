@@ -24,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -211,10 +212,11 @@ class PlayerGesturesTest {
     }
 
     @Test fun theMenuOfTheFullPlayerCanStopPlayback() {
+        val stop = hasText("Stop playback") and hasClickAction()
         compose.onNodeWithTag("mini-player").performClick()
         compose.waitUntilWhileThePhoneRuns { playerIsOpen() }
         compose.onNodeWithContentDescription("Track options").performClick()
-        compose.onNode(hasText("Stop playback") and hasClickAction()).performClick()
+        compose.onNode(stop).performScrollTo().performClick()
         // Stopping clears the queue, so the app asks first, as it does for Clear.
         compose.waitUntilDisplayed(hasText("Stop playback?"))
         compose.onNodeWithText("The queue will be cleared").assertIsDisplayed()
@@ -222,7 +224,7 @@ class PlayerGesturesTest {
         compose.onAllNodesWithText("Stop playback?").assertCountEquals(0)
         assertEquals("Cancel keeps the queue", 3, model.state.value.playback.queue.size)
         compose.onNodeWithContentDescription("Track options").performClick()
-        compose.onNode(hasText("Stop playback") and hasClickAction()).performClick()
+        compose.onNode(stop).performScrollTo().performClick()
         compose.onNode(hasText("Stop") and hasClickAction()).performClick()
         compose.waitUntilWhileThePhoneRuns { model.state.value.playback.queue.isEmpty() }
         compose.waitUntilWhileThePhoneRuns { !playerIsOpen() }
@@ -309,7 +311,7 @@ class PlayerGesturesTest {
             } && rows(root).none { it.config[text].joinToString { t -> t.text } == "Lyrics" }
         }
         val rows = rows(menu)
-        val lowest = rows.maxByOrNull { it.boundsInRoot.top }!!
+        val lowest = rows.maxByOrNull { it.positionInRoot.y }!!
         assertEquals(
             "Stop playback",
             lowest.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString {

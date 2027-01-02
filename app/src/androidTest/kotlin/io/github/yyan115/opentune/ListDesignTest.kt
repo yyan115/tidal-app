@@ -151,11 +151,11 @@ class ListDesignTest {
                 {}
             )
         }
-        compose.onNodeWithTag("device-list").performScrollToNode(hasText("Design song 1"))
-        val sort = centreX(
-            compose.onNode(hasContentDescription("Sort by", substring = true)).fetchSemanticsNode()
-        )
+        val sortBy = hasContentDescription("Sort by", substring = true)
+        compose.onNodeWithTag("device-list").performScrollToNode(sortBy)
+        val sort = centreX(compose.onNode(sortBy).fetchSemanticsNode())
         val shuffle = bounds("shuffle-all").center.x
+        compose.onNodeWithTag("device-list").performScrollToNode(hasText("Design song 1"))
         val menu = centreX(
             compose.onNodeWithContentDescription("Options for Design song 1").fetchSemanticsNode()
         )
