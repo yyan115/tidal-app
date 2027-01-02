@@ -215,6 +215,19 @@ class AppFaultsTest {
         }
     }
 
+    @Test fun aBackupThatFailsBeforeItsFirstByteLeavesTheEarlierOne() {
+        val document = newBackupDocument()
+        try {
+            save(document) { it.write("{}".toByteArray()) }
+            save(document) { throw IOException("The library could not be read") }
+            assertEquals(app.getString(R.string.notify_backup_failed), model.state.value.message)
+            assertEquals("{}", File(storage, "backup-failure.json").readText())
+        } finally {
+            storage.listFiles().orEmpty().filter { it.name.startsWith("backup-") }
+                .forEach(File::delete)
+        }
+    }
+
     @Test fun aBackupThatIsWrittenWholeStays() {
         val document = newBackupDocument()
         try {
