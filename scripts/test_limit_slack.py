@@ -353,6 +353,22 @@ class Wiring(unittest.TestCase):
         steps = yaml.safe_load((ROOT / ".github" / "workflows" / "nightly.yml").read_text(encoding="utf-8"))["jobs"]["last-times"]["steps"]
         self.assertEqual([("python3 scripts/limit_slack.py propose", "always()")], [(step["run"], step["if"]) for step in steps if "limit_slack" in step.get("run", "")])
 
+    def test_the_wait_of_a_job_for_the_end_of_several_jobs_is_no_time_of_that_job(self):
+        budgets = {"job_minutes": {"Unit tests, part * of 4": 7}, "waits_for": {"Unit tests, part * of 4": "Unit tests, part [123] of 4"}}
+        jobs = [job(f"Unit tests, part {part} of 4", 6, part) for part in (1, 2, 3)] + [job("Unit tests, part 4 of 4", 8, 4)]
+        read = []
+
+        def log(repository: str, one: dict) -> str:
+            read.append(one["id"])
+            return "Moment of the job: coverage_asked 2026-12-20T10:03:00Z\nMoment of the job: coverage_came 2026-12-20T10:06:30Z\n"
+
+        with mock.patch.object(limit_slack.check_job_times, "log_of", log):
+            found, _ = limit_slack.times("o/r", jobs, budgets, by_job=True)
+        self.assertEqual([4.5], found["Unit tests, part 4 of 4"])
+        self.assertEqual([6.0], found["Unit tests, part 1 of 4"])
+        # The log of each job would be too much for GitHub, and the other parts wait for nobody.
+        self.assertEqual([4], read)
+
     def test_every_limit_of_detekt_names_a_rule_and_a_setting_that_the_script_reads(self):
         for entry, _, _ in limit_slack.limits(ROOT):
             if entry["file"].startswith("config/detekt/"):
