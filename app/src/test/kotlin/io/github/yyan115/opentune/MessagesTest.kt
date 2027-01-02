@@ -22,6 +22,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.media3.common.util.UnstableApi
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.DebugLog
+import io.github.yyan115.opentune.data.SecureSessionStore
 import io.github.yyan115.opentune.ui.DebugLogActions
 import io.github.yyan115.opentune.ui.DebugLogState
 import io.github.yyan115.opentune.ui.OpenTuneTheme
@@ -29,6 +30,7 @@ import io.github.yyan115.opentune.ui.OptionalPermissions
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import okhttp3.mockwebserver.MockResponse
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +91,34 @@ class MessagesTest {
         compose.runOnIdle { model.notify(stage.text(R.string.notify_backup_saved)) }
         compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         untilThere(waiting)
+    }
+
+    /** The message of the first sign-in comes after the permissions page, and not over it. */
+    @Test fun theSignInIsSaidOnceContinueWasTapped() {
+        val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+        ReflectionHelpers.setField(
+            stage.app,
+            "sessions\$delegate",
+            lazyOf(SecureSessionStore(stage.app) { key })
+        )
+        stage.instead = { line ->
+            MockResponse().takeIf { "oauth" in line }
+                ?.setBody("""{"access_token":"a","refresh_token":"r","expires_in":3600}""")
+                ?: MockResponse().takeIf { "GET sessions" in line }
+                    ?.setBody("""{"userId":9,"countryCode":"US"}""")
+        }
+        stage.show()
+        val connected = stage.text(R.string.settings_connected)
+        compose.runOnIdle {
+            val login = model.beginBrowserLogin()
+            model.completeBrowserLogin("tidal://login/auth?code=1&state=${login.state}")
+        }
+        stage.until("the permissions page") {
+            !model.state.value.signingIn && there(stage.text(R.string.setup_continue))
+        }
+        assertFalse("The message lies over the page", there(connected))
+        compose.onNodeWithText(stage.text(R.string.setup_continue)).performClick()
+        untilThere(connected)
     }
 
     /** A message that waits does not lie over the button of the first screens. */
