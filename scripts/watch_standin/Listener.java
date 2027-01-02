@@ -34,6 +34,8 @@ public class Listener extends NotificationListenerService {
             if ("drive".equals(command)) { drive(intent.getStringExtra("app"), goAsync()); return; }
             if ("park".equals(command)) { park(); setResultData("parked"); return; }
             if ("key".equals(command)) { setResultData(key()); return; }
+            if ("listen".equals(command)) { setResultData(Sound.listen()); return; }
+            if ("heard".equals(command)) { setResultData(Sound.heard()); return; }
             MediaSessionManager manager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
             List<MediaController> sessions = manager.getActiveSessions(new ComponentName(Listener.this, Listener.class));
             if (sessions.isEmpty()) { setResultData("none"); return; }

@@ -12,6 +12,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 TESTS = ROOT / "app/src/androidTest/kotlin/io/github/yyan115/opentune"
 CHECK = ROOT / "scripts/check_release_app.sh"
 NETWORK = ROOT / "scripts/release_app_network.sh"
+STANDIN = ROOT / "scripts/watch_standin"
 PACKAGE = "io.github.yyan115.opentune"
 
 # An adb that writes down what it is asked for, one call on a line, and answers as an emulator that gives root.
@@ -40,7 +41,7 @@ class Run(unittest.TestCase):
         adb.chmod(adb.stat().st_mode | stat.S_IXUSR)
         self.calls = self.folder / "calls"
         self.calls.touch()
-        for name in ("new.apk", "standin.apk"):
+        for name in ("new.apk", "previous.apk", "standin.apk"):
             (self.folder / name).touch()
 
     def run_script(self, script: pathlib.Path, *arguments: str, **settings: str) -> subprocess.CompletedProcess:
@@ -91,7 +92,7 @@ class Check(Run):
     """scripts/check_release_app.sh installs the apps and starts the tests."""
 
     def prepare(self, **settings: str) -> subprocess.CompletedProcess:
-        return self.run_script(CHECK, str(self.folder / "new.apk"), PREPARE_ONLY="1", **settings)
+        return self.run_script(CHECK, str(self.folder / "new.apk"), str(self.folder / "previous.apk"), PREPARE_ONLY="1", **settings)
 
     def test_the_release_app_is_installed_as_it_is_after_the_network_is_ready(self):
         done = self.prepare()
@@ -115,17 +116,38 @@ class Check(Run):
                 self.assertEqual(1, done.returncode, done.stdout + done.stderr)
                 self.assertEqual(not lost, marker.exists())
 
-    def test_the_app_is_needed(self):
-        self.assertNotEqual(0, self.run_script(CHECK).returncode)
+    def test_both_apps_are_needed(self):
+        self.assertNotEqual(0, self.run_script(CHECK, str(self.folder / "new.apk")).returncode)
         self.assertEqual("", text(self.calls))
 
     def test_the_tests_find_what_the_script_puts_on_the_device(self):
         script, rule = text(CHECK), text(TESTS / "ReleaseApp.kt")
         folder = re.search(r'const val FOLDER = "([^"]+)"', rule).group(1)
+        self.assertIn(f"there={folder}\n", script)
         self.assertIn(f"there={folder}\n", text(NETWORK))
+        tests = text(TESTS / "ReleaseAppTest.kt")
+        for name in ("new.apk", "previous.apk"):
+            self.assertIn(f"$there/{name}", script)
+            self.assertIn("${ReleaseApp.FOLDER}/" + name, tests)
         self.assertRegex(script, r"run_tests_with_adb\.py class=\$package\.ReleaseAppTest releaseApp=true\n")
         self.assertIn('getString("releaseApp") == "true"', rule)
 
+    def test_the_stand_in_sees_the_release_app_and_has_what_the_tests_ask_it_for(self):
+        manifest, listener, ears = text(STANDIN / "AndroidManifest.xml"), text(STANDIN / "Listener.java"), text(TESTS / "Ears.kt")
+        self.assertIn(f'<package android:name="{PACKAGE}" />', manifest)
+        asked = set(re.findall(r'standIn\("(\w+)"\)', ears + text(TESTS / "ReleaseAppTest.kt")))
+        self.assertLessEqual({"listen", "heard", "state", "widget"}, asked)
+        for command in asked - {"state"}:
+            self.assertIn(f'"{command}".equals(command)', listener)
+
+    def test_the_tones_of_the_songs_are_among_those_that_the_stand_in_knows(self):
+        songs, sound = text(TESTS / "ToneSongs.kt"), text(STANDIN / "Sound.java")
+        number = lambda name: int(re.search(rf"const val {name} = ([\d_]+)", songs).group(1).replace("_", ""))  # noqa: E731
+        low, high = ([int(part.replace("_", "")) for part in found] for found in re.findall(r"tone\(samples, ([\d_]+), ([\d_]+), ([\d_]+)\)", sound))
+        known = range(low[0], low[1] + 1, low[2])
+        self.assertLessEqual({500 + 100 * song for song in range(1, number("SONGS") + 1)} | {number("VIDEO_TONE")}, set(known))
+        parts = {number("FIRST_PART_TONE") + number("PART_TONE_STEP") * part for part in range(number("PARTS"))}
+        self.assertLessEqual(parts, set(range(high[0], high[1] + 1, high[2])))
 
 
 class Job(unittest.TestCase):
@@ -137,9 +159,12 @@ class Job(unittest.TestCase):
     def test_it_runs_on_the_oldest_and_the_newest_version_and_on_two_between(self):
         self.assertEqual([29, 33, 36, "37.0"], self.jobs()["release-app"]["strategy"]["matrix"]["api"])
 
-    def test_it_takes_the_release_app_that_the_build_job_signed(self):
+    def test_both_apps_have_the_signature_of_one_key(self):
+        build = str(self.jobs()["monkey-build"]["steps"])
+        self.assertEqual(2, build.count("scripts/sign_for_emulator.sh"))
+        self.assertIn("gh release download --repo", build)
         script = next(step for step in self.jobs()["release-app"]["steps"] if step.get("uses") == "./.github/actions/run-on-emulator")["with"]["script"]
-        self.assertIn("scripts/check_release_app.sh monkey-app/app-release.apk", script)
+        self.assertIn("scripts/check_release_app.sh monkey-app/app-release.apk monkey-app/previous-release.apk", script)
         # The switch to root cuts the connection of the log.
         self.assertLess(script.index("adb root"), script.index("adb logcat"))
 

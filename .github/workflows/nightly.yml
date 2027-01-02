@@ -710,6 +710,7 @@ jobs:
         env:
           PREVIEW_KEYSTORE_BASE64: ${{ secrets.PREVIEW_KEYSTORE_BASE64 }}
           OPENTUNE_PREVIEW_STORE_PASSWORD: ${{ secrets.PREVIEW_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           scripts/gradle_with_retry.sh --no-daemon :app:assembleRelease
           if [ -n "$PREVIEW_KEYSTORE_BASE64" ]; then
@@ -722,6 +723,11 @@ jobs:
           mkdir monkey-app
           scripts/sign_for_emulator.sh "$1" monkey-app/app-release.apk
           cp app/build/outputs/mapping/release/mapping.txt monkey-app/mapping.txt
+          # The app that the listeners have now, for the check of the update. Android takes an update only from the same key.
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern '*.apk' --dir previous-app
+          set -- previous-app/*.apk
+          [ "$#" -eq 1 ] || { echo "::error::The last release has $# apps and not one."; exit 1; }
+          scripts/sign_for_emulator.sh "$1" monkey-app/previous-release.apk
           rm -f "$RUNNER_TEMP/preview.p12"
       - name: Hand the release app to the jobs that use it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -821,8 +827,9 @@ jobs:
           path: test-record/
           if-no-files-found: error
 
-  # The release app as a listener uses it, with the fake TIDAL at the addresses of TIDAL: the first start, the sign-in, and the sign-out (see
-  # scripts/check_release_app.sh). Every other test runs on the debug app. A class that the shrinking takes out or renames although something asks for it by its name fails
+  # The release app as a listener uses it, with the fake TIDAL at the addresses of TIDAL: the first start, the sign-in, a search, songs with their sound, a playlist, a download
+  # without a network, a music video in its small window, the widget and a headset, a backup, the sign-out, a new start, and the update of the app that the listeners have now
+  # (see scripts/check_release_app.sh). Every other test runs on the debug app. A class that the shrinking takes out or renames although something asks for it by its name fails
   # here alone.
   release-app:
     name: Release app in use, Android ${{ matrix.api }}
@@ -856,7 +863,7 @@ jobs:
             echo "The release app could not be downloaded (attempt $attempt of 3)."
             sleep 10
           done
-          ls -l monkey-app/app-release.apk
+          ls -l monkey-app/app-release.apk monkey-app/previous-release.apk
       - name: Allow KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -885,7 +892,7 @@ jobs:
             adb logcat -v threadtime -b main,system,crash '*:I' > logcat/release-app-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
             touch build-log/emulator-ready
             scripts/emulator_alive.sh
-            scripts/limit.sh 1200 "The use of the release app" scripts/check_release_app.sh monkey-app/app-release.apk
+            scripts/limit.sh 1200 "The use of the release app" scripts/check_release_app.sh monkey-app/app-release.apk monkey-app/previous-release.apk
       - name: Upload the reports, the pictures and the logs
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

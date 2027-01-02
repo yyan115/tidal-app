@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A separate app that stands in for the app of a watch, for a car, for a home screen with the widget, and for an app that takes the sound. It is
-     built by scripts/build_standin.sh. For the check of the release app it also stands in for the browser.
+     built by scripts/build_standin.sh. For the checks of the release app it also stands in for the browser and listens to the sound of the player.
      It targets Android 14, because later targets may not take the sound from the background.
      Its listener is not exported, as the listener of Gadgetbridge is not. Android hides the stand-in from the app, as it hides the app of a
      watch on a phone. Android binds a listener that is not exported all the same. -->
@@ -8,9 +8,17 @@
     <!-- A car and a home screen reach the player by its name, so they see the app. The app does not see the stand-in for that. -->
     <queries>
         <package android:name="io.github.yyan115.opentune.debug" />
+        <package android:name="io.github.yyan115.opentune" />
     </queries>
+    <!-- Android gives the sound of other apps to an app that may record, for as long as a service of it says so. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <application android:label="Watch stand-in" android:hasCode="true">
         <activity android:name=".HomeScreen" android:exported="true" android:launchMode="singleTask" />
+        <activity android:name=".Ears" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <service android:name=".Sound" android:exported="false" android:foregroundServiceType="mediaProjection" />
         <activity android:name=".Browser" android:exported="true" android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
