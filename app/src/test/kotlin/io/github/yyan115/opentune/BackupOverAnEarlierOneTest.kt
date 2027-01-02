@@ -38,6 +38,7 @@ class BackupOverAnEarlierOneTest {
             .forEach { shadowOf(app).declareActionUnbindable(it) }
         return MainViewModel(app).also {
             models.put("model", it)
+            awaitTheMissingPlayer(it)
             // A first reading after the change of a test would tell of a fault of its own.
             until("The lists were not read") { it.state.value.library.read }
         }

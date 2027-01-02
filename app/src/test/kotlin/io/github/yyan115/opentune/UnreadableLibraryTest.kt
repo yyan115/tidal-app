@@ -155,6 +155,7 @@ class UnreadableLibraryTest {
     // Fixes: App closing at a scan or a download when the library is unreadable
     @Test fun whatFailedOnceWorksWhenItIsAskedAgain() {
         val model = opened()
+        awaitTheMissingPlayer(model)
         app.library.recordPlay(Track("7", "Song", "Artist"), 60_000)
         fun plays() = onTheSide("statistics") { model.listeningStats(30).plays }
         hideLibrary(app.library, true, listOf("plays"))
