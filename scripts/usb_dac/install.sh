@@ -22,6 +22,7 @@ wait_for() { # WHAT SECONDS COMMAND
   return 1
 }
 
+[ "$(adb shell getprop ro.boot.qemu | tr -d '\r')$(adb shell getprop ro.kernel.qemu | tr -d '\r')" != "" ] || { echo "::error::This is not an emulator."; exit 1; }
 if [ "$(adb shell id -u | tr -d '\r')" != 0 ]; then adb root > /dev/null; adb wait-for-device; fi
 if [ -z "$(adb shell 'grep usb-dac /proc/mounts')" ]; then
   work="$(mktemp -d)"

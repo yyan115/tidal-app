@@ -15,6 +15,9 @@ running=""
 trap '[ "$?" = 0 ] || [ -n "$running" ] || scripts/emulator_alive.sh' EXIT
 [ "${EMULATOR_ATTEMPT:-1}" = 2 ] || rm -rf "$results"
 
+# The sound of a notification, such as one of an app that Android updates, takes the DAC from the song (see OtherSounds.kt).
+adb shell cmd notification set_dnd priority
+
 failed=0
 for answer in refuses plays; do
   [ ! -f "$results/$answer/passed" ] || continue
