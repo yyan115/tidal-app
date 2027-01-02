@@ -27,7 +27,7 @@ on:
         default: ''
         type: string
       only:
-        description: Run one part alone, for a repeat or a proof. The Monkey sends random touches to the release app, or to the debug app that is signed in to the fake TIDAL, and the long play run plays songs back to back with the fake TIDAL. Everything when it is left out.
+        description: Run one part alone, for a repeat or a proof. The Monkey sends random touches to the release app, or to the debug app that is signed in to the fake TIDAL, the long play run plays songs back to back with the fake TIDAL, and the release app is used as a listener uses it. Everything when it is left out.
         required: false
         default: everything
         type: choice
@@ -36,6 +36,7 @@ on:
           - monkey
           - monkey with the fake TIDAL
           - long play
+          - release app
       monkey_events:
         description: The number of events that the Monkey sends to the app. A run with more events can go over the time budget of its job.
         required: false
@@ -464,7 +465,7 @@ jobs:
   # the jobs keep.
   flaky-tests:
     name: Failed and flaky tests
-    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases, cuts, monkey, monkey-fake-tidal, long-play]
+    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases, cuts, monkey, monkey-fake-tidal, long-play, release-app]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -684,7 +685,7 @@ jobs:
   monkey-build:
     name: Build the release app for the Monkey
     needs: start
-    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && contains(fromJSON('["everything","monkey"]'), inputs.only || 'everything') }}
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && contains(fromJSON('["everything","monkey","release app"]'), inputs.only || 'everything') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -722,7 +723,7 @@ jobs:
           scripts/sign_for_emulator.sh "$1" monkey-app/app-release.apk
           cp app/build/outputs/mapping/release/mapping.txt monkey-app/mapping.txt
           rm -f "$RUNNER_TEMP/preview.p12"
-      - name: Hand the release app to the jobs of the Monkey
+      - name: Hand the release app to the jobs that use it
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: monkey-app
@@ -734,7 +735,8 @@ jobs:
   # job fails then, with the stack in the log. It is held to the app, so it opens no other app and no system settings. A run of the same seed sends the same touches.
   monkey:
     name: Random touches, Android ${{ matrix.api }}
-    needs: monkey-build
+    needs: [start, monkey-build]
+    if: ${{ needs.start.outputs.run != 'false' && contains(fromJSON('["everything","monkey"]'), inputs.only || 'everything') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     permissions:
@@ -815,6 +817,97 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-record-monkey-${{ matrix.api }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+
+  # The release app as a listener uses it, with the fake TIDAL at the addresses of TIDAL: the first start, the sign-in, and the sign-out (see
+  # scripts/check_release_app.sh). Every other test runs on the debug app. A class that the shrinking takes out or renames although something asks for it by its name fails
+  # here alone.
+  release-app:
+    name: Release app in use, Android ${{ matrix.api }}
+    needs: [start, device-build, monkey-build]
+    if: ${{ needs.start.outputs.run != 'false' && !inputs.queues_only && contains(fromJSON('["everything","release app"]'), inputs.only || 'everything') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build jobs hand over the apps.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 33, 36, "37.0"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/apps-for-device-tests
+      - name: Take the release app of the build job
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name monkey-app --dir monkey-app && break
+            echo "The release app could not be downloaded (attempt $attempt of 3)."
+            sleep 10
+          done
+          ls -l monkey-app/app-release.apk
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # The steps and their limits are those of the other device jobs. The switch to root comes before the log, because it cuts every connection to the emulator.
+      - name: Use the release app
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 30
+        with:
+          api-level: ${{ matrix.api }}
+          profile: pixel_6
+          script: |
+            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
+            scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
+            scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
+            scripts/limit.sh -i 30 "The switch to root" adb root
+            scripts/limit.sh 60 "The wait after the switch to root" adb wait-for-device
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/release-app-${{ matrix.api }}-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            scripts/limit.sh 1200 "The use of the release app" scripts/check_release_app.sh monkey-app/app-release.apk
+      - name: Upload the reports, the pictures and the logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-app-${{ matrix.api }}-results
+          retention-days: 7
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/outputs/connected_android_test_additional_output/
+            logcat/
+      - name: Record the result of every test
+        if: always()
+        env:
+          ANDROID: ${{ matrix.api }}
+          JOB: Release app in use, Android ${{ matrix.api }}
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json app/build/outputs/androidTest-results --android "$ANDROID" --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-release-app-${{ matrix.api }}
           retention-days: 90
           path: test-record/
           if-no-files-found: error
@@ -1030,7 +1123,7 @@ jobs:
   # as the newest ones: a night in which a job was made fast enough again is green.
   last-times:
     name: Times of the last runs
-    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play]
+    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app]
     if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1058,7 +1151,7 @@ jobs:
   # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
   budgets:
     name: Time budgets of the night
-    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, last-times]
+    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app, last-times]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -343,6 +343,9 @@ class NightlyParts(unittest.TestCase):
     def test_a_run_of_the_long_play_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
         self.assertEqual(["budgets", "device-build", "flaky-tests", "long-play", "start"], sorted(jobs_that_run(only="long play")))
 
+    def test_a_run_of_the_release_app_alone_starts_the_builds_of_both_apps_and_nothing_else_that_tests(self):
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "monkey-build", "release-app", "start"], sorted(jobs_that_run(only="release app")))
+
     def test_a_run_of_the_download_queues_alone_starts_no_monkey_and_no_long_play(self):
         self.assertEqual(["budgets", "device-build", "flaky-tests", "large-queues", "start"], sorted(jobs_that_run(queues_only=True)))
 
@@ -351,7 +354,7 @@ class NightlyParts(unittest.TestCase):
         self.assertEqual("choice", inputs["only"]["type"])
         self.assertEqual("everything", inputs["only"]["default"])
         self.assertEqual("everything", inputs["only"]["options"][0])
-        self.assertEqual(["everything", "monkey", "monkey with the fake TIDAL", "long play"], inputs["only"]["options"])
+        self.assertEqual(["everything", "monkey", "monkey with the fake TIDAL", "long play", "release app"], inputs["only"]["options"])
         self.assertEqual("45", inputs["long_play_minutes"]["default"])
 
     def test_the_seed_of_the_run_is_the_seed_of_the_touches_unless_the_run_is_given_one(self):
@@ -389,7 +392,7 @@ class MonkeyJobs(unittest.TestCase):
         self.assertIn("scripts/sign_for_emulator.sh", text)
         self.assertIn("PREVIEW_KEYSTORE_BASE64", text)
         self.assertIn("mapping.txt", text)
-        self.assertEqual("monkey-build", monkey["needs"])
+        self.assertEqual(["start", "monkey-build"], monkey["needs"])
         # The Monkey jobs do not build anything.
         self.assertNotIn("gradle", str(monkey["steps"]).lower())
 
