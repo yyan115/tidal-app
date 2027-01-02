@@ -190,7 +190,6 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Waiting ListenBrainz listens deleted by a wrong server address or a login page
 - Scrobbling shown as on after a restore on a phone without the ListenBrainz token
 - ListenBrainz token kept for the server of a restored backup while the phone could not read it
-- Songs sent to ListenBrainz when they start, before they count as played
 - App closing on Check token when the pasted token holds a special character
 - ListenBrainz server without https saved although the app cannot reach it
 - Sign-in failing when Offline mode was on while no account was connected
@@ -337,6 +336,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - No-results icon drawn without the top of its circle
 - Song removed from the queue, or track changed, by the back gesture
 - Black screen on Android 14 and 15 after reopening the app while a video moves into the small window
+- Skipped songs and a paused queue shown as playing now on ListenBrainz
 
 ## [0.8.5] - 2026-12-20
 

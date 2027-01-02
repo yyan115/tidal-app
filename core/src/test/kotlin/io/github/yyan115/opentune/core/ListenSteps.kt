@@ -56,6 +56,14 @@ object ListenSteps {
             Done(NetworkFaults.attempt { client.submit(listens.map(client::listenJson)) })
         },
         FaultRow(
+            "playing now",
+            "POST /1/submit-listens",
+            NetworkFaults.reply(OK),
+            base = ::submission
+        ) {
+            Done(NetworkFaults.attempt { client(it).playingNow("Artist", "Title", "Album", 1_000) })
+        },
+        FaultRow(
             "check of the token",
             "GET /1/validate-token",
             NetworkFaults.reply("""{"valid":true,"user_name":"someone"}"""),

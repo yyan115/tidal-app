@@ -22,8 +22,9 @@ import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
- * Sends finished listens to ListenBrainz when the listener turned scrobbling on and added a token.
- * Listens wait in a local queue until the server accepts them, so a lost connection loses nothing.
+ * Sends finished listens to ListenBrainz when the listener turned scrobbling on and added a token,
+ * and the song that is heard as the one playing now. Listens wait in a local queue until the server
+ * accepts them, so a lost connection loses nothing.
  */
 @UnstableApi
 class Scrobbler(private val app: OpenTuneApp) {
@@ -153,6 +154,24 @@ class Scrobbler(private val app: OpenTuneApp) {
                 app.getString(R.string.import_unknown_artist)
             )
         )
+
+    /**
+     * Tells the server what the listener hears at this moment. It is no listen, nothing of it
+     * counts, and nothing is kept to be sent later.
+     */
+    suspend fun playingNow(track: Track) {
+        if (!sendable(track) || !pause.over) return
+        withContext(Dispatchers.IO) {
+            val client = client() ?: return@withContext
+            runCatching {
+                client.playingNow(track.artist, track.title, track.album, track.durationMs)
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                pause.startAfter(it)
+                app.debugLog.fault(Fault.SCROBBLE_FAILED, "playing now", it, DebugLog.song(track))
+            }
+        }
+    }
 
     suspend fun listened(track: Track, startedAtMs: Long) {
         if (!sendable(track)) return

@@ -161,6 +161,7 @@ class ScrobblingLoginTest {
         val song = Track("231001", "Song", "Artist")
         val sends = mapOf<String, suspend () -> Unit>(
             "a finished listen" to { app.scrobbler.listened(song, 1_000) },
+            "playing now" to { app.scrobbler.playingNow(song) },
             "waiting listens" to { app.scrobbler.flush() }
         )
         for ((name, send) in sends) {

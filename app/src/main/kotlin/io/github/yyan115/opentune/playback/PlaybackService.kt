@@ -288,6 +288,7 @@ class PlaybackService : MediaLibraryService() {
     private var listenStartedAt = 0L
     private var listenedMs = 0L
     private var playingSince = 0L
+    private val playingNow = PlayingNow { scope.launch { app.scrobbler.playingNow(it) } }
 
     /** The songs of TIDAL that are not on the device leave the queue with the account. */
     private val accountHolder = AccountHolder { onDevice ->
@@ -396,6 +397,7 @@ class PlaybackService : MediaLibraryService() {
         player.addListener(shuffled)
         player.addAnalyticsListener(PlaybackLog(app.debugLog, ::loggedSong))
         player.addAnalyticsListener(recovery)
+        player.addAnalyticsListener(playingNow)
         player.addListener(autoplay)
         resumption = QueueResumption(app, player, scope, shuffled)
         player.addListener(object : Player.Listener {
@@ -410,17 +412,8 @@ class PlaybackService : MediaLibraryService() {
                 finishListening()
                 val track = mediaItem?.let(::trackOf)
                 if (track != null) {
-                    scope.launch(Dispatchers.IO) {
-                        runCatching { app.library.played(track) }.onFailure {
-                            app.debugLog.fault(
-                                Fault.LIBRARY_WRITE_FAILED,
-                                "recently played",
-                                it,
-                                DebugLog.song(track)
-                            )
-                        }
-                    }
-                    startListening(track)
+                    putIntoRecentlyPlayed(track)
+                    startListening(track, reason)
                 }
                 applyNormalization()
                 stallPolicy.songChanged()
@@ -1636,8 +1629,30 @@ class PlaybackService : MediaLibraryService() {
         session?.setSessionExtras(Bundle.EMPTY)
     }
 
-    private fun startListening(track: Track) {
+    private fun putIntoRecentlyPlayed(track: Track) {
+        scope.launch(Dispatchers.IO) {
+            runCatching { app.library.played(track) }.onFailure {
+                app.debugLog.fault(
+                    Fault.LIBRARY_WRITE_FAILED,
+                    "recently played",
+                    it,
+                    DebugLog.song(track)
+                )
+            }
+        }
+    }
+
+    private fun startListening(
+        track: Track,
+        reason: Int = Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+    ) {
         listenedTrack = track
+        playingNow.listenStarts(track)
+        // A song that follows on its own goes on in the sound of the one before it, and the output
+        // does not say again that it plays.
+        val follows = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+            reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+        if (follows && player.isPlaying) playingNow.heard(track.id)
         listenStartedAt = System.currentTimeMillis()
         listenedMs = 0
         playingSince = if (player.isPlaying) SystemClock.elapsedRealtime() else 0
@@ -1656,6 +1671,7 @@ class PlaybackService : MediaLibraryService() {
         val listened = listenedMs
         val startedAt = listenStartedAt
         listenedTrack = null
+        playingNow.listenStarts(null)
         listenedMs = 0
         val needed = if (track.durationMs > 0) {
             minOf(track.durationMs / 2, 240_000L).coerceAtLeast(30_000L)

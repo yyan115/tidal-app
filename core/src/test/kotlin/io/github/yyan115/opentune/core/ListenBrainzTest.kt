@@ -66,6 +66,14 @@ class ListenBrainzTest {
         )
     }
 
+    @Test fun playingNowHasNoTimestamp() {
+        server.enqueue(MockResponse().setBody("""{"status":"ok"}"""))
+        client.playingNow("A", "T", "", 100)
+        val body = JSONObject(server.takeRequest().body.readUtf8())
+        assertEquals("playing_now", body.getString("listen_type"))
+        assertFalse(body.getJSONArray("payload").getJSONObject(0).has("listened_at"))
+    }
+
     @Test fun rejectionsAndOutagesAreTold() {
         server.enqueue(MockResponse().setResponseCode(401))
         try {
