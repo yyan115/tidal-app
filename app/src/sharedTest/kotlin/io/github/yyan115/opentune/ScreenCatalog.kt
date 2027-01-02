@@ -643,20 +643,24 @@ object ScreenCatalog {
      * of the catalog. The picture tests leave them out, because the data is not the same in two
      * runs, and draw the same screen with the data of [LoadedScreens].
      */
-    fun deviceCases(): List<ScreenCase> = listOf(
-        // The log is read before the page is drawn, for the same reason as the licences.
-        ScreenCase("DebugLogPage", "of this device") {
-            val app = LocalContext.current.applicationContext as OpenTuneApp
-            DebugLogContent(
-                androidx.compose.runtime.remember {
-                    DebugLogState().also {
+    fun deviceCases(): List<ScreenCase> {
+        // The log grows with every test before, and each row of a part drew it anew. So it is read
+        // and its lines are built once, and every row draws the same state.
+        var read: DebugLogState? = null
+        return listOf(
+            // The log is read before the page is drawn, for the same reason as the licences.
+            ScreenCase("DebugLogPage", "of this device") {
+                val app = LocalContext.current.applicationContext as OpenTuneApp
+                DebugLogContent(
+                    read ?: DebugLogState().also {
                         it.header = io.github.yyan115.opentune.data.DebugReport.header(app)
                         it.entries = app.debugLog.entries()
+                        read = it
                     }
-                }
-            )
-        }
-    )
+                )
+            }
+        )
+    }
 
     /** The dialogs of the audio output: the questions about bit-perfect output and its notices. */
     private fun MutableList<ScreenCase>.audioOutputDialogs() {
