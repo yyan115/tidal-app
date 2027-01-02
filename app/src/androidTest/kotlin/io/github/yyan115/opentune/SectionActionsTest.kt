@@ -7,7 +7,6 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performScrollToNode
@@ -99,16 +98,13 @@ class SectionActionsTest {
         app.settings.update { it.copy(welcomeDone = true, offline = false) }
         try {
             scenario = ActivityScenario.launch(MainActivity::class.java)
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("New playlist").fetchSemanticsNodes().isNotEmpty()
+            for (row in listOf(hasTestTag("shuffle-all"), hasText("New playlist"))) {
+                compose.scrollUntilThere("device-list", row, timeoutMillis = 15_000)
+                compose.onAllNodes(
+                    hasTestTag("section-arrow"),
+                    useUnmergedTree = true
+                ).assertCountEquals(0)
             }
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithTag("shuffle-all").fetchSemanticsNodes().isNotEmpty()
-            }
-            compose.onAllNodes(
-                hasTestTag("section-arrow"),
-                useUnmergedTree = true
-            ).assertCountEquals(0)
         } finally {
             songs.forEach { app.library.removeLocal(it.id) }
         }

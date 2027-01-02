@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -141,7 +143,14 @@ class SettingsPagesTest {
         } else {
             BuildConfig.VERSION_NAME
         }
+        scrollTo(shown)
         compose.onNodeWithText(shown).assertIsDisplayed()
+    }
+
+    /** Presses an option of Avoid repeats, which can be below the edge of a low screen. */
+    private fun pressOption(name: String) {
+        compose.onNodeWithTag("repeats-list").performScrollToNode(hasText(name))
+        compose.onNodeWithText(name).performScrollTo().performClick()
     }
 
     private fun openAvoidRepeats() {
@@ -156,7 +165,7 @@ class SettingsPagesTest {
 
     @Test fun aCustomTimeIsEnteredAsDaysHoursAndMinutesAndOnlyAValidTimeApplies() {
         openAvoidRepeats()
-        compose.onNodeWithText("Custom").performClick()
+        pressOption("Custom")
         compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         // The fields are on the screen at once, also on a small one where they start below the
         // options.
@@ -207,7 +216,7 @@ class SettingsPagesTest {
     // Fixes: Message under the custom time of Avoid repeats hidden by the keyboard on a small screen
     @Test fun theRangeIsNeverShownAndEachWrongTimeSaysWhy() {
         openAvoidRepeats()
-        compose.onNodeWithText("Custom").performClick()
+        pressOption("Custom")
         compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         compose.onAllNodesWithText("1 minute to 365 days").assertCountEquals(0)
         listOf(
@@ -233,7 +242,7 @@ class SettingsPagesTest {
 
     @Test fun aTimeInMinutesAlone() {
         openAvoidRepeats()
-        compose.onNodeWithText("Custom").performClick()
+        pressOption("Custom")
         compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 2 * 24 * 60 }
         field("repeats-days").performTextReplacement("0")
         field("repeats-minutes").performTextReplacement("45")
@@ -243,10 +252,11 @@ class SettingsPagesTest {
     @Test fun aCustomTimeOpensAsCustomAndAPresetOpensAsItself() {
         compose.runOnIdle { model.settings { it.copy(avoidRepeatMinutes = 2160) } }
         openAvoidRepeats()
+        compose.onNodeWithTag("repeats-list").performScrollToNode(hasTestTag("repeats-minutes"))
         field("repeats-days").assertTextContains("1")
         field("repeats-hours").assertTextContains("12")
         field("repeats-minutes").assertTextContains("0")
-        compose.onNodeWithText("1 day").performClick()
+        pressOption("1 day")
         compose.waitUntilWhileThePhoneRuns(5_000) { minutes == 24 * 60 }
         compose.onAllNodesWithTag("repeats-days").assertCountEquals(0)
     }

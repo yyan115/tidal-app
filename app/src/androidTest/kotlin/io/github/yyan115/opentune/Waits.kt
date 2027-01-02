@@ -5,6 +5,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertTrue
@@ -76,5 +77,20 @@ fun ComposeTestRule.scrollToRow(
     waitUntil(timeoutMillis) {
         val _ = list.performScrollToNode(row or spinner)
         onAllNodes(row).fetchSemanticsNodes().isNotEmpty()
+    }
+}
+
+/**
+ * Waits until the list with the tag [list] is open and holds [row], and scrolls the row into view.
+ * A lazy list knows only the rows on the screen, and a low screen shows few of them. A test whose
+ * list is open already takes [scrollToRow], which fails at once for a row that is not there.
+ */
+fun ComposeTestRule.scrollUntilThere(
+    list: String,
+    row: SemanticsMatcher,
+    timeoutMillis: Long = 10_000
+) {
+    waitUntilWhileThePhoneRuns(timeoutMillis) {
+        runCatching { onNodeWithTag(list).performScrollToNode(row) }.isSuccess
     }
 }

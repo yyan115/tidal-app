@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -105,6 +106,8 @@ class DialogsSurviveTest {
         }
         compose.waitForIdle()
         compose.activityRule.scenario.recreate()
+        // The button is below the permissions on a low screen.
+        compose.onNodeWithTag("setup-continue").performScrollTo()
         tap(text(R.string.setup_continue))
         // The page of the link lies over the main screens, with a way back.
         val back = text(R.string.action_back)

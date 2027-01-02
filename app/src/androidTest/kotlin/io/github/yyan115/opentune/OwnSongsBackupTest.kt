@@ -2,6 +2,7 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -108,7 +109,8 @@ class OwnSongsBackupTest {
             Release(it.id, it.title, "", type = ReleaseType.PLAYLIST)
         }
         screen.runOnIdle { model.open(page) }
-        screen.waitUntil(20_000) { missingRows() == 1 }
+        screen.scrollUntilThere("detail-list", hasTestTag("file-missing"), timeoutMillis = 20_000)
+        assertEquals(1, missingRows())
         screen.onNodeWithTag("file-missing").performScrollTo().performClick()
         val why = app.getString(R.string.error_file_unreadable)
         screen.waitUntil(20_000) {

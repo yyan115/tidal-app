@@ -325,9 +325,7 @@ class ScreenTourTest {
             compose.onNodeWithContentDescription("Settings").performClick()
             compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Avoid repeats"))
             compose.onNode(hasText("Avoid repeats") and hasClickAction()).performClick()
-            compose.waitUntil(10_000) {
-                compose.onAllNodesWithTag("repeats-days").fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.scrollUntilThere("repeats-list", hasTestTag("repeats-days"))
             picture("42-avoid-repeats-custom-time")
         } finally {
             app.downloads.cancelAll()

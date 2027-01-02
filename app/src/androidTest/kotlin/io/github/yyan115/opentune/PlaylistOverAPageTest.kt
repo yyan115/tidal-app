@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.ViewModelProvider
@@ -107,7 +108,8 @@ class PlaylistOverAPageTest {
         val title = hasText("Hit list $number") and hasAnyAncestor(hasTestTag("detail-header"))
         waitFor("detail-list")
         screen.onNodeWithTag("detail-list").performScrollToIndex(0)
-        screen.onNode(title).assertIsDisplayed()
+        // The cover fills a low screen, and the title is below it.
+        screen.onNode(title).performScrollTo().assertIsDisplayed()
         val song = hasText("Song ${100 * number}")
         // The songs stand below the cover, so a small screen shows none of them yet.
         screen.waitUntil(20_000) { model.state.value.detailTracks.size == 40 }

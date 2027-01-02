@@ -421,7 +421,7 @@ class LocalPlaybackTest {
             model.state.value.localPlaylists.any { it.id == playlist.id && it.trackIds.size == 1 }
         }
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Evening"))
-        compose.onNodeWithText("Evening").performClick()
+        compose.onNodeWithText("Evening").performScrollTo().performClick()
         // The page of a playlist reads its songs beside the main thread and shows no spinner.
         compose.waitUntilWhileThePhoneRuns {
             model.state.value.detailTracks.any { it.id == track.id }
@@ -477,7 +477,9 @@ class LocalPlaybackTest {
         // One place needs no navigation, and its filter does the work of a search.
         compose.onAllNodesWithTag("nav-device").assertCountEquals(0)
         compose.onAllNodesWithTag("nav-search").assertCountEquals(0)
-        compose.onNode(hasText("Search") and hasSetTextAction()).performTextInput("Night")
+        val search = hasText("Search") and hasSetTextAction()
+        compose.onNodeWithTag("device-list").performScrollToNode(search)
+        compose.onNode(search).performTextInput("Night")
         // On a small screen the result is below the fold, as it is for the listener.
         compose.onNodeWithTag("device-list").performScrollToNode(hasText("Night Walk"))
         compose.onNodeWithText("Night Walk").assertIsDisplayed()
@@ -559,6 +561,7 @@ class LocalPlaybackTest {
             compose.onNodeWithTag("settings-list").performScrollToNode(hasText("Avoid repeats"))
             compose.onNode(hasText("Avoid repeats") and hasClickAction()).performClick()
             // Section labels are drawn in capitals.
+            compose.onNodeWithTag("repeats-list").performScrollToNode(hasText("AVOIDED TRACKS"))
             compose.onNodeWithText("AVOIDED TRACKS").assertIsDisplayed()
             compose.scrollToRow(compose.onNodeWithTag("repeats-list"), hasText("Night Walk"))
             compose.onNodeWithText("Night Walk").assertIsDisplayed()
@@ -568,6 +571,7 @@ class LocalPlaybackTest {
             }
             assertTrue(app.library.playedSince(0).isEmpty())
             // Every time window is one choice of several.
+            compose.onNodeWithTag("repeats-list").performScrollToNode(hasText("Off"))
             compose.onNode(hasText("Off") and hasClickAction()).performClick()
             compose.waitUntilWhileThePhoneRuns {
                 model.state.value.settings.avoidRepeatMinutes ==
@@ -616,7 +620,7 @@ class LocalPlaybackTest {
                 compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Permissions").assertIsDisplayed()
-            compose.onNodeWithTag("setup-continue").performClick()
+            compose.onNodeWithTag("setup-continue").performScrollTo().performClick()
             compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.setupPending }
             compose.waitUntilWhileThePhoneRuns {
                 compose.onAllNodesWithTag("setup").fetchSemanticsNodes().isEmpty()

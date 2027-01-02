@@ -146,11 +146,12 @@ class EqualizerSheetTest {
         val sliders = compose.onAllNodes(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo),
             useUnmergedTree = true
-        ).fetchSemanticsNodes().map { it.boundsInRoot }
+        ).fetchSemanticsNodes()
+        // A low screen cuts the lowest slider, and its place is that of the whole one.
         assertTrue(
             "The sliders start at the same place",
-            sliders.map { it.left }.distinct().size == 1 &&
-                sliders.map { it.right }.distinct().size == 1
+            sliders.map { it.positionInRoot.x }.distinct().size == 1 &&
+                sliders.map { it.size.width }.distinct().size == 1
         )
     }
 

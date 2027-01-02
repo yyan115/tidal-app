@@ -1,14 +1,19 @@
 package io.github.yyan115.opentune
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.ForcedSize
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.then
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.util.UnstableApi
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -48,7 +53,8 @@ class WideScreenTest {
      */
     private fun share(tag: String): Pair<Float, Boolean> {
         compose.waitForIdle()
-        val root = compose.onRoot().fetchSemanticsNode().boundsInRoot
+        // The box with the forced size is smaller than the window of a device on its side.
+        val root = compose.onNodeWithTag("wide-screen").fetchSemanticsNode().boundsInRoot
         val bounds = compose.onNodeWithTag(
             tag,
             useUnmergedTree = true
@@ -60,8 +66,11 @@ class WideScreenTest {
 
     private fun show(content: @androidx.compose.runtime.Composable () -> Unit) {
         compose.setContent {
-            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(size.value)) {
-                OpenTuneTheme("light") { content() }
+            // The camera and the bar of a phone on its side take room on one side only.
+            val whole = DeviceConfigurationOverride.WindowInsets(WindowInsetsCompat.CONSUMED)
+            val forced = DeviceConfigurationOverride.ForcedSize(size.value)
+            DeviceConfigurationOverride(whole then forced) {
+                OpenTuneTheme("light") { Box(Modifier.testTag("wide-screen")) { content() } }
             }
         }
     }
