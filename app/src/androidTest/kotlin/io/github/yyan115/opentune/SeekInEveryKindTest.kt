@@ -351,11 +351,17 @@ class SeekInEveryKindTest {
             model.settings { it.copy(offline = offline) }
             model.play(tracks, 0, "", shuffle = false)
         }
+        // A short song can be over before a look finds it playing, and its end stays.
         compose.waitUntil(30_000) {
-            model.state.value.playback.playing && model.state.value.playback.duration > 0 &&
-                outputs.isNotEmpty()
+            val playback = model.state.value.playback
+            (playback.playing || (playback.track?.id == tracks.first().id && ended())) &&
+                playback.duration > 0 && outputs.isNotEmpty()
         }
         compose.runOnIdle { checkNotNull(PlaybackService.openSession).player.addListener(listener) }
+    }
+
+    private fun ended() = compose.runOnUiThread {
+        PlaybackService.openSession?.player?.playbackState == Player.STATE_ENDED
     }
 
     private fun taken(output: RecordedOutput) =

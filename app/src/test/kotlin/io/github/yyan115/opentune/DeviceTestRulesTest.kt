@@ -264,8 +264,6 @@ class DeviceTestRulesTest {
         val onTheClock = mapOf(
             // The crawler reads the screen again until it stays, after each of these.
             "AppCrawlerTest.kt" to 3,
-            // The frozen screen that the test plants.
-            "AppFaultsTest.kt" to 1,
             // The pace of the writes to an output.
             "BitPerfectOutputTest.kt" to 1,
             // Android loses a change of the battery saving now and then, and it is made again.

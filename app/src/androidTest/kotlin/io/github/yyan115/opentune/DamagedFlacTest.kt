@@ -11,6 +11,7 @@ import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -31,9 +32,6 @@ class DamagedFlacTest {
     @get:Rule(order = -4)
     val emptyPlayer = EmptyPlayer()
 
-    @get:Rule(order = -3)
-    val outputs = AndroidOutputs()
-
     @get:Rule(order = -2)
     val cleanup = LibraryCleanup()
 
@@ -42,8 +40,10 @@ class DamagedFlacTest {
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val files = mutableListOf<File>()
     private var began = 0L
+    private val outputs = CopyOnWriteArrayList<RecordedOutput>()
 
     @Before fun prepare() {
+        app.audioOutputs = { output -> RecordedOutput(output).also { outputs += it } }
         compose.runOnIdle {
             model.clearQueue()
             model.settings {
@@ -64,6 +64,7 @@ class DamagedFlacTest {
 
     @After fun clean() {
         compose.runOnIdle { model.stopPlayback() }
+        app.audioOutputs = { it }
         OutputPolicy.state.clear()
         files.forEach { it.delete() }
     }
@@ -105,39 +106,57 @@ class DamagedFlacTest {
     private fun logged(text: String) =
         app.debugLog.entries().any { it.at >= began && it.text.startsWith(text) }
 
-    /** Plays the queue, or one song to its message. Gives the encoding early in each song. */
-    private fun play(vararg songs: Track, onTheWay: () -> Unit = {}): Map<Int, Int> {
+    private fun logged(song: Track, text: String) = app.debugLog.entries()
+        .any { it.at >= began && it.song?.id == song.id && it.text.startsWith(text) }
+
+    /** The player came to [song] and wrote no fault for it. */
+    private fun assertPlayed(song: Track) {
+        assertTrue("${song.title} was never the song", logged(song, "now playing"))
+        assertTrue("${song.title} failed", !logged(song, Fault.PLAYBACK_ERROR.text))
+    }
+
+    /**
+     * Plays the queue, or one song to its message. Gives the encoding and the rate of each output
+     * that opened for it, which stay to be read after the songs, however late the test looks.
+     */
+    private fun play(vararg songs: Track, onTheWay: () -> Unit = {}): List<Pair<Int, Int>> {
         began = System.currentTimeMillis()
-        val encodings = mutableMapOf<Int, Int>()
+        val before = outputs.size
         compose.runOnIdle { model.play(songs.toList(), 0, "", shuffle = false) }
         onTheWay()
         compose.waitUntil(60_000) {
-            // The output of the next song opens before the end of this one, so the reading is taken
-            // early in the song.
-            if (playback.playing && model.position.value > 200 && outputs.playedMs() > 200) {
-                encodings.putIfAbsent(playback.index, checkNotNull(outputs.encoding))
-            }
             logged("queue ended") || (songs.size == 1 && logged(Fault.PLAYBACK_ERROR.text))
         }
         assertTrue("${OutputPolicy.state.blockedReason}", OutputPolicy.state.floatAllowed)
-        return encodings
+        return outputs.drop(before).map { it.encoding to it.rate }
     }
 
     @Test fun goodSongsFollowEachOtherWithTheirDepth() {
-        val heard = play(song(24, 96_000), song(24, 96_000), song(16, 44_100), song(24))
+        val songs = arrayOf(song(24, 96_000), song(24, 96_000), song(16, 44_100), song(24))
+        val opened = play(*songs)
+        // Songs of one format share an output.
         val float = C.ENCODING_PCM_FLOAT
-        assertEquals(mapOf(0 to float, 1 to float, 2 to C.ENCODING_PCM_16BIT, 3 to float), heard)
+        assertEquals(
+            listOf(float to 96_000, C.ENCODING_PCM_16BIT to 44_100, float to 48_000),
+            opened
+        )
+        songs.forEach(::assertPlayed)
         assertNull(playback.error)
     }
 
     @Test fun aSeekIntoTheLastSecondOfASongSaysNothing() {
         // Before the song is heard, and once it is.
         for (heard in listOf(false, true)) {
-            val encodings = play(song(24, seconds = 4), song(24)) {
-                if (heard) compose.waitUntil(20_000) { outputs.playedMs() > 500 }
+            val before = outputs.size
+            val next = song(24)
+            val opened = play(song(24, seconds = 4), next) {
+                if (heard) {
+                    compose.waitUntil(20_000) { outputs.drop(before).any { it.playedMs() > 500 } }
+                }
                 compose.seekFromElsewhere(model, 3_500)
             }
-            assertEquals("Heard $heard", C.ENCODING_PCM_FLOAT, encodings[1])
+            assertEquals("Heard $heard", C.ENCODING_PCM_FLOAT, opened.last().first)
+            assertPlayed(next)
             assertNull("Heard $heard", playback.error)
             assertTrue("Heard $heard", !logged(Fault.PLAYBACK_ERROR.text))
             compose.runOnIdle { model.stopPlayback() }
@@ -149,8 +168,10 @@ class DamagedFlacTest {
         // Damaged from the start, where the app says so, and from the middle, where it stops short.
         for (from in listOf(0, 12)) {
             val damaged = song(24, seconds = 4, damaged = from..Int.MAX_VALUE)
-            val heard = play(song(24), damaged, song(24))
-            assertEquals("From $from", C.ENCODING_PCM_FLOAT, heard[2])
+            val next = song(24)
+            val opened = play(song(24), damaged, next)
+            assertEquals("From $from", C.ENCODING_PCM_FLOAT, opened.last().first)
+            assertPlayed(next)
             assertEquals("From $from", from == 0, logged(Fault.PLAYBACK_ERROR.text))
             compose.runOnIdle { model.stopPlayback() }
         }
@@ -162,8 +183,10 @@ class DamagedFlacTest {
     @Test fun aLongFileThatIsDamagedAfterItsStartHasItsMessage() {
         for (bits in listOf(16, 24)) {
             val damaged = song(bits, 44_100, 11, damaged = 1..Int.MAX_VALUE)
-            val heard = play(song(24), damaged, song(24))
-            assertEquals("$bits bits", C.ENCODING_PCM_FLOAT, heard[2])
+            val next = song(24)
+            val opened = play(song(24), damaged, next)
+            assertEquals("$bits bits", C.ENCODING_PCM_FLOAT, opened.last().first)
+            assertPlayed(next)
             assertTrue("$bits bits", logged(Fault.PLAYBACK_ERROR.text))
             assertTrue("$bits bits", !logged(Fault.OUTPUT_STALLED.text))
             compose.runOnIdle { model.stopPlayback() }
@@ -177,8 +200,10 @@ class DamagedFlacTest {
         for (rate in listOf(48_000, 96_000)) {
             val _ = play(song(24, rate, seconds = 4, damaged = 0..0))
             compose.runOnIdle { model.stopPlayback() }
-            val after = play(song(24, rate))
-            assertEquals("$rate Hz", C.ENCODING_PCM_FLOAT, after[0])
+            val next = song(24, rate)
+            val opened = play(next)
+            assertEquals("$rate Hz", C.ENCODING_PCM_FLOAT, opened.last().first)
+            assertPlayed(next)
             compose.runOnIdle { model.stopPlayback() }
         }
     }
