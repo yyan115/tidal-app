@@ -229,7 +229,7 @@ class LoadingIndicatorTest {
             OpenTuneTheme("dark") { DetailScreen(state, model, onMenu = { _, _ -> }) }
         }
         compose.waitUntil(10_000) { !model.state.value.settings.offline }
-        tidal.hold = "playlists/"
+        tidal.hold = "playlists/list-1"
         compose.runOnIdle { model.open(playlist) }
         compose.waitUntil(20_000) { tidal.waiting.get() > 0 }
         awaitSpinner()
@@ -443,6 +443,8 @@ class LoadingIndicatorTest {
             val _ = it(AnnotatedString("number"))
         }
         awaitSpinner()
+        // The search is on its way, so the spinner is the one that waits for its answer.
+        compose.waitUntil(20_000) { tidal.waiting.get() > 0 }
         assertOnlyTheRoundSpinner()
         assertEquals("Before the answer", 0, count(R.string.search_no_tracks))
         tidal.hold = null

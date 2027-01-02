@@ -302,8 +302,11 @@ class LibraryActionsTest {
     }
 
     @Test fun anEmptyRadioTellsTheListenerAndPlaysNothing() {
+        // Only the message of the empty radio counts, not one that was there before.
+        screen.runOnIdle { model.messageShown() }
         screen.runOnIdle { model.playTrackRadio(seed) }
-        screen.waitUntil(30_000) { model.state.value.message != null }
+        val told = screen.activity.getString(R.string.notify_no_radio_track)
+        screen.waitUntil(30_000) { model.state.value.message == told }
         assertEquals(emptyList<String>(), queue)
     }
 
