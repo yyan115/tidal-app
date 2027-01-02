@@ -174,7 +174,6 @@ class DeviceTestRulesTest {
             "LibraryArtworkLiveTest.kt",
             "LiveServiceTest.kt",
             "PlaybackSoakLiveTest.kt",
-            "PlayerLayoutTest.kt",
             "ReleaseAppTest.kt",
             "ScreenOverrideTest.kt"
         )

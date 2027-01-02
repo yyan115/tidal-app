@@ -1,7 +1,6 @@
 package io.github.yyan115.opentune
 
 import android.net.Uri
-import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -104,39 +103,17 @@ class PlayerLayoutTest {
 
     private data class Screen(val width: Int, val height: Int, val density: Int, val name: String)
 
-    /**
-     * Sets the display to [screen]. A display accepts at most twice its physical size on some
-     * system versions, so a larger screen is set with fewer pixels and the same size in dp, which
-     * gives the same layout.
-     */
+    /** Sets the display to [screen], as large as the display takes it. */
     private fun applyDisplay(screen: Screen): Screen {
-        shell("wm size ${screen.width}x${screen.height}")
-        val (width, height) = displaySize()
-        val applied = if (width == screen.width && height == screen.height) {
-            screen
-        } else {
-            val scale = minOf(width.toDouble() / screen.width, height.toDouble() / screen.height)
-            Screen(
-                (screen.width * scale).toInt(),
-                (screen.height * scale).toInt(),
-                (screen.density * scale).toInt(),
-                screen.name
-            ).also { shell("wm size ${it.width}x${it.height}") }
-        }
-        shell("wm density ${applied.density}")
-        return applied
+        val set = ScreenOverride.fit(
+            ScreenOverride.Screen(screen.width, screen.height, screen.density)
+        )
+        return Screen(set.width, set.height, set.density, screen.name)
     }
 
-    /**
-     * The size that the display runs with now: the override when one is set, otherwise the physical
-     * size.
-     */
-    private fun displaySize(): Pair<Int, Int> {
-        val line = shellOutput("wm size").lines().lastOrNull { it.contains("size:") }
-            ?: throw AssertionError("The display size is unknown")
-        val (width, height) = Regex("(\\d+)x(\\d+)").find(line)!!.destructured
-        return width.toInt() to height.toInt()
-    }
+    private fun navigationBar() = ViewCompat.getRootWindowInsets(
+        compose.activity.window.decorView
+    )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
 
     /**
      * On Android 10 of the CI this test stopped once, while it waited for the app to be idle, and
@@ -191,6 +168,8 @@ class PlayerLayoutTest {
 
     @Test fun bottomRowSitsDirectlyAboveTheNavigationBarOnEveryScreen() {
         val failures = mutableListOf<String>()
+        // A phone whose bar is not there would pass this check without being looked at.
+        val hadABar = navigationBar() > 0
         for (requested in screens) {
             val screen = applyDisplay(requested)
             // The system recreates the activity after a display change, and for a moment no screen
@@ -248,6 +227,9 @@ class PlayerLayoutTest {
                 layout = runCatching { measure(queue) }.getOrDefault(layout)
             }
             screenshot("player-${screen.name}")
+            if (hadABar && layout.navigation == 0) {
+                failures += "${screen.name}: the phone has no navigation bar"
+            }
             if (layout.gap !in 0f..24f) {
                 failures +=
                     "${screen.name}: the bottom row ends ${"%.0f".format(
@@ -289,10 +271,7 @@ class PlayerLayoutTest {
             @Suppress("DEPRECATION")
             compose.activity.windowManager.defaultDisplay.getRealMetrics(it)
         }
-        val navigation = ViewCompat.getRootWindowInsets(
-            compose.activity.window.decorView
-        )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
-            ?: 0
+        val navigation = navigationBar()
         val bottom = queue.fetchSemanticsNode().boundsInWindow.bottom
         // The title also appears on the screens behind the player, and all of them lie below the
         // player's own title.
@@ -361,15 +340,6 @@ class PlayerLayoutTest {
     private fun playerOpen() = compose.onAllNodesWithText(
         compose.activity.getString(R.string.player_queue_count, 2)
     ).fetchSemanticsNodes().isNotEmpty()
-
-    private fun shell(command: String) {
-        val _ = shellOutput(command)
-    }
-
-    private fun shellOutput(command: String): String =
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
-            String(ParcelFileDescriptor.AutoCloseInputStream(it).readBytes())
-        }
 
     private fun screenshot(name: String) {
         compose.waitForIdle()

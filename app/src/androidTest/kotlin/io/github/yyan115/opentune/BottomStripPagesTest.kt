@@ -37,23 +37,19 @@ class BottomStripPagesTest {
 
     /**
      * The height of the bar of the buttons, once it shows and the page has the night or day of the
-     * phone. A phone that shows no such bar would prove nothing, so the test is skipped there.
+     * phone. A phone with keys of its own has no such bar, so the test is skipped there.
      */
     private fun heightOfTheBar(scenario: ActivityScenario<Activity>, night: Boolean): Int {
+        assumeTrue("This device has no navigation bar", SystemBarWindows.keysOnTheScreen)
         var height = 0
-        var density = 1f
         var shows = false
-        val follows = PreviewThemes.waitFor(scenario) { activity ->
-            density = activity.resources.displayMetrics.density
+        val follows = PreviewThemes.waitFor(scenario, BAR_LIMIT_MS) { activity ->
             height = PreviewThemes.barHeight(activity)
             shows = PreviewThemes.hasBar(activity)
             val mode = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
             shows && (mode == Configuration.UI_MODE_NIGHT_YES) == night
         }
-        assumeTrue(
-            "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
-            shows
-        )
+        assertTrue("The bar of three buttons did not come, its inset is $height px", shows)
         assertTrue("The page does not follow the phone to night=$night", follows)
         return height
     }
@@ -101,4 +97,9 @@ class BottomStripPagesTest {
     @Test fun theSettingsHaveNoBandBehindTheButtonsAtNight() = everyTheme("settings", night = true)
 
     @Test fun theSettingsHaveNoBandBehindTheButtonsByDay() = everyTheme("settings", night = false)
+
+    private companion object {
+        /** The time in which the bar of a phone with keys on the screen shows. */
+        const val BAR_LIMIT_MS = 15_000L
+    }
 }

@@ -88,17 +88,14 @@ class BottomStripSheetsTest {
     private fun check(name: String) {
         compose.waitForIdle()
         var height = 0
+        var buttons = false
         compose.runOnIdle {
-            height = ViewCompat.getRootWindowInsets(
-                compose.activity.window.decorView
-            )?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom
-                ?: 0
+            val decor = compose.activity.window.decorView
+            val insets = ViewCompat.getRootWindowInsets(decor)
+            height = insets?.getInsets(WindowInsetsCompat.Type.navigationBars())?.bottom ?: 0
+            buttons = PreviewThemes.hasBar(compose.activity)
         }
-        val density = compose.activity.resources.displayMetrics.density
-        assumeTrue(
-            "The phone shows no bar of three buttons, because its inset is ${height / density} dp, so there is no strip to check",
-            height >= 40 * density
-        )
+        assumeTrue("The phone shows no bar of three buttons, so there is no strip", buttons)
         // A sheet that has just opened is on its way for a moment. A screen that never rests,
         // such as one with a song that plays, is read once every window has drawn.
         val bitmap = DisplayPicture.still(compose) ?: run {
