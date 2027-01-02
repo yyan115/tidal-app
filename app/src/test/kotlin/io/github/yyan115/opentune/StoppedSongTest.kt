@@ -3,6 +3,7 @@ package io.github.yyan115.opentune
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -27,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.AudioDeviceInfoBuilder
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.util.ReflectionHelpers
 
 /**
@@ -108,6 +110,46 @@ class StoppedSongTest {
         stoppedByTheServer()
         answers = true
         stage.until("the song plays") { stage.player.isPlaying }
+    }
+
+    /** What the text to speech of Android and a navigation voice without attributes play. */
+    private val speech = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_MEDIA)
+        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+        .build()
+
+    private fun anotherAppSpeaks() = audio.setActivePlaybackConfigurationsFor(listOf(speech), true)
+
+    private fun noOtherAppPlays() = audio.setActivePlaybackConfigurationsFor(emptyList(), true)
+
+    private fun theNetworkReturns() {
+        val connectivity = stage.app.getSystemService(ConnectivityManager::class.java)
+        shadowOf(connectivity).networkCallbacks.toList().forEach {
+            it.onAvailable(ShadowNetwork.newInstance(1))
+        }
+    }
+
+    @Test fun aShortSpokenPromptLeavesTheSongWaiting() {
+        stoppedByTheServer()
+        anotherAppSpeaks()
+        answers = true
+        stage.pass(5_000)
+        theNetworkReturns()
+        stage.pass(5_000)
+        assertFalse("The song starts over the prompt", stage.player.isPlaying)
+        noOtherAppPlays()
+        stage.until("the song plays") { stage.player.isPlaying }
+    }
+
+    @Test fun speechThatGoesOnTakesThePlaceOfTheMusic() {
+        stoppedByTheServer()
+        anotherAppSpeaks()
+        stage.pass(35_000)
+        noOtherAppPlays()
+        answers = true
+        stage.pass(allTries)
+        assertFalse(stage.player.playWhenReady)
+        assertFalse(stage.player.isPlaying)
     }
 
     /** A queue of a song on the device that plays for three seconds, and then the far one. */

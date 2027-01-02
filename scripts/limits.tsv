@@ -361,6 +361,7 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/NotificationNumber.kt	co
 app/src/main/kotlin/io/github/yyan115/opentune/playback/NowPlayingWidget.kt	const	ARTWORK_SIZE = 192	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OpenTuneAudioRenderer.kt	compare	val needed = (SourceDepth.bits(format) ?: 0) > 16	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OpenTuneAudioRenderer.kt	const	SONGS_KEPT = 8	1	exempt	service
+app/src/main/kotlin/io/github/yyan115/opentune/playback/OtherSounds.kt	const	SHORT_SPEECH_MS = 30_000L	1	tested	StoppedSongTest#speechThatGoesOnTakesThePlaceOfTheMusic
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	bound	minOf(view.remaining(), SAMPLES_TO_CHECK)	1	tested	OutputSinkLimitTest#aBadSampleAtThePlaceFiveHundredTwelveIsSeenAndOneAfterItIsNot
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	const	SAMPLES_TO_CHECK = 512	1	tested	OutputSinkLimitTest#aBadSampleAtThePlaceFiveHundredTwelveIsSeenAndOneAfterItIsNot
 app/src/main/kotlin/io/github/yyan115/opentune/playback/OutputSink.kt	coerce	coerceAtLeast(1)	1	tested	OutputSinkLimitTest#aStreamWithoutAChannelCountIsCheckedAsOneChannel
@@ -376,6 +377,8 @@ app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	cons
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	const	AWAKE_LIMIT_MS = 600_000L	1	tested	AwakeBetweenTriesTest#aConnectionThatComesAndGoesKeepsThePhoneAwakeForTenMinutesAtTheMost
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	const	SPARE_MS = 10_000L	1	tested	AwakeBetweenTriesTest#thePhoneSleepsWhenEveryTryIsUsedAndNoWaitHoldsTheLockForLonger
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	const	STEP_MS = 250L	1	tested	AwakeBetweenTriesTest#aPhoneThatSleptAllTheSameTriesAtOnceWhenItWakes
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	time	now() + STEP_MS	1	tested	StoppedSongTest#aShortSpokenPromptLeavesTheSongWaiting
+app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackRecovery.kt	time	now() + OtherSounds.SHORT_SPEECH_MS	1	tested	StoppedSongTest#aShortSpokenPromptLeavesTheSongWaiting
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	BitPerfectControl? get() = if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	if (Build.VERSION.SDK_INT >= 34	1	exempt	service
 app/src/main/kotlin/io/github/yyan115/opentune/playback/PlaybackService.kt	sdk	private fun bitPerfectOn() = Build.VERSION.SDK_INT >= 34	1	exempt	service

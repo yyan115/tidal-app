@@ -254,7 +254,8 @@ class PlaybackService : MediaLibraryService() {
                     trackOf(it)?.localUri?.startsWith("opentune-offline:") == true
             },
             app.sources.waits,
-            othersPlay = { otherSounds.came() }
+            othersPlay = { otherSounds.came() },
+            othersSpeak = { otherSounds.speaks() }
         )
     }
 
