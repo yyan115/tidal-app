@@ -283,13 +283,20 @@ class PlaybackWithoutScreenTest {
     // Fixes: Autoplay and the saved queue not working when playback starts from a headset, a car or the widget
     @Test fun theEndOfAQueueGoesOnWithSimilarMusic() {
         val song = downloaded()
+        val assets = instrumentation.context.assets
+        val stream = FlacStream(assets.open("night-walk.flac").use { it.readBytes() })
+        tidal.manifestFor = { id -> stream.manifest(tidal.audioAddress + id + "/") }
+        tidal.audio += stream.files()
         tidal.radio.addAll(listOf(2200501, 2200502))
+        val opened = outputs.opened
         playToTheEnd(song)
         await("the queue goes on with the radio of the last song") {
             ids() == listOf(song.id, "2200501", "2200502")
         }
-        await("the music that follows is the one that plays") {
-            onMain { player.currentMediaItemIndex >= 1 }
+        // The first song has one output, and the song of the radio that follows it the next.
+        await("the music that follows is the one that is heard") {
+            onMain { player.currentMediaItemIndex >= 1 && player.isPlaying } &&
+                outputs.opened >= opened + 2 && outputs.playedMs() >= 500
         }
     }
 
