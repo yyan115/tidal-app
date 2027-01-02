@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Release helpers used by the Release workflow.
 
-    release.py prepare VERSION   Update VERSION, CHANGELOG.md and the F-Droid changelog.
+    release.py prepare VERSION   Update VERSION, CHANGELOG.md, the list of repaired faults and the F-Droid changelog.
     release.py verify VERSION    Check that a merged release pull request prepared VERSION.
     release.py notes VERSION     Print the description of the GitHub release of VERSION: the greeting and the changelog entry.
     release.py nightly COMMIT    Check that the nightly run of COMMIT is green.
@@ -42,6 +42,7 @@ import tempfile
 
 import check_release_file
 import nightly_halves
+from regression_tests import FAULTS
 
 VERSION_PATTERN = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 UNRELEASED = "## [Unreleased]"
@@ -143,6 +144,10 @@ def prepare(root: pathlib.Path, version: str, today: datetime.date) -> None:
         raise ReleaseError("The Unreleased section of CHANGELOG.md is empty.")
     heading = f"## [{version}] - {today.isoformat()}"
     updated = f"{before}\n\n{heading}\n\n{body.strip()}\n\n{after.lstrip()}"
+    # The repaired faults that the file lists as not released come with this version.
+    fault_file = root / FAULTS
+    fault_list = fault_file.read_text()
+    fault_file.write_text(fault_list.replace(f"{UNRELEASED}\n", f"{UNRELEASED}\n\n{heading}\n", 1))
     changelog_file.write_text(updated.rstrip() + "\n")
     version_file.write_text(version + "\n")
     changelogs = root / "fastlane" / "metadata" / "android" / "en-US" / "changelogs"

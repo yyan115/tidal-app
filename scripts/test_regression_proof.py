@@ -123,6 +123,24 @@ class RegressionProof(unittest.TestCase):
 
     # The proof of a new fix
 
+    def test_a_new_fault_of_the_list_is_proved(self):
+        self.write("scripts/fixed_faults.txt", "## [Unreleased]\n\nNew fix line\n")
+        self.write("app/src/test/kotlin/NewFixTest.kt", test_class("NewFixTest", ("New fix line", "brokenOnMainFails")))
+        self.commit()
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("NewFixTest.brokenOnMainFails fails on the code of main, as the proof of a fix must", done.stdout)
+        self.assert_head_is_back()
+
+    def test_a_fault_that_moves_from_the_changelog_into_the_list_is_not_new(self):
+        self.write("scripts/fixed_faults.txt", "## [Unreleased]\n\nOld line in unreleased\n")
+        self.write("app/src/test/kotlin/UnreleasedTest.kt", test_class("UnreleasedTest", ("Old line in unreleased", "unreleasedPasses")) + "\n")
+        self.commit()
+        done = self.run_script()
+        self.assertEqual(0, done.returncode, done.stdout)
+        self.assertIn("UnreleasedTest.unreleasedPasses belongs to a fix that is already in the base", done.stdout)
+        self.assertEqual([], self.calls())
+
     def test_a_new_fix_whose_test_fails_on_the_base_passes_the_proof(self):
         self.new_fix()
         self.write("app/src/test/kotlin/NewFixTest.kt", test_class("NewFixTest", ("New fix line", "brokenOnMainFails")))
@@ -410,6 +428,11 @@ class Choice(unittest.TestCase):
         text = "## [Unreleased]\n\n### Added\n\n- Added line\n\n### Fixed\n\n- Fixed line\n\n## [0.1.0] - 2026-01-01\n\n### Fixed\n\n- Released line\n"
         self.assertEqual({"Added line", "Fixed line"}, regression_tests.unreleased(text))
         self.assertEqual(set(), regression_tests.unreleased("# Changelog\n"))
+
+    def test_the_faults_are_read_by_release_with_the_line_of_the_changelog_after_a_tab(self):
+        text = "# Faults\n\n## [Unreleased]\n\nA\nB\tCrashes\n\n## [0.1.0] - 2026-01-01\n\nC\n"
+        self.assertEqual({"Unreleased": [("A", ""), ("B", "Crashes")], "0.1.0": [("C", "")]}, regression_tests.faults(text))
+        self.assertEqual({}, regression_tests.faults("A\n"))
 
     def test_the_changelog_of_this_repository_has_an_unreleased_section_that_the_script_reads(self):
         text = (FOLDER.parent / "CHANGELOG.md").read_text(encoding="utf-8")

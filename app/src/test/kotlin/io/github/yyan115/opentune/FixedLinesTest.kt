@@ -5,17 +5,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Every fault that the next release lists as fixed has a test that fails while the fault is there.
- * The test carries the line of the changelog in a comment, `// Fixes: <line>`, so that the line and
- * its proof cannot drift apart. The check of a pull request runs these tests of the unit tests on
- * the code of main, where they must fail, see `scripts/regression_proof.sh`.
+ * Every fault that is repaired and not released has a test that fails while the fault is there.
+ * The faults stand in scripts/fixed_faults.txt, and the test carries its fault in a comment,
+ * `// Fixes: <fault>`, so that the two cannot drift apart. The check of a pull request runs these
+ * tests of the unit tests on the code of main, where they must fail, see
+ * `scripts/regression_proof.sh`.
  */
 class FixedLinesTest {
-    private val unreleased = File(
-        "../CHANGELOG.md"
-    ).readText().substringAfter("## [Unreleased]").substringBefore("\n## [")
-    private val fixed = unreleased.substringAfter("### Fixed", "").substringBefore("\n### ").lines()
-        .filter { it.startsWith("- ") }.map { it.removePrefix("- ").trim() }
+    private val faults = File("../scripts/fixed_faults.txt").readLines()
+    private val unreleased = faults.dropWhile { it != "## [Unreleased]" }.drop(1)
+        .takeWhile { !it.startsWith("## [") }.mapNotNull(::fault)
     private val markers = listOf(
         "src/test",
         "src/androidTest",
@@ -35,21 +34,26 @@ class FixedLinesTest {
         }.toList()
     }
 
+    /** The fault of a line of the list, which a tab and a line of the changelog can follow. */
+    private fun fault(line: String) =
+        line.substringBefore('\t').takeIf { it.isNotBlank() && !it.startsWith("#") }
+
     @Test fun everyFixedLineOfTheNextReleaseHasATest() {
-        val untested = fixed.filter { line -> markers.none { it.first == line } }
+        val untested = unreleased.filter { line -> markers.none { it.first == line } }
         assertTrue(
-            "These lines under Fixed have no test marked with // Fixes: <line>: $untested",
+            "These faults have no test marked with // Fixes: <fault>: $untested",
             untested.isEmpty()
         )
     }
 
-    @Test fun everyMarkerNamesALineOfTheChangelog() {
-        // A marker that names no line of the changelog was left behind by an edit of the line, and
-        // the proof no longer counts.
-        val all = File("../CHANGELOG.md").readLines().filter {
+    @Test fun everyMarkerNamesAFaultOrALineOfTheChangelog() {
+        // A marker that names neither was left behind by an edit of the line, and the proof no
+        // longer counts.
+        val changelog = File("../CHANGELOG.md").readLines().filter {
             it.startsWith("- ")
-        }.map { it.removePrefix("- ").trim() }.toSet()
+        }.map { it.removePrefix("- ").trim() }
+        val all = (changelog + faults.mapNotNull(::fault)).toSet()
         val stray = markers.filter { it.first !in all }
-        assertTrue("These markers name no line of the changelog: $stray", stray.isEmpty())
+        assertTrue("These markers name no fault: $stray", stray.isEmpty())
     }
 }

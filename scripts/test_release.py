@@ -37,6 +37,9 @@ class ReleaseTest(unittest.TestCase):
         self.root = pathlib.Path(self.directory.name)
         (self.root / "VERSION").write_text("0.2.0\n")
         (self.root / "CHANGELOG.md").write_text(CHANGELOG)
+        (self.root / "scripts").mkdir()
+        self.fault_list = self.root / "scripts" / "fixed_faults.txt"
+        self.fault_list.write_text("# Repaired faults\n\n## [Unreleased]\n\nCrash of the sleep timer\n")
 
     def tearDown(self):
         self.directory.cleanup()
@@ -57,6 +60,8 @@ class ReleaseTest(unittest.TestCase):
         self.assertEqual("1.0.0\n", (self.root / "VERSION").read_text())
         fastlane = self.root / "fastlane/metadata/android/en-US/changelogs/1000000.txt"
         self.assertEqual("- Sleep timer.\n", fastlane.read_text())
+        # The repaired faults come with the version, and the list takes the next ones.
+        self.assertEqual("# Repaired faults\n\n## [Unreleased]\n\n## [1.0.0] - 2026-11-02\n\nCrash of the sleep timer\n", self.fault_list.read_text())
 
     def test_prepare_refuses_an_empty_unreleased_section(self):
         (self.root / "CHANGELOG.md").write_text("# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-10-31\n\n- Redesign.\n")

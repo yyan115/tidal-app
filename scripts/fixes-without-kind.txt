@@ -1,4 +1,4 @@
-# The lines under Fixed of CHANGELOG.md that no test covers for the kind of their fault. They were fixed before scripts/check_fixes.py asked for one.
+# The faults of scripts/fixed_faults.txt that no test covers for their kind. They were fixed before scripts/check_fixes.py asked for one.
 # The list only gets shorter: a new fix gets a test of its kind, and a line leaves the list when such a test names it.
 Fade-in at the start of a song on Bit-perfect USB output
 Song saved after its download was cancelled at the last moment

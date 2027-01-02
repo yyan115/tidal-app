@@ -6,7 +6,9 @@ import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import release  # noqa: E402
-from check_changelog import ORDER, problems  # noqa: E402
+from check_changelog import ORDER, fault_problems, main, problems  # noqa: E402
+
+FAULT_LIST = "# Repaired faults\n\n## [Unreleased]\n\nRepeated tracks in the Library\n"
 
 GOOD = """# Changelog
 
@@ -33,8 +35,10 @@ class CheckChangelogTest(unittest.TestCase):
         self.assertEqual([], problems(GOOD))
 
     def test_the_changelog_of_the_repository_follows_the_rules(self):
-        text = (pathlib.Path(__file__).resolve().parent.parent / "CHANGELOG.md").read_text(encoding="utf-8")
+        root = pathlib.Path(__file__).resolve().parent.parent
+        text = (root / "CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual([], problems(text))
+        self.assertEqual([], fault_problems(text, (root / "scripts" / "fixed_faults.txt").read_text(encoding="utf-8")))
 
     def test_released_lines_are_history_and_only_the_dash_and_semicolon_rule_applies_to_them(self):
         self.assertEqual([], problems(GOOD.replace("check uses 16-bit.", "check used to use 16-bit.")))
@@ -181,10 +185,58 @@ class CheckChangelogTest(unittest.TestCase):
             root = pathlib.Path(folder)
             (root / "VERSION").write_text("0.8.1\n")
             (root / "CHANGELOG.md").write_text(GOOD)
+            (root / "scripts").mkdir()
+            (root / "scripts" / "fixed_faults.txt").write_text(FAULT_LIST)
             release.prepare(root, "0.9.0", datetime.date(2026, 12, 1))
             written = (root / "CHANGELOG.md").read_text()
+            fault_list = (root / "scripts" / "fixed_faults.txt").read_text()
+            self.assertEqual(0, main([str(root / "CHANGELOG.md")]))
         self.assertIn("## [0.9.0] - 2026-12-01", written)
         self.assertEqual([], problems(written))
+        self.assertIn("## [Unreleased]\n\n## [0.9.0] - 2026-12-01\n\nRepeated tracks in the Library\n", fault_list)
+        self.assertEqual([], fault_problems(written, fault_list))
+
+
+class FaultList(unittest.TestCase):
+    """The list of the repaired faults, and the lines under Fixed that stand for them."""
+
+    def found(self, fault_list: str, changelog: str = GOOD) -> list[str]:
+        return fault_problems(changelog, fault_list)
+
+    def test_a_line_under_fixed_is_a_fault_or_stands_for_one(self):
+        self.assertEqual([], self.found(FAULT_LIST))
+        grouped = "## [Unreleased]\n\nRepeated tracks after a refresh\tRepeated tracks in the Library\n"
+        self.assertEqual([], self.found(grouped))
+        self.assertEqual(["The line under Fixed of Unreleased 'Repeated tracks in the Library' stands for no fault of scripts/fixed_faults.txt."],
+                         self.found("## [Unreleased]\n\nRepeated tracks after a refresh\n"))
+
+    def test_a_fault_can_stand_under_no_line(self):
+        self.assertEqual([], self.found(FAULT_LIST + "Slow start of the app\n"))
+
+    def test_a_fault_under_a_line_that_the_changelog_does_not_have_is_found(self):
+        self.assertEqual(["scripts/fixed_faults.txt has faults under 'Crashes', which is no line under Fixed of Unreleased."],
+                         self.found(FAULT_LIST + "Slow start of the app\tCrashes\n"))
+
+    def test_a_released_section_of_the_list_goes_with_its_section_of_the_changelog(self):
+        released = FAULT_LIST + "\n## [0.8.1] - 2026-11-24\n\nCrash at the start\n"
+        self.assertEqual([], self.found(released))
+        self.assertEqual(["scripts/fixed_faults.txt has faults of 0.9.0, and CHANGELOG.md has no section for it."],
+                         self.found(FAULT_LIST + "\n## [0.9.0] - 2026-12-01\n\nCrash at the start\n"))
+
+    def test_the_form_of_the_list_is_checked(self):
+        for wrong, message in (
+            ("Repeated tracks in the Library\nCrash at the start\n", "sorted and each stands once"),
+            ("Crash at the start\nCrash at the start\nRepeated tracks in the Library\n", "sorted and each stands once"),
+            ("Crash at the start\tLibrary\tCrashes\nRepeated tracks in the Library\n", "a tab and the line of the changelog"),
+            ("Crash at the start \nRepeated tracks in the Library\n", "a tab and the line of the changelog"),
+            ("Crash at the start.\nRepeated tracks in the Library\n", "no full stop at the end"),
+            ("Crash at the start instead of the app\nRepeated tracks in the Library\n", "set the new against the old"),
+        ):
+            found = self.found("## [Unreleased]\n\n" + wrong)
+            self.assertTrue(any(message in line for line in found), f"{wrong!r}: {found}")
+        self.assertIn("a fault outside a release section", " ".join(self.found("Crash at the start\n" + FAULT_LIST)))
+        self.assertIn("the first section must be", " ".join(self.found("# Faults\n")))
+        self.assertIn("is neither '## [Unreleased]' nor a version", " ".join(self.found(FAULT_LIST + "\n## [Next]\n")))
 
 
 if __name__ == "__main__":

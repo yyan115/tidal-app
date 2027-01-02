@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Fails when a fix has no test that covers the kind of its fault, or no test that is proved on the code of main.
 
-A test of one fault keeps that fault away. The same mistake in another place, or with another value, comes back as the next fault. So a line under
-Fixed of the section Unreleased of CHANGELOG.md names two kinds of tests, each with a comment above the test that holds the line word for word:
+A test of one fault keeps that fault away. The same mistake in another place, or with another value, comes back as the next fault. So a fault under
+Unreleased in scripts/fixed_faults.txt names two kinds of tests, each with a comment above the test that holds the line word for word:
     // Fixes: <line>                    the test of the fault itself. The unit test FixedLinesTest asks for it.
     // Fixes the kind (<form>): <line>  the test that covers every fault of the kind. This check asks for it.
 One test can have both markers. The form says how the test covers the kind, and the check looks for the sign of the form, so that a second test of
@@ -16,10 +16,12 @@ The kind is what the fault has in common with faults that are still possible: an
 without a check, another list that is cut at the same limit. Look for them in the code before the test is written, and fix the ones that are found.
 
 With BASE, two more rules hold for what the pull request changes:
-- A line under Fixed that the base does not have has at least one marked unit test in app/src/test or core/src/test. scripts/regression_proof.sh runs it on
+- A fault that the base does not have has at least one marked unit test in app/src/test or core/src/test. scripts/regression_proof.sh runs it on
   the code of main, where it must fail. A test on a device is not run there, so it proves nothing by itself.
 - scripts/fixes-without-kind.txt lists the lines whose kind no test covers, because they were fixed before this rule. The list only gets shorter. A line
-  is added only in the place of one whose text changed in the changelog.
+  is added only in the place of one whose text changed.
+
+A marker can also name a line of the changelog, which keeps the markers of released fixes and of entries under Added and Changed.
 
 Usage: scripts/check_fixes.py [BASE]
 BASE is the commit that the pull request goes into. The files are read from the folder of the repository.
@@ -29,7 +31,7 @@ import re
 import subprocess
 import sys
 
-from regression_tests import FORMS, UNIT_TESTS, Marker, markers
+from regression_tests import FAULTS, FORMS, UNIT_TESTS, Marker, faults, markers
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CHANGELOG = "CHANGELOG.md"
@@ -45,10 +47,14 @@ def entries(section: str) -> list[str]:
     return [line[2:].strip() for line in section.splitlines() if line.startswith("- ")]
 
 
-def fixed(changelog: str) -> list[str]:
-    """The lines under Fixed of the section Unreleased."""
-    unreleased = changelog.partition("## [Unreleased]")[2].split("\n## [")[0]
-    return entries(unreleased.partition("### Fixed")[2].split("\n### ")[0])
+def fixed(fault_list: str) -> list[str]:
+    """The faults that are repaired and not released."""
+    return [fault.text for fault in faults(fault_list).get("Unreleased", [])]
+
+
+def named(changelog: str, fault_list: str) -> set[str]:
+    """Every line that a marker can name: each fault, and each line of the changelog."""
+    return set(entries(changelog)) | {fault.text for release in faults(fault_list).values() for fault in release}
 
 
 def listed(text: str) -> list[str]:
@@ -104,10 +110,10 @@ SIGNS = {
 }
 
 
-def problems(changelog: str, files: dict[str, str], without_kind: list[str]) -> list[str]:
+def problems(changelog: str, fault_list: str, files: dict[str, str], without_kind: list[str]) -> list[str]:
     """What is wrong with the markers of the kind and with the list of the lines without one."""
     found = []
-    lines, covered = set(entries(changelog)), set()
+    lines, covered = named(changelog, fault_list), set()
     for path, text in files.items():
         if "// Fixes" not in text:
             continue
@@ -119,14 +125,14 @@ def problems(changelog: str, files: dict[str, str], without_kind: list[str]) -> 
                 continue
             where = f"{path}:{marker.number}"
             if marker.line not in lines:
-                found.append(f"{where}: the marker names no line of the changelog, '{marker.line}'.")
+                found.append(f"{where}: the marker names no fault of {FAULTS} and no line of the changelog, '{marker.line}'.")
             elif not marker.method:
                 found.append(f"{where}: no test follows the marker.")
             elif not has_the_form(files, path, marker):
                 found.append(f"{where}: {marker.method} is marked as a test of the form {marker.form}, and it {SIGNS[marker.form]}.")
             else:
                 covered.add(marker.line)
-    for line in fixed(changelog):
+    for line in fixed(fault_list):
         if line not in covered and line not in without_kind:
             found.append(f"No test covers the kind of the fault '{line}'. Mark one with '// Fixes the kind (<form>): {line}'. The forms are "
                          f"{', '.join(FORMS)}, see scripts/check_fixes.py.")
@@ -134,25 +140,27 @@ def problems(changelog: str, files: dict[str, str], without_kind: list[str]) -> 
         if without_kind.count(line) > 1:
             found.append(f"{WITHOUT_KIND} holds '{line}' more than once.")
         if line not in lines:
-            found.append(f"{WITHOUT_KIND} holds a line that is not in the changelog, '{line}'. Remove it, or write it as the changelog does.")
+            found.append(f"{WITHOUT_KIND} holds a line that is not in {FAULTS} or the changelog, '{line}'. Remove it, or write it as they do.")
         elif line in covered:
             found.append(f"A test covers the kind of '{line}' now. Remove the line from {WITHOUT_KIND}.")
     # A line that the list holds twice is found twice.
     return list(dict.fromkeys(found))
 
 
-def problems_of_the_change(changelog: str, files: dict[str, str], without_kind: list[str], base_changelog: str, base_list: list[str] | None) -> list[str]:
-    """What is wrong with the lines that the pull request adds. base_list is None when the base has no such list yet."""
+def problems_of_the_change(changelog: str, fault_list: str, files: dict[str, str], without_kind: list[str], base_changelog: str, base_faults: str,
+                           base_list: list[str] | None) -> list[str]:
+    """What is wrong with the faults that the pull request adds. base_list is None when the base has no such list yet."""
     found = []
     unit = {path: text for path, text in files.items() if path.startswith(tuple(f"{folder}/" for folder in UNIT_TESTS))}
     proved = {marker.line for text in unit.values() for marker in markers(text) if marker.method}
-    for line in fixed(changelog):
-        if line not in entries(base_changelog) and line not in proved:
+    before = named(base_changelog, base_faults)
+    for line in fixed(fault_list):
+        if line not in before and line not in proved:
             found.append(f"No unit test proves '{line}' on the code of main. A test on a device is not run there. Mark a test of app/src/test or "
                          f"core/src/test with '// Fixes: {line}', or the test of its kind with '// Fixes the kind (<form>): {line}'.")
     if base_list is not None:
         added = [line for line in without_kind if line not in base_list]
-        reworded = [line for line in base_list if line not in entries(changelog)]
+        reworded = [line for line in base_list if line not in named(changelog, fault_list)]
         if len(added) > len(reworded):
             found.append(f"{WITHOUT_KIND} only gets shorter. These lines are new in it: {'; '.join(added)}. Write a test of their kind.")
     return found
@@ -178,11 +186,13 @@ def main(arguments: list[str], root: pathlib.Path = ROOT) -> int:
         print("Usage: scripts/check_fixes.py [BASE]", file=sys.stderr)
         return 2
     changelog, files = (root / CHANGELOG).read_text(encoding="utf-8"), test_files(root)
+    fault_list = (root / FAULTS).read_text(encoding="utf-8")
     without_kind = listed((root / WITHOUT_KIND).read_text(encoding="utf-8"))
-    found = problems(changelog, files, without_kind)
+    found = problems(changelog, fault_list, files, without_kind)
     if arguments:
         base_changelog, base_list = at(root, arguments[0], CHANGELOG) or "", at(root, arguments[0], WITHOUT_KIND)
-        found += problems_of_the_change(changelog, files, without_kind, base_changelog, None if base_list is None else listed(base_list))
+        found += problems_of_the_change(changelog, fault_list, files, without_kind, base_changelog, at(root, arguments[0], FAULTS) or "",
+                                        None if base_list is None else listed(base_list))
     for line in found:
         print(line)
     if found:
