@@ -110,7 +110,7 @@ class WayInTest {
             it.isInPictureInPictureMode || it.lifecycle.currentState == Lifecycle.State.CREATED
         }
         val _ = ScreenOverride.shell("am start -W -a android.settings.SETTINGS")
-        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(1_000, 20_000)
+        val _ = QuietScreen.settle(1_000, 20_000)
     }
 
     private fun awaitTheApp() = until("The app does not come back") {

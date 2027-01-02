@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
@@ -24,6 +23,7 @@ import io.github.yyan115.opentune.core.ReleaseType
 import io.github.yyan115.opentune.ui.MusicVideo
 import io.github.yyan115.opentune.ui.OpenTuneIcons
 import io.github.yyan115.opentune.ui.OpenTuneTheme
+import kotlin.math.roundToInt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,7 +67,7 @@ class VideoButtonIconTest {
     /** The pixels of the icon with a name, row after row. */
     private fun pixels(name: String): IntArray {
         val bitmap = compose.onNode(hasContentDescription(name), useUnmergedTree = true)
-            .captureToImage().asAndroidBitmap()
+            .picture().asAndroidBitmap()
         return IntArray(bitmap.width * bitmap.height).also {
             bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
         }
@@ -79,6 +79,33 @@ class VideoButtonIconTest {
         compose.waitUntil(10_000) {
             picture = pixels(name)
             picture.any { (it and 0xFF) > 200 }
+        }
+        return picture
+    }
+
+    /**
+     * The pixels of the button as the display shows it. A video lies under it, so Compose takes a
+     * picture of the whole display for it, which fails without a second try when Android gives
+     * none. The picture counts once its edge is black and something in it is light.
+     */
+    private fun buttonOnTheDisplay(name: String): IntArray {
+        var picture = IntArray(0)
+        compose.waitUntil(10_000) {
+            compose.waitForIdle()
+            val _ = DisplayPicture.drawFrame(compose, 2_000)
+            val icon = compose.onNode(hasContentDescription(name), useUnmergedTree = true)
+                .fetchSemanticsNode()
+            val (width, height) = icon.size
+            val screen = DisplayPicture.ofTheApp()
+            val left = icon.positionOnScreen.x.roundToInt()
+            val top = icon.positionOnScreen.y.roundToInt()
+            picture = IntArray(width * height)
+            screen.getPixels(picture, 0, width, left, top, width, height)
+            screen.recycle()
+            val edge = picture.filterIndexed { i, _ ->
+                i % width == 0 || i % width == width - 1 || i < width || i >= width * (height - 1)
+            }
+            edge.all { (it and 0xFF) < 48 } && picture.any { (it and 0xFF) > 200 }
         }
         return picture
     }
@@ -112,7 +139,7 @@ class VideoButtonIconTest {
         val pip = drawn("reference picture in picture")
         val fullScreen = drawn("reference full screen")
         compose.runOnIdle { player.value = true }
-        val button = drawn("Picture in picture")
+        val button = buttonOnTheDisplay("Picture in picture")
         assertTrue("The two icons are different pictures", differences(pip, fullScreen) > 20)
         assertEquals(
             "Pixels of the button that differ from the picture in picture icon",

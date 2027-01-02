@@ -49,7 +49,9 @@ class SettingsRowsTest {
                 .putExtra("page", "settings").putExtra("theme", "dark")
         )
         compose.waitUntil(10_000) {
-            compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
+            // While the screen starts there is no root, and no list.
+            compose.onAllNodesWithTag("settings-list")
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
     }
 
