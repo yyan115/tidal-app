@@ -49,10 +49,10 @@ class NotificationQuestionTest {
 
     private fun refuse() {
         compose.waitUntil(20_000) { refusal() != null }
-        compose.waitUntil(10_000) {
-            refusal()?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-        }
+        // Android gives up on the answer to a press after five seconds, while the press can still
+        // go through. So the press is over when the app is in front again.
         compose.waitUntil(20_000) {
+            val _ = refusal()?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             instrumentation.uiAutomation.rootInActiveWindow?.packageName?.toString() == name
         }
         compose.waitForIdle()

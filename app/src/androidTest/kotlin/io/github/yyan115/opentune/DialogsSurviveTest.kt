@@ -52,13 +52,19 @@ class DialogsSurviveTest {
 
     private fun tap(label: String) {
         val button = hasText(label) and hasClickAction()
-        compose.waitUntil(30_000) { compose.onAllNodes(button).fetchSemanticsNodes().isNotEmpty() }
+        // While the screen is built again there is no root, and no button.
+        compose.waitUntil(30_000) {
+            compose.onAllNodes(button)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
+        }
         compose.onAllNodes(button).onFirst().performClick()
     }
 
     private fun assertStillTyped(typed: String) {
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
+        // A new dialog has a window of its own, which comes a moment after the screen.
+        compose.waitUntilDisplayed(hasSetTextAction() and hasText(typed))
         compose.onNode(hasSetTextAction() and hasText(typed)).assertTextContains(typed)
     }
 
@@ -103,7 +109,8 @@ class DialogsSurviveTest {
         // The page of the link lies over the main screens, with a way back.
         val back = text(R.string.action_back)
         compose.waitUntil(20_000) {
-            compose.onAllNodesWithContentDescription(back).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithContentDescription(back)
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
     }
 }

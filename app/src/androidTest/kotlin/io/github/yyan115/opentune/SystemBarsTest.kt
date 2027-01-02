@@ -106,6 +106,7 @@ class SystemBarsTest {
         app.library.played(track)
         // The navigation shows once the account is read.
         compose.waitUntilDisplayed(hasTestTag("nav-home"), 20_000)
+        compose.awaitThePlayer(model)
         compose.runOnIdle { model.play(listOf(track)) }
         compose.waitUntil(15_000) { model.state.value.playback.playing }
         compose.runOnIdle { model.togglePlay() }
@@ -114,7 +115,7 @@ class SystemBarsTest {
 
     /** The screen as a listener sees it, with every part that the system draws over it. */
     private fun picture(name: String) {
-        instrumentation.uiAutomation.waitForIdle(250, 5_000)
+        val _ = QuietScreen.settle(250, 5_000)
         val output = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir")
         val directory = (
             output?.let(::File) ?: File(compose.activity.getExternalFilesDir(null), "bars")

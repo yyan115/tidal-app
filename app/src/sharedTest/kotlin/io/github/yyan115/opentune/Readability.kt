@@ -123,7 +123,7 @@ object Readability {
     ): List<String> {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        if (shown == null) instrumentation.uiAutomation.waitForIdle(300, 5_000)
+        if (shown == null) check(QuietScreen.settle()) { "The screen did not come to rest" }
         val bitmap = shown ?: DisplayPicture.ofTheApp()
         blank = BlankPicture.colourOf(bitmap)
         fun save(name: String) {
@@ -211,7 +211,7 @@ object Readability {
     ): Pair<Int, Int> {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        instrumentation.uiAutomation.waitForIdle(300, 5_000)
+        check(QuietScreen.settle()) { "The screen did not come to rest" }
         val bitmap = DisplayPicture.ofTheApp()
         try {
             return coloursOf(

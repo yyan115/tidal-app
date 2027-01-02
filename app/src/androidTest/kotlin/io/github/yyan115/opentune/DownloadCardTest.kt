@@ -12,7 +12,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
@@ -257,7 +256,7 @@ class DownloadCardTest {
         val image = compose.onNode(
             hasProgressBarRangeInfo(ProgressBarRangeInfo(.4f, 0f..1f)),
             useUnmergedTree = true
-        ).captureToImage().asAndroidBitmap()
+        ).picture().asAndroidBitmap()
         val y = image.height / 2
         // The part of the track that is not filled has one colour from its middle to its end. A dot
         // at the end would break it.
