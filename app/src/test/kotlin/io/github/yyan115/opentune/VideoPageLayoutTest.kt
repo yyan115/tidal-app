@@ -41,9 +41,10 @@ class VideoPageLayoutTest {
 
     private data class Phone(val width: Int, val height: Int, val text: Float)
 
-    private val phones = listOf(360 to 640, 640 to 360, 411 to 891, 891 to 411).flatMap { size ->
-        listOf(1f, 1.3f, 2f).map { Phone(size.first, size.second, it) }
-    }
+    // The first two are a phone of 320 dp by 568 dp without the room that the bars of Android take.
+    private val phones =
+        listOf(320 to 520, 568 to 272, 360 to 640, 640 to 360, 411 to 891, 891 to 411)
+            .flatMap { size -> listOf(1f, 1.3f, 2f).map { Phone(size.first, size.second, it) } }
     private var phone by mutableStateOf(phones[0])
     private var look by mutableStateOf(VideoLook("A video"))
 
@@ -77,6 +78,8 @@ class VideoPageLayoutTest {
     // Fixes: Error message of a music video hidden behind the play button
     // Fixes the kind (table): Error message of a music video hidden behind the play button
     // Fixes: Loading indicator of a music video hidden behind the play button
+    // Fixes: Error message of a music video over its title on a small phone on its side
+    // Fixes the kind (table): Error message of a music video over its title on a small phone on its side
     // Fixes the kind (table): Loading indicator of a music video hidden behind the play button
     @Test fun nothingLiesOverAnotherPartOfThePageInAnyState() {
         val parts = mapOf(

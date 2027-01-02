@@ -337,6 +337,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Song removed from the queue, or track changed, by the back gesture
 - Black screen on Android 14 and 15 after reopening the app while a video moves into the small window
 - Skipped songs and a paused queue shown as playing now on ListenBrainz
+- Error message of a music video over its title on a small phone on its side
 
 ## [0.8.5] - 2026-12-20
 
