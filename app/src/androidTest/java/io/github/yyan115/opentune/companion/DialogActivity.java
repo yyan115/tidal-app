@@ -43,7 +43,9 @@ public class DialogActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        goAfter(intent);
+        // A dialog that is on its way out cannot stay, so the start opens another one.
+        if (isFinishing()) startActivity(intent);
+        else goAfter(intent);
     }
 
     private void goAfter(Intent intent) {
