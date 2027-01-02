@@ -95,6 +95,9 @@ WAIT_FOR_COVERAGE = "Wait for the coverage of the other job"
 LOG_ARRIVES_SECONDS = 600
 # GitHub can need a moment to list a job as ended, also one that this job needs. The jobs are listed again then, so many times and with this pause.
 LISTINGS, LISTING_PAUSE = 6, 2 * ask_again.PAUSE
+# The jobs in one page of a listing. GitHub takes a third less time with 100, and it refuses that page with a 502, every time, for some large runs whose
+# failed parts were started again. Those are listed by 50.
+PAGES_OF_JOBS = (100, 50)
 # The one step of a service that GitHub does not list, because it is a part of the step that runs the tests.
 INSTALL = "Install of the emulator and its system image"
 
@@ -351,8 +354,13 @@ def needed_jobs(jobs: list[dict]) -> dict[int, list[dict]] | None:
 
 def listed(repository: str, run: str, attempt: int) -> list[dict]:
     """The jobs of one attempt of a run, as GitHub lists them."""
-    address = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page=50"
-    done = ask_again.ask(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"])
+    for size in PAGES_OF_JOBS:
+        address = f"repos/{repository}/actions/runs/{run}/attempts/{attempt}/jobs?per_page={size}"
+        # A refusal of the large page is no moment of GitHub, so it is not asked again with that size.
+        tries = 1 if size == PAGES_OF_JOBS[0] else ask_again.TRIES
+        done = ask_again.ask(["gh", "api", address, "--paginate", "--jq", ".jobs[] | @json"], tries=tries)
+        if done.returncode == 0:
+            break
     done.check_returncode()
     text = done.stdout
     return [json.loads(line) for line in text.splitlines() if line.strip()]

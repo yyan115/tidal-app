@@ -2,6 +2,7 @@ import contextlib
 import datetime
 import io
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -169,6 +170,21 @@ esac; done
         return done, summary.read_text() if summary.exists() else ""
 
     # GitHub answered with 502 and listed a job that had ended as running, and the night was red for it.
+    def test_jobs_that_github_refuses_by_the_hundred_are_listed_by_fifty(self):
+        tool = self.folder / "gh"
+        calls = self.folder / "calls"
+        tool.write_text(f'''#!/bin/sh
+for word; do case "$word" in
+  *per_page=100) echo "$word" >> "{calls}"; echo "HTTP 502: Server Error" >&2; exit 1 ;;
+  *per_page=50) echo "$word" >> "{calls}"; echo '{{"name": "Build and lint"}}' ;;
+esac; done
+''')
+        tool.chmod(0o755)
+        with mock.patch.dict(os.environ, {"PATH": f"{self.folder}:/usr/bin:/bin"}):
+            found = check_job_times.listed("o/r", "1", 2)
+        self.assertEqual([{"name": "Build and lint"}], found)
+        self.assertEqual(["per_page=100", "per_page=50"], [line.split("?")[1] for line in calls.read_text().split()])
+
     def test_a_job_that_github_still_lists_as_running_is_listed_again(self):
         ended = {**job("Build and lint", "00:00", "05:00"), "id": 1}
         running = {**ended, "status": "in_progress", "conclusion": None, "completed_at": None}

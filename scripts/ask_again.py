@@ -18,14 +18,14 @@ PAUSE = float(os.environ.get("ASK_AGAIN_PAUSE") or 5)
 FINAL = ("no artifact matches", "no valid artifacts")
 
 
-def ask(command: list[str], final: tuple[str, ...] = FINAL, sleep=time.sleep, **options) -> subprocess.CompletedProcess:
-    """The result of the command, which is asked again while it fails. Its output is captured, as text unless text is False."""
+def ask(command: list[str], final: tuple[str, ...] = FINAL, tries: int = TRIES, sleep=time.sleep, **options) -> subprocess.CompletedProcess:
+    """The result of the command, which is asked up to tries times while it fails. Its output is captured, as text unless text is False."""
     options = {"capture_output": True, "text": True, **options}
-    for number in range(1, TRIES + 1):
+    for number in range(1, tries + 1):
         done = subprocess.run(command, **options)
         told = done.stderr + done.stdout
         told = told.decode(errors="replace") if isinstance(told, bytes) else told
-        if done.returncode == 0 or number == TRIES or any(word in told for word in final):
+        if done.returncode == 0 or number == tries or any(word in told for word in final):
             return done
         print(f"::warning::{command[0]} failed, and is asked again: {told.strip()[:200]}", file=sys.stderr, flush=True)
         sleep(PAUSE * number)
