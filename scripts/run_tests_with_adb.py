@@ -5,8 +5,8 @@ The checks build both apps once, in a job of their own, and many jobs run the te
 gigabytes, and started Gradle twice, only to install two files and to start one command. This script does on the device what the task connectedDebugAndroidTest does:
 
   1. It removes what an earlier run left, turns the check of installed files off, and marks the app as the one that is debugged from Android 15 on.
-  2. It installs the app, and the test app with its permissions granted, and waits until Android has read the storage of the device after its start
-     and the device is at rest.
+  2. It installs the app, and the test app with its permissions granted, and waits until Android has read the storage of the device after its start,
+     has delivered the broadcasts that wait, and the device is at rest.
   3. It starts "am instrument" and reads the state of each test from its output. The time of a test is the time between its start and its end in that output.
   4. It fetches the files that the tests wrote into the folder additionalTestOutputDir, such as pictures.
   5. It uninstalls both apps, so that the next run starts without data.
@@ -33,6 +33,7 @@ ends with the code 3, and all tests run again on the new one.
 SCREEN_AFTER names a file for the size and the density of the display, as they are after the last test.
 DEVICE_LOG_FOLDER is the folder with the log of the device that the job writes, logcat when it is not set. The part of each failed test is cut out of it.
 STORAGE_SECONDS limits the wait for the end of the reading of the storage, 90 when it is not set.
+BROADCAST_SECONDS limits the wait for the delivery of the broadcasts, 150 when it is not set.
 REST_SECONDS limits the wait for a device at rest, 45 when it is not set.
 EMULATOR_READY_FILE is the marker of the ready emulator, build-log/emulator-ready when it is not set. EARLIER_FAILURE is 1 when an earlier run of the job had a failed test.
 The system interface, the process of the bars and the notices, can crash as soon as it has started, again and again. Android then takes the screen of the app away for a
@@ -297,6 +298,18 @@ def wait_for_storage(folder: pathlib.Path, limit: float) -> None:
     waited = time.monotonic() - began
     if waited >= 1:
         say(f"Waited {waited:.0f} seconds until Android had read its storage.")
+
+
+def wait_for_broadcasts(device: "Device", limit: float) -> None:
+    """Waits until Android has delivered the broadcasts that wait. After a start, Android tells every app that the device has started, and one app that does not answer
+    holds all the others for a minute, as the app for maps did on Android 13. A test that sends a broadcast then waits behind them, inside its own time. A device that is
+    not done within the limit gets its tests all the same, and the output says so."""
+    began = time.monotonic()
+    done = device.ask("shell", "am wait-for-broadcast-idle", seconds=limit)
+    if done.returncode == 124:
+        say(f"::warning::Android did not deliver its broadcasts within {limit:.0f} seconds. A test that sends one can wait behind them.")
+    elif time.monotonic() - began >= 1:
+        say(f"Waited {time.monotonic() - began:.0f} seconds until Android had delivered its broadcasts.")
 
 
 def busy_share(before: str, after: str) -> float | None:
@@ -627,6 +640,7 @@ def main(arguments: list[str]) -> int:
     if left != 0:
         signal.signal(signal.SIGTERM, cut)
         wait_for_storage(log_folder, float(os.environ.get("STORAGE_SECONDS", "90")))
+        wait_for_broadcasts(device, float(os.environ.get("BROADCAST_SECONDS", "150")))
         wait_for_rest(device, float(os.environ.get("REST_SECONDS", "45")))
         connection = Connection(device)
         process = device.start(values)

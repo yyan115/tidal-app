@@ -559,6 +559,31 @@ class LongPlayJob(unittest.TestCase):
             self.assertEqual({str(api) for api in self.job()["strategy"]["matrix"]["api"]}, set(versions), name)
 
 
+class AppsOfTheImage(unittest.TestCase):
+    """The apps of the image that no test uses and that hold up or come over a test. Maps and the app for mail did not answer the broadcast of the start for a minute,
+    and every later broadcast waited behind it."""
+
+    OFF = ("com.google.android.gms", "com.google.android.apps.messaging", "com.google.android.apps.maps", "com.google.android.gm")
+
+    def test_every_job_that_prepares_an_emulator_switches_them_off(self):
+        found = []
+        for workflow in sorted((ROOT / ".github" / "workflows").glob("*.yml")):
+            for name, job in yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"].items():
+                for step in job.get("steps", []):
+                    script = step.get("with", {}).get("script", "")
+                    if "scripts/prepare_emulator.sh" in script:
+                        found.append(f"{workflow.name}: {name}")
+                        for app in self.OFF:
+                            self.assertIn(f"adb shell pm disable-user --user 0 {app}\n", script, found[-1])
+        self.assertGreaterEqual(len(found), 8, found)
+
+    def test_no_test_uses_maps_or_the_app_for_mail(self):
+        names = re.compile(r"com\.google\.android\.(apps\.maps|gm)\b")
+        sources = [path for folder in ("androidTest", "sharedTest") for path in (ROOT / "app" / "src" / folder).rglob("*.kt")]
+        self.assertGreater(len(sources), 100)
+        self.assertEqual([], [path.name for path in sources if names.search(path.read_text(encoding="utf-8"))])
+
+
 class PopUps(unittest.TestCase):
     """An image without Google Play services holds apps that say so in a notification, at a time of their own. Such a notification can come up over the app that
     a job measures."""

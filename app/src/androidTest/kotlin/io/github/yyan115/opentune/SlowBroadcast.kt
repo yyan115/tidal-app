@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.Messenger
-import android.os.ParcelFileDescriptor
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.companion.SlowReceiver
 import java.util.concurrent.CountDownLatch
@@ -28,16 +27,8 @@ internal class SlowBroadcast(private val context: Context, private val millis: L
         }
     )
 
-    /**
-     * Sends the broadcast and waits until the receiver has it. The broadcasts of the system that
-     * came before are delivered first, because one of another app that does not answer holds the
-     * queue for a minute, as one of the mail app did on Android 12 right after the start.
-     */
+    /** Sends the broadcast and waits until the receiver has it. */
     fun send() {
-        val idle = InstrumentationRegistry.getInstrumentation().uiAutomation
-            .executeShellCommand("am wait-for-broadcast-idle")
-        // The command ends once the queue is empty, and its output ends with it.
-        ParcelFileDescriptor.AutoCloseInputStream(idle).use { val _ = it.readBytes() }
         context.sendBroadcast(
             Intent(SlowReceiver.ACTION)
                 .setPackage(InstrumentationRegistry.getInstrumentation().context.packageName)
