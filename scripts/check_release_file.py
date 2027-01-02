@@ -4,7 +4,7 @@
 The release workflow only installs the new file over the previous release and checks that the app starts. This script goes further. It installs
 the previous release, signs in, downloads a song and plays a song. Then it installs the new file over it without removing the data and checks
 that the app is still signed in, that the downloaded song is still there, that a song plays, that one more song downloads, and that the app
-logged no crash. The run needs the login of a TIDAL account, so it cannot run on GitHub. It runs on a computer of the owner with an emulator or
+logged no crash. The run needs the login of a TIDAL account, so it cannot run on GitHub. It runs on a computer with an emulator or
 a device connected. The account is used to play and to download only. Nothing in it is saved, removed, followed or edited.
 
 The login is read from the file that OPENTUNE_TEST_LOGIN names, with the email on line 1 and the password on line 2. The script types it into

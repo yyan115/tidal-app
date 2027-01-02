@@ -24,13 +24,13 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - Seek bar without effect in songs downloaded in AAC
 - Headset, car, widget and notification buttons doing nothing or showing the wrong state
 - Playback stopping, skipping or staying silent at songs that load slowly or cannot be played
-- Loud or distorted sound after a seek on some phones and in some M4A files
+- Loud or distorted sound after a seek on some phones, and noise in some M4A files
 - Music starting by itself or over another app after a lost connection or a pause
 - Play queue, player, shuffle, autoplay and sleep timer going wrong
 - Downloads stopping or failing after a full storage, a lost connection or an ended session
 - Downloads lost, listed twice, saved without title and cover or left behind on the device
 - Pages, lists and search results shown as empty, wrong or out of date
-- Changes to saved songs, albums, artists and playlists lost, doubled or shown late
+- Changes to saved tracks, albums, artists and playlists lost, doubled or shown late
 - Crashes and lost data, also with a damaged library or backup or a full storage
 - Freezes and slow loading with thousands of songs in the library or the play queue
 - Music videos stopping, restarting or losing their controls
@@ -40,7 +40,7 @@ All notable changes to OpenTune are listed here. The format follows [Keep a Chan
 - 24-bit and Bit-perfect USB playback reduced, altered or stopped by mistake
 - High battery, memory, storage and mobile data use
 - ListenBrainz listens lost, sent after it was turned off or sent to another server
-- Cut words, hidden buttons and messages, and wrong screen reader labels
+- Cut-off words, hidden buttons and messages, and wrong screen reader labels
 
 ## [0.8.5] - 2026-12-20
 

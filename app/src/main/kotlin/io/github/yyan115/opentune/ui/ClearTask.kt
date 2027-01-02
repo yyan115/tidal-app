@@ -71,8 +71,8 @@ private fun Activity.openClearTask() {
 
 /**
  * A screen with nothing to see, in a task of its own, which leaves as soon as it is in place. It
- * takes no touch and no focus, so the app below keeps both, with the bars of the system as they
- * are.
+ * takes no touch and no focus. The app below is without the focus for about a tenth of a second,
+ * and the bars of the system stay as they are.
  */
 class ClearTaskActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
