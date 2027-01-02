@@ -90,6 +90,24 @@ fun downloadErrorCode(error: Throwable): String = when (error) {
     else -> "save"
 }
 
+/**
+ * Why the queue of downloads stands still, for the song that shows it. The queue tries again by
+ * itself and the song has no button for it, so no text asks the listener to try again.
+ */
+fun Context.downloadWaitingText(code: String): String = when {
+    code == "interrupted" -> getString(R.string.download_waiting_interrupted)
+
+    code == "save" -> getString(R.string.download_waiting_save)
+
+    code.startsWith("problem:${Problem.HTTP_RATE_LIMIT.name}:") ->
+        getString(R.string.download_waiting_rate_limit)
+
+    code.startsWith("problem:${Problem.HTTP_SERVER.name}:") ->
+        getString(R.string.download_waiting_server)
+
+    else -> downloadErrorText(code)
+}
+
 fun Context.downloadErrorText(code: String?): String {
     if (code != null && code.startsWith("problem:")) {
         val parts = code.removePrefix("problem:").split(":")

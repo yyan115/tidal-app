@@ -40,6 +40,7 @@ import io.github.yyan115.opentune.data.DownloadTransfer
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.downloadErrorText
+import io.github.yyan115.opentune.downloadWaitingText
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
@@ -56,7 +57,9 @@ data class DownloadQueueState(
     val head: List<Download> = emptyList(),
     val transfer: DownloadTransfer? = null,
     val revision: Long = 0,
-    val read: Boolean = false
+    val read: Boolean = false,
+    /** The download that shows why the queue stands still, which can lie behind the [first]. */
+    val stalled: Download? = null
 ) {
     val size: Int get() = waiting + failed
 
@@ -68,7 +71,8 @@ data class DownloadQueueState(
             downloads.firstOrNull { !it.failed },
             downloads,
             transfer,
-            read = true
+            read = true,
+            stalled = downloads.firstOrNull { !it.failed && it.error != null }
         )
 
     fun transfers(download: Download): Boolean =
@@ -97,7 +101,8 @@ data class DownloadQueueState(
             list.next(),
             list.rows(0, HEAD),
             revision = revision,
-            read = true
+            read = true,
+            stalled = list.stalled()
         )
     }
 }
@@ -123,7 +128,7 @@ private fun DownloadQueueState.percent(download: Download): Int = when {
 private fun DownloadQueueState.waitingStatus(download: Download, onWifiOnly: Boolean): String =
     when {
         transfer != null -> stringResource(R.string.download_queued)
-        download.error != null -> LocalContext.current.downloadErrorText(download.error)
+        download.error != null -> LocalContext.current.downloadWaitingText(download.error)
         onWifiOnly -> stringResource(R.string.download_queued_wifi)
         else -> stringResource(R.string.download_queued)
     }
@@ -137,7 +142,13 @@ private fun DownloadQueueState.waitingStatus(download: Download, onWifiOnly: Boo
 @UnstableApi
 @Composable
 fun DownloadCard(queue: DownloadQueueState, onWifiOnly: Boolean, onClick: () -> Unit) {
-    val first = queue.first
+    // The song that transfers, or else the one that says why the queue stands still, or else the
+    // next one.
+    val running = queue.transfer?.let { transfer ->
+        queue.head.firstOrNull { it.track.id == transfer.trackId }
+            ?: transfer.track?.let(::Download)
+    }
+    val first = running ?: queue.stalled ?: queue.first
     val percent = first?.let { queue.percent(it) } ?: 0
     val status = listOfNotNull(
         first?.let {

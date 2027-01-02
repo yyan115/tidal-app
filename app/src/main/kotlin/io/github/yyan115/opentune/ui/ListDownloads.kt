@@ -5,8 +5,15 @@ import io.github.yyan115.opentune.data.BulkDownload
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** A question about a download of a long list, and why the list ends early when it does. */
-data class AskedDownload(val songs: List<Track>, val cutShort: String? = null)
+/**
+ * A question about a download of a long list, with the name of the list, and why the list ends
+ * early when it does.
+ */
+data class AskedDownload(
+    val songs: List<Track>,
+    val name: String = "",
+    val cutShort: String? = null
+)
 
 /**
  * The downloads of lists whose songs are asked for after the tap. The load is work of the account
@@ -27,6 +34,7 @@ internal class ListDownloads(
      */
     fun start(
         list: String,
+        name: String,
         aiAllowed: Boolean,
         songs: suspend (cutShort: (String) -> Unit) -> List<Track>,
         download: (List<Track>) -> Unit
@@ -41,7 +49,7 @@ internal class ListDownloads(
                     missing.isEmpty() -> why?.let(say)
 
                     why != null || BulkDownload.needsConfirmation(missing.size) ->
-                        ask(AskedDownload(missing, why))
+                        ask(AskedDownload(missing, name, why))
 
                     else -> download(missing)
                 }

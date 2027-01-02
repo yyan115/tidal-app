@@ -276,6 +276,7 @@ class StoredLibraryTest {
             val song = waiting[place].track
             list.hold(song.id, "reason $place")
             assertTrue("$place", list.held())
+            assertEquals(Download(song, error = "reason $place"), list.stalled())
             assertEquals(
                 "One download has the reason",
                 listOf(Download(song, error = "reason $place")),
@@ -287,6 +288,7 @@ class StoredLibraryTest {
         }
         list.release()
         assertFalse(list.held())
+        assertEquals("A queue that goes on", null, list.stalled())
         assertEquals("The failed ones keep their reasons", queued, list.rows(0, queued.size))
     }
 
