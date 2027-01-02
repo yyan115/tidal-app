@@ -1,8 +1,6 @@
 package io.github.yyan115.opentune
 
-import android.app.ActivityManager
 import android.content.ComponentName
-import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.MediaItem
@@ -83,52 +81,29 @@ class PlayerUnreachableTest {
         }
     }
 
-    /** Whether Android counts the player service as running. */
-    @Suppress("DEPRECATION")
-    private fun running() =
-        app.getSystemService(ActivityManager::class.java).getRunningServices(100).any {
-            it.service == service
-        }
-
     @Test fun aScreenThatCannotReachThePlayerIsWritten() {
         // The service plays, as it does whenever the app plays music.
         val playing = play()
         val since = System.currentTimeMillis()
-        app.packageManager.setComponentEnabledSetting(
-            service,
-            PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
-            PackageManager.DONT_KILL_APP
-        )
         try {
-            // Android drops the service a moment after it is turned off.
-            val end = System.currentTimeMillis() + 20_000
-            while (running()) {
-                check(System.currentTimeMillis() < end) {
-                    "Android kept the service that was turned off"
-                }
-                Thread.sleep(100)
-            }
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                val line = detailOf(
-                    Fault.PLAYER_UNREACHABLE,
-                    app.faultLine(Fault.PLAYER_UNREACHABLE, since)
-                )
-                assertTrue(
-                    line,
-                    line.contains("SessionToken") || line.contains("Security") ||
-                        line.contains("Exception")
-                )
-                scenario.onActivity { screen ->
-                    val state = screen.lifecycle.currentState
-                    assertEquals("The screen stays open", Lifecycle.State.RESUMED, state)
+            withoutPlayerService {
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    val line = detailOf(
+                        Fault.PLAYER_UNREACHABLE,
+                        app.faultLine(Fault.PLAYER_UNREACHABLE, since)
+                    )
+                    assertTrue(
+                        line,
+                        line.contains("SessionToken") || line.contains("Security") ||
+                            line.contains("Exception")
+                    )
+                    scenario.onActivity { screen ->
+                        val state = screen.lifecycle.currentState
+                        assertEquals("The screen stays open", Lifecycle.State.RESUMED, state)
+                    }
                 }
             }
         } finally {
-            app.packageManager.setComponentEnabledSetting(
-                service,
-                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                PackageManager.DONT_KILL_APP
-            )
             instrumentation.runOnMainSync { playing.release() }
         }
         // The service starts again once it is turned on.

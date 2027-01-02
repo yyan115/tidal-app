@@ -19,7 +19,7 @@ import org.junit.rules.ExternalResource
  */
 @UnstableApi
 class NewPlayer : ExternalResource() {
-    override fun before() = Controllers().use(::before)
+    override fun before() = FreePlayerService().during { Controllers().use(::before) }
 
     private fun before(controllers: Controllers) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
