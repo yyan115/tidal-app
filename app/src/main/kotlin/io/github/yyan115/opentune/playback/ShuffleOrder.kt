@@ -1,5 +1,6 @@
 package io.github.yyan115.opentune.playback
 
+import android.database.sqlite.SQLiteException
 import io.github.yyan115.opentune.core.PresentSongs
 import io.github.yyan115.opentune.core.RepeatPolicy
 import io.github.yyan115.opentune.core.Track
@@ -15,12 +16,19 @@ class Lately(val minutes: Int, val ids: Set<String>)
 /**
  * Reads with [playedSince] the songs that played in the last [minutes], and none for zero, which is
  * the setting when it is off. The library is read off the main thread, because it holds its lock
- * during a long write.
+ * during a long write. While it cannot be read, no song counts as one that played lately, so that
+ * the music goes on.
  */
 suspend fun playedLately(minutes: Int, playedSince: (sinceMs: Long) -> Set<String>): Lately {
     if (minutes <= 0) return Lately(minutes, emptySet())
     val ids = withContext(Dispatchers.IO) {
-        playedSince(System.currentTimeMillis() - minutes * 60_000L)
+        try {
+            playedSince(System.currentTimeMillis() - minutes * 60_000L)
+        } catch (unreadable: SQLiteException) {
+            //noinspection SilentCatch: the library writes that it cannot be read, and tells it
+            android.util.Log.w("OpenTune", "Avoid repeats: the library cannot be read", unreadable)
+            emptySet()
+        }
     }
     return Lately(minutes, ids)
 }

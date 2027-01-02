@@ -189,6 +189,25 @@ class AwakeAtTheEndOfTheQueueTest : PlayerBase() {
         }
     }
 
+    @Test fun aSongAddedWhileTidalIsAskedPlaysAndTheMusicThatFollowsComesBehindIt() {
+        for ((what, songs) in listOf(
+            "with music that follows" to listOf(2, 4),
+            "without" to listOf()
+        )) {
+            endOfTheQueue()
+            radio = songs
+            h.add(song(4), playNext = false)
+            answered()
+            h.settle()
+            assertTrue("$what: nothing plays", h.player.isPlaying)
+            assertEquals(what, song(4).id, h.player.currentMediaItem?.mediaId)
+            val queue = List(h.player.mediaItemCount) { h.player.getMediaItemAt(it).mediaId }
+            // The added song is not added a second time by the music that follows.
+            val follows = (songs - 4).map { song(it).id }
+            assertEquals(what, listOf(song(0).id, song(4).id) + follows, queue)
+        }
+    }
+
     // Fixes: Sleep timer not stopping the music at the end of the last song
     @Test fun theSleepTimerAtTheEndOfTheLastSongEndsTheMusic() {
         // The service sets the timer in this way.
