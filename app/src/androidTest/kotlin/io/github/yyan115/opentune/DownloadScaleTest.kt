@@ -40,7 +40,7 @@ class DownloadScaleTest(private val size: Int) {
         fun sizes() = listOf(8, 500, 1_000, 5_000, 10_000)
 
         /** What the app may keep in memory for the queue, on top of what it holds before. */
-        private const val MAX_GROWTH_MB = 24
+        private const val MAX_GROWTH_MB = 16
 
         /**
          * What the app may allocate in kilobytes for a song that it downloads, with the fake
