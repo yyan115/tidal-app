@@ -70,7 +70,7 @@ class DownloadDetailsTest {
                     SourceDetailsSheet("FLAC · 16-bit · 44.1 kHz", track, null) { }
                 }
             }
-            compose.waitUntil(5_000) {
+            compose.waitUntilWhileThePhoneRuns(5_000) {
                 compose.onAllNodesWithTag("source-location").fetchSemanticsNodes().isNotEmpty()
             }
             assertEquals("Internal storage › Music › OpenTune", textOf("source-location"))

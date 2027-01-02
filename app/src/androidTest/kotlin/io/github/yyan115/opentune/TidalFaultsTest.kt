@@ -59,7 +59,7 @@ class TidalFaultsTest {
         // refuses anything.
         screen.waitUntil(30_000) {
             tidal.log.any { it.contains("playlistsAndFavoritePlaylists") } &&
-                !model.state.value.syncing
+                !model.state.value.syncing && model.state.value.playback.known
         }
         since = System.currentTimeMillis()
     }

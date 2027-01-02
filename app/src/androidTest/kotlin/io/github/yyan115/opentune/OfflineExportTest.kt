@@ -55,6 +55,7 @@ class OfflineExportTest {
                 ByteArray(4).also { input.read(it) }
             }.toString(Charsets.US_ASCII)
         )
+        compose.awaitThePlayer(model)
         compose.runOnIdle {
             model.clearQueue()
             model.settings { it.copy(offline = true) }
@@ -71,7 +72,7 @@ class OfflineExportTest {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
         assertNull(model.state.value.playback.error)
-        compose.waitUntil(5_000) { outputs.playedMs() > 500 }
+        compose.waitUntilWhileThePhoneRuns(5_000) { outputs.playedMs() > 500 }
         val nearEnd = model.state.value.playback.duration - 20_000
         // A seek opens a new output.
         val beforeTheSeek = outputs.opened

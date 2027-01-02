@@ -156,8 +156,9 @@ class LoadingIndicatorTest {
         assertTrue("Not at the top of the page: $shape", shape.top > top)
     }
 
-    private fun awaitSpinner() =
-        compose.waitUntil(5_000) { compose.onAllNodes(spinner).fetchSemanticsNodes().isNotEmpty() }
+    private fun awaitSpinner() = compose.waitUntilWhileThePhoneRuns(5_000) {
+        compose.onAllNodes(spinner).fetchSemanticsNodes().isNotEmpty()
+    }
 
     /** The app is online, and the pages of TIDAL wait for their answers until the hold ends. */
     private fun holdThePages() {

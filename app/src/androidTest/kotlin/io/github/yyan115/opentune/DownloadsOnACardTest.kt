@@ -115,7 +115,9 @@ class DownloadsOnACardTest {
             }
             var model: MainViewModel? = null
             screen.onActivity { model = ViewModelProvider(it)[MainViewModel::class.java] }
-            then(model!!)
+            val found = model!!
+            awaitThePlayer(found)
+            then(found)
         }
     }
 

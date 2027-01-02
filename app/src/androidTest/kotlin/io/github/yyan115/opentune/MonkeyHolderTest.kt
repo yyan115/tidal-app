@@ -153,6 +153,7 @@ class MonkeyHolderTest {
         waitFor("The library of the fake TIDAL was not loaded") {
             it.favorites.size >= 100 && it.albums.isNotEmpty() && it.playlists.isNotEmpty()
         }
+        waitFor("The player gave no answer") { it.playback.known }
         val _ = onMain { model ->
             val songs = model.state.value.favorites
             model.play(songs.take(40), 0, "Monkey", shuffle = false)

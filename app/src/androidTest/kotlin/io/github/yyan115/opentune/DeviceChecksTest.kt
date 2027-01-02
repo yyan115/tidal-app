@@ -194,7 +194,9 @@ class DeviceChecksTest {
         openSocket(depth - 1)
     } else {
         runCatching {
-            Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9), 1_000) }
+            // Nothing listens on the port, so the answer comes at once, and a limit of time would
+            // turn a stop of the phone into an error of the watch.
+            Socket().use { it.connect(InetSocketAddress("127.0.0.1", 9)) }
         }.exceptionOrNull()
     }
 

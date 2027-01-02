@@ -191,9 +191,18 @@ class LibraryCleanup(
         /** Each rule has copies of its own, so that a test of the rule can run another one. */
         val numbers = AtomicInteger()
 
+        /**
+         * Waits until [done], or until [millis] have passed and the state was looked at as often
+         * as every 33 ms of them. A stop of the phone is one long look, so it does not use up the
+         * limit.
+         */
         fun waitFor(millis: Long = SETTLE_MILLIS, done: () -> Boolean) {
             val end = System.currentTimeMillis() + millis
-            while (!done() && System.currentTimeMillis() < end) Thread.sleep(20)
+            var looks = 0L
+            while (!done() && (System.currentTimeMillis() < end || looks < millis / 33)) {
+                Thread.sleep(20)
+                looks++
+            }
         }
 
         // Android gives an app only its own services.

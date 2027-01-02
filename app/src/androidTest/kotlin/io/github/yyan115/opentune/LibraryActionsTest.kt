@@ -76,7 +76,7 @@ class LibraryActionsTest {
         // after that load.
         screen.waitUntil(30_000) {
             fake.log.any { it.contains("playlistsAndFavoritePlaylists") } &&
-                !model.state.value.syncing
+                !model.state.value.syncing && model.state.value.playback.known
         }
         // An earlier test may have left shuffle on, and a shuffled queue lists its songs in the
         // shuffled order.

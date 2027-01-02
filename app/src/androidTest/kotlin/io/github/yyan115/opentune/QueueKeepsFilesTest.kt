@@ -48,6 +48,7 @@ class QueueKeepsFilesTest {
         app.settings.update { it.copy(welcomeDone = true, offline = false) }
         tidal.hold = "playbackinfo"
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        awaitThePlayer(model)
     }
 
     @After fun close() {

@@ -41,6 +41,7 @@ class FolderRemovalLeftoversTest {
     @Before fun open() {
         app.settings.update { it.copy(welcomeDone = true) }
         scenario = ActivityScenario.launch(MainActivity::class.java)
+        awaitThePlayer(model)
     }
 
     @After fun close() {
