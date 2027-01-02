@@ -1,7 +1,9 @@
 package io.github.yyan115.opentune
 
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.advanceEventTime
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -39,6 +41,7 @@ import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
+import io.github.yyan115.opentune.ui.appThemes
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -489,12 +492,15 @@ class LocalPlaybackTest {
         compose.waitUntilWhileThePhoneRuns {
             compose.onAllNodesWithTag("settings-list").fetchSemanticsNodes().isNotEmpty()
         }
+        val before = compose.activity
+        val colour = appThemes.first { it.id == chosen }.scheme.background.toArgb()
         compose.activityRule.scenario.recreate()
+        // The new screen has the window of the chosen theme.
         compose.waitUntilWhileThePhoneRuns {
-            ViewModelProvider(
-                compose.activity
-            )[MainViewModel::class.java].state.value.settings.theme == chosen
+            val window = compose.activity.window.decorView.background as? ColorDrawable
+            compose.activity !== before && window?.color == colour
         }
+        assertEquals(chosen, model.state.value.settings.theme)
         screenshot("settings-dark")
     }
 

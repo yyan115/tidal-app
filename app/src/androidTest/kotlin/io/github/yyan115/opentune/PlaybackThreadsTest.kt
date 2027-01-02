@@ -12,11 +12,14 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
+import io.github.yyan115.opentune.data.LibraryStore
+import io.github.yyan115.opentune.playback.BrowseTree
 import io.github.yyan115.opentune.playback.PlaybackService
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,7 +79,7 @@ class PlaybackThreadsTest {
                     .penaltyListener(reports) { violation ->
                         val frames = violation.stackTrace
                         val library = frames.firstOrNull {
-                            it.className == "io.github.yyan115.opentune.data.LibraryStore"
+                            it.className == LibraryStore::class.java.name
                         }
                         val caller = frames.firstOrNull {
                             it.className.startsWith("io.github.yyan115.opentune.playback.")
@@ -116,8 +119,25 @@ class PlaybackThreadsTest {
         }
     }
 
+    /**
+     * Waits until the reports of StrictMode are in. They arrive on their own thread, each behind
+     * the ones before it, and the main thread has made its reports when it has come to rest.
+     */
+    private fun awaitTheReports() {
+        instrumentation.waitForIdleSync()
+        val _ = reports.submit {}.get(10, TimeUnit.SECONDS)
+    }
+
     // Fixes: Player freezing while the library is busy with a long write
     @Test fun noCallOfThePlaybackServiceToTheLibraryRunsOnTheMainThread() {
+        // A call that is planted on the main thread shows that the watch sees one.
+        instrumentation.runOnMainSync {
+            runBlocking { val _ = BrowseTree(app).children("recent") }
+        }
+        awaitTheReports()
+        assertTrue("The watch sees no call of the library", calls.isNotEmpty())
+        calls.clear()
+
         // A controller asks for an item of the library.
         var item: com.google.common.util.concurrent.ListenableFuture<*>? = null
         instrumentation.runOnMainSync { item = browser.getItem(songs[0].id) }
@@ -166,10 +186,7 @@ class PlaybackThreadsTest {
                     it.at >= started && it.text.startsWith("output opened")
                 }
             }
-            // The reports of StrictMode arrive on their own thread, each behind the ones before
-            // it. The main thread has made its reports when it has come to rest.
-            instrumentation.waitForIdleSync()
-            val _ = reports.submit {}.get(10, TimeUnit.SECONDS)
+            awaitTheReports()
         }
         assertTrue(
             "The main thread calls the library: ${calls.distinct()}",

@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
+import io.github.yyan115.opentune.playback.OutputFormat
 import io.github.yyan115.opentune.playback.OutputPolicy
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
@@ -133,14 +134,18 @@ class PlaybackFaultsTest {
     }
 
     @Test fun anOutputCheckThatFindsNoiseIsWrittenAndTheSongStartsAgainIn16Bit() {
+        // The player counts as playing before its output opens, so each wait asks for a new one.
+        var opened = OutputFormat.opened
+        fun heard() = model.state.value.playback.playing && OutputFormat.opened > opened
         play(song("usb-dac-24-48.flac", "float-noise"))
-        screen.waitUntil(20_000) { model.state.value.playback.playing }
+        screen.waitUntil(20_000) { heard() }
+        opened = OutputFormat.opened
         // The check of the output calls this when the 24-bit output of a phone gives noise, see
         // OutputSinkTest. The service starts the song again.
         OutputPolicy.state.block("noise in the first frames")
         val line = line(Fault.OUTPUT_FLOAT_REJECTED)
         assertTrue(line, line == "noise in the first frames, restarting with 16-bit decoding")
-        screen.waitUntil(20_000) { model.state.value.playback.playing }
+        screen.waitUntil(20_000) { heard() }
     }
 
     @Test fun aCoverThatCannotBeReadIsWrittenForTheWidget() {

@@ -190,7 +190,9 @@ class ManualQueueTest {
         compose.runOnIdle { model.stopPlayback() }
         compose.waitUntil(10_000) { model.state.value.playback.queue.isEmpty() }
         compose.runOnIdle { model.queue(x) }
-        compose.waitUntil(15_000) { model.state.value.playback.queue.size == 1 }
+        compose.waitUntil(15_000) {
+            model.state.value.playback.run { queue.size == 1 && playing }
+        }
         assertTrue(titles() == listOf("Added X"))
     }
 }
