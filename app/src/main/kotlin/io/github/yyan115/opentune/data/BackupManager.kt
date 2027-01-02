@@ -258,7 +258,10 @@ class BackupManager(private val app: OpenTuneApp) {
     /** Puts [tracks] into the playlist with [title] that [places] has for it, or into a new one. */
     private fun merge(title: String, tracks: List<Track>, places: PlaylistPlaces) {
         val existing = places.take(title, tracks.map(Track::id).toSet())
-        val present = existing?.trackIds.orEmpty().toSet()
+        // A repair of a damaged library can keep the place of a song and lose the song, which the
+        // backup still has.
+        val present = existing?.let { app.library.playlistTracks(it.id) }.orEmpty()
+            .mapTo(HashSet(), Track::id)
         // A restore that stops, such as at a full storage, leaves no playlist with a part of its
         // songs.
         val _ = app.library.addAllToPlaylist(tracks.filter { it.id !in present }) {

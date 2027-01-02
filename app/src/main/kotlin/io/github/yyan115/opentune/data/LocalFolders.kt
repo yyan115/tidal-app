@@ -213,7 +213,7 @@ class LocalFolders(private val app: OpenTuneApp) {
         val covers = ShownCovers(CoverFiles(app), shownBefore)
         for (file in scanner.audioFiles(DocumentsContract.getTreeDocumentId(tree))) {
             job.ensureActive()
-            songOf(tree, folder.id, file, covers, new)?.let { id ->
+            songOf(tree, folder.id, noted, file, covers, new)?.let { id ->
                 seen += id
                 if (id !in noted) app.library.addToFolder(folder.id, id)
             }
@@ -247,12 +247,14 @@ class LocalFolders(private val app: OpenTuneApp) {
     }
 
     /**
-     * The song of [file] of the folder [folder], read again when the file changed. Null for a file
-     * that is no song of the folder.
+     * The song of [file] of the folder [folder], which holds the songs [noted]. The file is read
+     * again when it changed, and when its song is gone from the library. Null for a file that is
+     * no song of the folder.
      */
     private suspend fun songOf(
         tree: Uri,
         folder: String,
+        noted: Set<String>,
         file: ScannedFile,
         covers: ShownCovers,
         new: NewSongs
@@ -261,13 +263,15 @@ class LocalFolders(private val app: OpenTuneApp) {
         val uri = DocumentsContract.buildDocumentUriUsingTree(tree, entry.documentId)
         val key = DocumentKey.of(uri.toString())
         // A file that a download became is a track already, so a scan of the music folder does
-        // not add it a second time.
-        if (app.library.isDownloadFile(key)) return null
+        // not add it a second time. A download whose song is gone is listed as a file.
+        if (app.library.downloadTrackIdFor(key)?.let(app.library::get) != null) return null
         val known = app.library.sourceFor(key)
         val song = known?.let { app.library.get(it.trackId) }
-        // A file that the player cannot read has a record and no song.
+        // A file that the player cannot read has a record and no song, and no folder holds it. A
+        // folder that holds the id of a record without a song lost the song, such as by a repair.
         if (known != null && known.version >= LocalImporter.VERSION &&
-            known.modified == entry.modified && known.size == entry.size
+            known.modified == entry.modified && known.size == entry.size &&
+            (song != null || known.trackId !in noted)
         ) {
             val picture = file.cover
             if (song != null && picture != null) {

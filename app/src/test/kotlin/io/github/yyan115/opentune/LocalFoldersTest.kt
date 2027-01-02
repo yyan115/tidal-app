@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.media3.common.util.UnstableApi
 import androidx.test.core.app.ApplicationProvider
 import io.github.yyan115.opentune.core.DocumentKey
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.LocalFolder
 import io.github.yyan115.opentune.data.LocalImporter
 import io.github.yyan115.opentune.data.ScanState
@@ -123,6 +124,41 @@ class LocalFoldersTest {
         storage.refusal = null
         assertNull(scan())
         assertEquals(listOf("Song"), songs())
+    }
+
+    /** What a repair of a damaged library leaves: the places and the record of a lost song. */
+    @Test fun aScanReadsAgainTheFilesWhoseSongsAreGoneFromTheLibrary() {
+        val _ = storage.put("First.wav", song)
+        val _ = storage.put("Second.wav", SongFiles.wav(16, 48_000, 9_600) { it })
+        assertNull(scan())
+        val ids = app.library.folderTrackIds(folder.id).sortedBy { app.library.get(it)?.title }
+        val mix = app.library.createPlaylist("Mix")
+        ids.forEach { app.library.addToPlaylist(mix.id, app.library.get(it)!!) }
+        val database = app.library.writableDatabase
+        val lost: (String) -> Unit = { database.delete("tracks", "id=?", arrayOf(it)) }
+        val unreadable: (String) -> Unit = {
+            database.execSQL("UPDATE tracks SET payload='{' WHERE id=?", arrayOf(it))
+        }
+        val cases = listOf(
+            "one row lost" to { lost(ids[0]) },
+            "every row lost" to { ids.forEach(lost) },
+            "one row unreadable" to { unreadable(ids[1]) }
+        )
+        for ((case, harm) in cases) {
+            harm()
+            assertNull(case, scan())
+            val there = app.library.playlistTracks(mix.id).map { it.title }
+            assertEquals(case, listOf("First", "Second"), there)
+        }
+    }
+
+    @Test fun aDownloadWhoseSongIsGoneFromTheLibraryIsListedAsAFile() {
+        val file = storage.put("Loaded.wav", song)
+        val download = Track("7", "Loaded", "Artist", localUri = "$file")
+        app.library.saveDownload(download, DocumentKey.of("$file"))
+        app.library.writableDatabase.delete("tracks", "id=?", arrayOf(download.id))
+        assertNull(scan())
+        assertEquals(listOf("Loaded"), songs())
     }
 
     @Test fun aRemovedFolderTakesTheRecordsOfItsUnreadableFilesWithIt() {
