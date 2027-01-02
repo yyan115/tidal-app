@@ -1,10 +1,13 @@
 package io.github.yyan115.opentune.ui
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.PictureInPictureParams
 import android.content.Context
 import android.content.ContextWrapper
+import android.os.Build
 import android.util.Rational
+import android.window.TrustedPresentationThresholds
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,11 +24,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.core.util.Consumer
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -58,6 +65,63 @@ fun Activity.enterVideoPip() {
                 )}"
             )
         }
+}
+
+/** The versions of Android on which this move draws an app that kept the shape of the window. */
+private val SMALL_WINDOW_FAULT =
+    Build.VERSION_CODES.UPSIDE_DOWN_CAKE..Build.VERSION_CODES.VANILLA_ICE_CREAM
+
+/**
+ * Android 14 and 15 can leave the shape of the small window on an app that is opened again while it
+ * goes into that window. The app then stays black, or small in a black screen, until the listener
+ * goes home and back. Moving its task to the front draws it in its place, and changes nothing where
+ * the screen is drawn well. A screen that shares the display with another app is left as it is.
+ */
+private fun Activity.drawInItsPlace() {
+    if (Build.VERSION.SDK_INT !in SMALL_WINDOW_FAULT) return
+    // A small window that Android reports for a screen at full size also counts as a shared one.
+    if (isInMultiWindowMode && !isInPictureInPictureMode) return
+    getSystemService(ActivityManager::class.java).appTasks
+        .firstOrNull { it.taskInfo?.taskId == taskId }?.moveToFront()
+}
+
+/**
+ * The waits before the app asks again. Android can still be moving the app when the screen comes
+ * back, and Android 14 tells of no end of that movement.
+ */
+private val WAITS_FOR_ANDROID_MILLIS = listOf(1_000L, 2_000L)
+
+/** Draws the app in its place again while it stays in front of the listener. */
+private suspend fun Activity.drawInItsPlaceLater() {
+    WAITS_FOR_ANDROID_MILLIS.forEach {
+        delay(it)
+        if (hasWindowFocus()) drawInItsPlace()
+    }
+}
+
+/**
+ * Whether Android reports that the display shows the window of [activity] whole. Of the versions
+ * with the fault Android 14 does not tell this, and there the answer is always no.
+ */
+@Composable
+private fun rememberShownWhole(activity: Activity?): Boolean {
+    var whole by remember { mutableStateOf(false) }
+    val view = LocalView.current
+    DisposableEffect(activity, view) {
+        val window = view.windowToken
+        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.VANILLA_ICE_CREAM ||
+            activity == null || window == null
+        ) {
+            return@DisposableEffect onDispose {}
+        }
+        val report = java.util.function.Consumer<Boolean> { whole = it }
+        // Half of the window, and a tenth of a second without a change.
+        val enough = TrustedPresentationThresholds(0.9f, 0.5f, 100)
+        activity.windowManager
+            .registerTrustedPresentationListener(window, enough, activity.mainExecutor, report)
+        onDispose { activity.windowManager.unregisterTrustedPresentationListener(report) }
+    }
+    return whole
 }
 
 /**
@@ -122,9 +186,18 @@ private fun VideoPlayerOverlay(
     // on its way into it while the screen turned. A resumed activity is not the small window.
     var stale by remember { mutableStateOf(false) }
     LifecycleResumeEffect(activity) {
+        activity?.drawInItsPlace()
         stale = activity?.isInPictureInPictureMode == true
         inPip = false
         onPauseOrDispose {}
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val shownWhole = rememberShownWhole(activity)
+    // Nothing more is asked once the display shows the window whole, and it is asked again when a
+    // report says later that it does not. A listener who leaves the app is not brought back.
+    LaunchedEffect(activity, shownWhole) {
+        if (shownWhole) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { activity?.drawInItsPlaceLater() }
     }
     DisposableEffect(video) {
         val listener = object : Player.Listener {
