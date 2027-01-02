@@ -24,6 +24,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -372,11 +373,20 @@ class UsbDacPlaybackTest {
         compose.runOnIdle { model.play(listOf(song), 0, "", shuffle = false) }
         playsFor(4_000)
         val heard = SoftwareDac.heard()
-        val holes = SoftwareDac.holes(heard, ::sample)
+        val late = SoftwareDac.late()
         assertTrue("The DAC got ${heard.size} samples", heard.size > 3 * 2 * 48_000)
-        assertTrue(
-            "$holes holes in the song, and Android was late ${SoftwareDac.late()} times",
-            holes <= SoftwareDac.late()
+        // Android sends 5 ms at a time. Within two of them around a moment at which it was late,
+        // some can be missing or come in another order.
+        assertEquals(
+            "Where the song does not go on, with Android late at $late",
+            emptyList<Int>(),
+            SoftwareDac.breaks(heard, ::sample).filter { at -> late.none { abs(it - at) <= 960 } }
+        )
+        val first = SoftwareDac.first(heard)
+        assertEquals(
+            "The start of the song",
+            List(8, ::sample),
+            heard.slice(first until first + 8).map { it.toInt() }
         )
     }
 

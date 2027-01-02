@@ -24,31 +24,44 @@ object SoftwareDac {
         return ShortArray(samples.remaining()).also(samples::get)
     }
 
-    /** How often Android brought the samples too late, as on an emulator that stands still. */
-    fun late(): Int = shell("cat $PLAYED/events.txt").decodeToString().lines()
-        .count { " late by " in it }
-
     /**
-     * How often samples of the song are missing in [heard]. Every other sample after the silence at
-     * the start has to be the one of [song] that follows the sample before it.
+     * The places in [heard] at which Android brought the next samples too late, as on an emulator
+     * that stands still.
      */
-    fun holes(heard: ShortArray, song: (Int) -> Int): Int {
-        var at = heard.indexOfFirst { it.toInt() != 0 } / 2 * 2
-        var next = 0
-        var holes = 0
+    fun late(): List<Int> {
+        val events = shell("cat $PLAYED/events.txt").decodeToString().lines()
+        return events.drop(events.indexOfLast { " start " in it } + 1)
+            .mapNotNull { it.substringAfter(" at byte ", "").toIntOrNull()?.div(2) }
+    }
+
+    /** The place in [heard] of the first sample after the silence at the start. */
+    fun first(heard: ShortArray): Int = heard.indexOfFirst { it.toInt() != 0 } / 2 * 2
+
+    /** The places in [heard] at which the next sample is not the next one of [song]. */
+    fun breaks(heard: ShortArray, song: (Int) -> Int): List<Int> {
+        var at = first(heard)
+        var next = place(heard, at, 0, song)
+        val breaks = mutableListOf<Int>()
         while (at < heard.size) {
             if (heard[at].toInt() != song(next)) {
-                val rest = at until minOf(at + 32, heard.size)
-                next = checkNotNull(
-                    (next until next + 96_000 step 2).firstOrNull { from ->
-                        rest.all { heard[it].toInt() == song(from + it - at) }
-                    }
-                ) { "Sample $at of the DAC is ${heard[at]}, and the song has ${song(next)} there" }
-                holes++
+                breaks += at
+                next = place(heard, at, next, song)
             }
             at++
             next++
         }
-        return holes
+        return breaks
+    }
+
+    /** The place of the samples from [at] on in [song], which is the one nearest to [expected]. */
+    private fun place(heard: ShortArray, at: Int, expected: Int, song: (Int) -> Int): Int {
+        val some = at until minOf(at + 32, heard.size)
+        return checkNotNull(
+            (0..96_000 step 2).asSequence()
+                .flatMap { sequenceOf(expected + it, expected - it) }
+                .firstOrNull { from ->
+                    from >= 0 && some.all { heard[it].toInt() == song(from + it - at) }
+                }
+        ) { "Sample $at of the DAC is ${heard[at]}, and the song has ${song(expected)} there" }
     }
 }
