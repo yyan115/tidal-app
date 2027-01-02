@@ -99,11 +99,6 @@ class DownloadScaleTest(private val size: Int) {
         }
     }
 
-    /** The memory that the app holds now, without what is free to be collected. */
-    private fun held(): Long {
-        Runtime.getRuntime().gc()
-        return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
-    }
     private fun allocated() = Debug.getRuntimeStat("art.gc.bytes-allocated").toLong()
 
     /**
@@ -115,7 +110,8 @@ class DownloadScaleTest(private val size: Int) {
             Intent.ACTION_MAIN
         ).addCategory(Intent.CATEGORY_LAUNCHER).putExtra(MainActivity.EXTRA_DOWNLOAD_QUEUE, true)
         ActivityScenario.launch<MainActivity>(intent).use { screen ->
-            val before = held()
+            val heap = HeldMemory()
+            val before = heap.now()
             val allocatedBefore = allocated()
             val started = System.currentTimeMillis()
             screen.onActivity {
@@ -126,7 +122,7 @@ class DownloadScaleTest(private val size: Int) {
             var moved = started
             while (asked < until) {
                 Thread.sleep(if (until <= 500) 50 else 1_000)
-                most = maxOf(most, held())
+                most = maxOf(most, heap.next())
                 if (tidal.log.size > asked) {
                     asked = tidal.log.size
                     moved = System.currentTimeMillis()
@@ -137,13 +133,17 @@ class DownloadScaleTest(private val size: Int) {
                     )
                 }
             }
+            // The first two readings of the loop still count the ones from before the work, so a
+            // short download is judged by three readings of its own.
+            most = maxOf(most, heap.now())
             check()
             val growth = (most - before) / 1024 / 1024
+            val highest = (heap.highestReading - before) / 1024 / 1024
             val allocated = (allocated() - allocatedBefore) / 1024
             val allowed = until.toLong() * MAX_TRANSFER_KB + size.toLong() * MAX_QUEUED_KB
             Log.i(
                 "DownloadScaleTest",
-                "$until of $size songs: ${(System.currentTimeMillis() - started) / 1000} s, $growth MB held at most, $allocated KB allocated of $allowed"
+                "$until of $size songs: ${(System.currentTimeMillis() - started) / 1000} s, $growth MB held at most, $highest MB in one reading, $allocated KB allocated of $allowed"
             )
             assertEquals("Downloads that failed", 0, app.downloads.list.failed())
             assertTrue("The queue of $size songs held $growth MB", growth <= MAX_GROWTH_MB)
