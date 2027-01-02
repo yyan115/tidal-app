@@ -51,7 +51,7 @@ abstract class HealthyLibraryOrders(val share: Int) {
         assertEquals("The first faults", "", found)
     }
 
-    private data class Want(val on: Boolean, val mark: Int)
+    private data class Want(val on: Boolean, val mark: Int, val asked: Int)
 
     private class Backup(
         val file: File,
@@ -254,7 +254,7 @@ abstract class HealthyLibraryOrders(val share: Int) {
                 if (isDeviceId(song)) {
                     if (on) hearted += song else hearted -= song
                 } else if (listener != null) {
-                    wants[listener to song] = Want(on, tidal.changes.size)
+                    wants[listener to song] = Want(on, tidal.changes.size, tidal.asked.get())
                     sends.remove(listener to song)
                 }
                 phone.jobs += phone.model.favorite(track(song))
@@ -297,10 +297,16 @@ abstract class HealthyLibraryOrders(val share: Int) {
         private fun matchChanges() {
             excused += tidal.lost
             while (refused < tidal.refused.size) {
-                val change = tidal.refused[refused++]
+                val (change, asked) = tidal.refused[refused++]
                 val key = change.account to change.what
                 // The refusal of an earlier change says nothing of what the listener chose since.
-                if (wants[key]?.on == (change.kind == "save")) wants.remove(key)
+                val want = wants[key]
+                if (want?.on == (change.kind == "save")) {
+                    wants.remove(key)
+                    // One that arrived before the listener chose the same again leaves that choice
+                    // to the phone, which can send it.
+                    if (asked <= want.asked) excused += key
+                }
             }
             while (looked < tidal.changes.size) {
                 val index = looked
