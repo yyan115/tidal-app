@@ -38,8 +38,15 @@ class SessionEndedTest {
         override fun before() {
             tidal.tokenError = "invalid_grant"
             tidal.refuse = "favorites/tracks" to 401
+            // A listener whose session ends has answered the permissions page. A sign-in on a phone
+            // that never showed it is followed by that page, and the message waits for it.
             app.settings.update {
-                it.copy(offline = false, welcomeDone = true, setupPending = false)
+                it.copy(
+                    offline = false,
+                    welcomeDone = true,
+                    setupPending = false,
+                    setupShown = true
+                )
             }
         }
 
@@ -86,7 +93,8 @@ class SessionEndedTest {
         screen.runOnIdle {
             model.completeBrowserLogin("tidal://login/auth?code=again&state=${login?.state}")
         }
-        screen.waitUntil(30_000) { count(R.string.settings_connected) > 0 }
+        // The row of Settings says it, and so does the message of the sign-in.
+        screen.waitUntil(30_000) { count(R.string.settings_connected) > 1 }
         assertEquals(0, count(R.string.error_session_expired))
     }
 }
