@@ -2,11 +2,14 @@ package io.github.yyan115.opentune
 
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.audio.AudioOutput
+import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.core.label
@@ -19,9 +22,12 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.random.Random
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -51,6 +57,15 @@ class VideoBitPerfectTest {
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
     private val outputs = CopyOnWriteArrayList<RecordedOutput>()
+
+    private companion object {
+        /** About a second of audio. */
+        const val WRITES_BEFORE_IT_HANGS = 30
+        const val WANDER_US = 300_000L
+
+        /** The five seconds of standing still, and room for a slow phone. */
+        const val MOST_WAIT_MS = 15_000L
+    }
     private var playback: VideoPlayback? = null
 
     /** How often the screen was told that the video does not play. */
@@ -88,9 +103,10 @@ class VideoBitPerfectTest {
 
     private fun sample(index: Int) = ((index * 7_919L + 1_000) % 12_000_001).toInt() - 6_000_000
 
-    private fun file(bits: Int, rate: Int) = File(app.filesDir, "video-$bits-$rate.wav").apply {
-        writeBytes(SongFiles.wav(bits, rate, rate * 4) { sample(it) shr (24 - bits) })
-    }
+    private fun file(bits: Int, rate: Int, seconds: Int = 4) =
+        File(app.filesDir, "video-$bits-$rate.wav").apply {
+            writeBytes(SongFiles.wav(bits, rate, rate * seconds) { sample(it) shr (24 - bits) })
+        }
 
     private fun play(sound: File) = compose.runOnIdle {
         playback = VideoPlayback(app, DebugLog.Song("55", "\"A video\" by Artist")) { failures++ }
@@ -126,6 +142,79 @@ class VideoBitPerfectTest {
             assertEquals("Sample $index", sample(index) shr 8, value)
         }
         assertEquals("Reported as failed", 0, failures)
+    }
+
+    /** When an output first took no more audio, by the clock of the phone, or 0 before that. */
+    private val hungAt = AtomicLong()
+
+    /**
+     * Takes no more audio after its first second, and the position that it reports wanders by a
+     * fraction of a second, as a hung USB device does.
+     */
+    private inner class Hung(output: AudioOutput) : ForwardingAudioOutput(output) {
+        private var taken = 0
+        private var at: Long? = null
+
+        override fun write(
+            buffer: ByteBuffer,
+            encodedAccessUnitCount: Int,
+            presentationTimeUs: Long
+        ): Boolean {
+            if (++taken > WRITES_BEFORE_IT_HANGS) {
+                val _ = hungAt.compareAndSet(0, SystemClock.elapsedRealtime())
+                return false
+            }
+            return super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
+        }
+
+        override fun getPositionUs(): Long {
+            val real = super.getPositionUs()
+            if (taken <= WRITES_BEFORE_IT_HANGS) return real
+            val where = at ?: real.also { at = it }
+            return (where + Random.nextLong(-WANDER_US, WANDER_US)).coerceAtLeast(0)
+        }
+    }
+
+    /** Lets the first [hang] outputs of the video stop taking audio. */
+    private fun hangOutputs(hang: Int) {
+        app.audioOutputs = { output ->
+            // The record of an output takes the one of Android alone, so the hung one is around it.
+            val recorded = RecordedOutput(output)
+            val hung = outputs.size < hang
+            outputs += recorded
+            if (hung) Hung(recorded) else recorded
+        }
+    }
+
+    @Test fun aVideoWhoseOutputStandsStillGoesOnWithAnotherOne() {
+        hangOutputs(1)
+        play(file(16, 48_000, seconds = 60))
+        compose.waitUntil(40_000) { outputs.size == 2 }
+        val waited = SystemClock.elapsedRealtime() - hungAt.get()
+        assertTrue("The other output came after $waited ms", waited < MOST_WAIT_MS)
+        // Two seconds of the video reach the other output, from where it stood and not from
+        // its start.
+        val heard = written(output = 1, bits = 16, rate = 48_000, count = 96_000)
+        val from = (2 until 48_000 * 2 * 30 step 2).firstOrNull { start ->
+            (0 until 64).all { heard[it] == sample(start + it) shr 8 }
+        }
+        assertTrue("The other output does not go on with the video: ${heard.take(8)}", from != null)
+        assertEquals("Reported as failed", 0, failures)
+        assertEquals("16-bit 48 kHz", dac.held?.label())
+    }
+
+    @Test fun aVideoOnADeviceThatStaysStillStopsWithTheNotice() {
+        hangOutputs(Int.MAX_VALUE)
+        play(file(16, 48_000, seconds = 60))
+        compose.waitUntil(60_000) { failures > 0 }
+        compose.waitForIdle()
+        assertTrue(
+            "The notice is ${app.outputStopped.value}",
+            app.outputStopped.value is OutputStop.BitPerfect
+        )
+        assertEquals("Outputs that opened", 2, outputs.size)
+        assertEquals("The screen was told once", 1, failures)
+        assertNull("The device is free again", dac.held)
     }
 
     @Test fun aConnectionThatAndroidRefusesIsTriedOnceMoreAndThenTheNoticeComes() {

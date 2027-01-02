@@ -200,9 +200,30 @@ class VideoPlayback(
         }
     }
 
+    private val watch = VideoStallWatch(player, main, ::stoodStill)
+
     init {
         player.addListener(listener)
         audio.registerAudioDeviceCallback(devices, main)
+    }
+
+    /** An output that stands still gets a new one once, as for a song. */
+    private fun stoodStill(again: Boolean) {
+        if (!again) {
+            app.debugLog.fault(Fault.OUTPUT_STALLED, "reopening", song = video)
+            player.reopenOutput()
+            return
+        }
+        triedAgain = true
+        val format = output?.bitPerfect
+        stopFor(
+            if (format != null) {
+                failedOn(format.label(), "the output stood still again")
+            } else {
+                Stop(OutputStop.Unresponsive, Fault.OUTPUT_STALLED_AGAIN, "the video")
+            },
+            "stood still"
+        )
     }
 
     private fun failedOn(label: String, detail: String) = Stop(
@@ -233,6 +254,7 @@ class VideoPlayback(
     }
 
     fun release() {
+        watch.end()
         audio.unregisterAudioDeviceCallback(devices)
         player.removeListener(listener)
         output = null
