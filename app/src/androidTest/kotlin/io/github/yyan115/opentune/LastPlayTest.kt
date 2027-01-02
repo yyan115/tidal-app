@@ -23,7 +23,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -66,10 +66,15 @@ class LastPlayTest {
         player?.let { instrumentation.runOnMainSync(it::release) }
     }
 
-    private fun await(what: String, seconds: Long = 25, met: () -> Boolean) {
+    private fun await(
+        what: String,
+        seconds: Long = 25,
+        why: () -> String = { "" },
+        met: () -> Boolean
+    ) {
         val end = System.currentTimeMillis() + seconds * 1_000
         while (!met()) {
-            assertTrue(what, System.currentTimeMillis() < end)
+            if (System.currentTimeMillis() >= end) fail("$what. ${why()}")
             Thread.sleep(200)
         }
     }
@@ -129,7 +134,7 @@ class LastPlayTest {
         try {
             await("the background threads are taken") { taken.get() >= threads }
             context.stopService(Intent(context, PlaybackService::class.java))
-            await("the service ends") {
+            await("the service ends", why = ::playerServiceHolders) {
                 app.debugLog.entries().any {
                     it.at >= begin && it.text == "playback service stopped"
                 }

@@ -45,13 +45,17 @@ class NewPlayer : ExternalResource() {
             controller.release()
         }
         app.stopService(Intent().setComponent(service))
-        waitFor("The service of the player ends") { PlaybackService.openSession == null }
+        waitFor("The service of the player ends", ::playerServiceHolders) {
+            PlaybackService.openSession == null
+        }
     }
 
-    private fun waitFor(what: String, done: () -> Boolean) {
+    private fun waitFor(what: String, why: () -> String = { "" }, done: () -> Boolean) {
         val end = System.currentTimeMillis() + SECONDS * 1_000
         while (!done()) {
-            check(System.currentTimeMillis() < end) { "$what: not after $SECONDS seconds" }
+            check(System.currentTimeMillis() < end) {
+                "$what: not after $SECONDS seconds. ${why()}"
+            }
             Thread.sleep(20)
         }
     }
