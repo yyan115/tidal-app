@@ -1529,8 +1529,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 logged(error, Fault.IMPORT_FAILED, "file added by hand")
                 notify(app.getString(R.string.notify_import_failed))
             } finally {
-                // A file that is not in the library needs no access, which counts to the limit.
-                if (!used && taken == PickedAccess.File.NEW) picked.release(uri)
+                // A file that is not in the library needs no access. After a cut it may be there.
+                if (!used && isActive && taken == PickedAccess.File.NEW) picked.release(uri)
             }
         }
         if (noRoom > 0) {
@@ -1713,7 +1713,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
         } catch (error: Exception) {
             app.debugLog.fault(Fault.PLAYLIST_SAVE_FAILED, "new playlist", error)
-            notify(app.getString(R.string.notify_playlist_not_saved))
+            notify(app.playlistNotSaved(error))
         }
     }
 

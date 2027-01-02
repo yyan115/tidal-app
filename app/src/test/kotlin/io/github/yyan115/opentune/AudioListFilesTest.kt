@@ -47,9 +47,27 @@ class PickedPhone : ContentProvider() {
     private val directory get() = File(context!!.filesDir, "picked-phone").apply { mkdirs() }
     val names = mutableListOf<String>()
 
+    /** The addresses that Android has taken the access away from. */
+    private val closed = mutableSetOf<Uri>()
+
     fun put(name: String, bytes: ByteArray) {
         File(directory, name).writeBytes(bytes)
         names += name
+    }
+
+    /**
+     * Writes the file [name] anew, as a copy from a computer or a tag editor does. The media store
+     * gives the new file another number, and the access to [address], which named the old one,
+     * ends.
+     */
+    fun replace(name: String, bytes: ByteArray, address: Uri) {
+        File(directory, name).writeBytes(bytes)
+        closed += address
+    }
+
+    /** Gives the access to [address] again, as for a file that has its number. */
+    fun reopen(address: Uri) {
+        closed -= address
     }
 
     private fun nameOf(uri: Uri): String {
@@ -96,10 +114,13 @@ class PickedPhone : ContentProvider() {
         }
     }
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = ParcelFileDescriptor.open(
-        File(directory, nameOf(uri)),
-        ParcelFileDescriptor.MODE_READ_ONLY
-    )
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+        if (uri in closed) throw SecurityException("No access to $uri")
+        return ParcelFileDescriptor.open(
+            File(directory, nameOf(uri)),
+            ParcelFileDescriptor.MODE_READ_ONLY
+        )
+    }
 
     override fun call(method: String, argument: String?, extras: Bundle?): Bundle {
         @Suppress("DEPRECATION")
@@ -196,6 +217,46 @@ class AudioListFilesTest {
             assertEquals("$first then $second", listOf("Song 0"), titles())
             library.removeLocal(song.id)
         }
+    }
+
+    private fun opens(song: Track) = runCatching {
+        app.contentResolver.openFileDescriptor(Uri.parse(song.localUri), "r")!!.close()
+    }.isSuccess
+
+    private fun songsThatCannotBeOpened() = library.localTracks().filterNot(::opens).map {
+        it.title
+    }
+
+    @Test fun aPickedFileThatWasReplacedPlaysFromItsMusicFolder() {
+        val ways = listOf<Pair<String, () -> Track>>(
+            "picked now" to {
+                val picked = add(underAudio(0))
+                val _ = library.addFolder("$tree", "Music")
+                scan()
+                picked
+            },
+            "joined at the start" to {
+                val old = storedByAnEarlierVersion()
+                val _ = library.addFolder("$tree", "Music")
+                scan()
+                old
+            }
+        )
+        val closedSongs = ways.map { (way, listed) ->
+            val song = listed()
+            // Another length, as a better copy of a song has.
+            phone.replace("Song 0.wav", SongFiles.wav(16, 48_000, 9_600) { it }, underAudio(0))
+            app.folders.rescan(library.folders().single())
+            assertTrue("The scan ends", AppThreads.awaitFree(30_000))
+            val playing = songsThatCannotBeOpened()
+            assertTrue(way, library.get(song.id) != null)
+            removeTheFolder()
+            val afterTheFolder = songsThatCannotBeOpened()
+            library.localTracks().forEach { library.removeLocal(it.id) }
+            phone.reopen(underAudio(0))
+            way to (playing + afterTheFolder)
+        }
+        assertEquals(ways.map { it.first to emptyList<String>() }, closedSongs)
     }
 
     @Test fun aDownloadThatIsPickedUnderAudioIsTheDownload() {
