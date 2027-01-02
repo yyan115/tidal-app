@@ -68,7 +68,8 @@ class FolderScanEndToEndTest {
     }
 
     @After fun removeTheTree() {
-        app.library.removeFolder(folder.id)
+        // Also ends a scan that still runs, as the screen of the folders does.
+        val _ = app.folders.remove(folder.id)
         app.library.localTracks().filter {
             it.localUri!!.contains(authority)
         }.forEach { app.library.removeLocal(it.id) }

@@ -11,6 +11,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkQuery
+import io.github.yyan115.opentune.core.JsonCodec
+import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.PartialDownload
 import io.github.yyan115.opentune.data.Settings
 import io.github.yyan115.opentune.playback.PlaybackService
@@ -33,11 +35,16 @@ import org.junit.rules.ExternalResource
  * saved tracks wrote them after that, and every later test loaded them with its screen.
  *
  * A test whose work has not ended after [threadsMs] fails here. So does one that leaves a job, a
- * part of a song or a file in the music folder, and the message names them. The songs that a test
- * copies into the folder of the app for itself are not looked at.
+ * part of a song or a file in the music folder, and the message names them. So does one after which
+ * a queue is saved again, which the next screen would take over. The songs that a test copies into
+ * the folder of the app for itself are not looked at. A step that fails does not keep the steps
+ * after it from putting back what they put back, see [inTurn].
  */
 @UnstableApi
-class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalResource() {
+class LibraryCleanup(
+    private val threadsMs: Long = THREADS_MILLIS,
+    private val leaveThePlayerEmpty: () -> Unit = ::emptyThePlayer
+) : ExternalResource() {
     private val app
         get() = InstrumentationRegistry.getInstrumentation()
             .targetContext.applicationContext as OpenTuneApp
@@ -83,11 +90,30 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
     }
 
     override fun after() {
-        if (playerRuns()) EmptyPlayer().empty()
-        // A player whose service has ended leaves its queue, and the next screen takes that over.
-        app.getSharedPreferences("playback", Context.MODE_PRIVATE).edit().remove("queue").commit()
-        waitFor { app.background.coroutineContext.job.children.none() }
-        val ended = AppThreads.awaitFree(threadsMs)
+        var ended = true
+        inTurn(
+            leaveThePlayerEmpty,
+            // A player whose service has ended leaves its queue, and the next screen takes it over.
+            { saved().edit().remove("queue").commit() },
+            {
+                waitFor { app.background.coroutineContext.job.children.none() }
+                ended = AppThreads.awaitFree(threadsMs)
+                putBackTheRows()
+            },
+            { settings?.let { found -> app.settings.update { found } } },
+            // The rows are back in every case, but the work that goes on can still change them.
+            {
+                check(ended) {
+                    "The app still works $threadsMs ms after the test, and what it writes now " +
+                        "stays for the tests after this one. The log names the threads."
+                }
+            },
+            ::failForADownloadThatStays,
+            ::failForAQueueThatIsSavedAgain
+        )
+    }
+
+    private fun putBackTheRows() {
         library.atomically {
             val database = library.writableDatabase
             // A row can name a row of a table that is put back later.
@@ -105,22 +131,17 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
                 }
             }
         }
-        settings?.let { found -> app.settings.update { found } }
-        // The rows are back in every case, but the work that goes on can still change them.
-        check(ended) {
-            "The app still works $threadsMs ms after the test, and what it writes now stays for " +
-                "the tests after this one. The log names the threads."
-        }
-        failForADownloadThatStays()
     }
 
     private fun copyOf(table: String) = "kept_${number}_$table"
 
-    // Android gives an app only its own services.
-    @Suppress("DEPRECATION")
-    private fun playerRuns() = app.getSystemService(ActivityManager::class.java)
-        .getRunningServices(Int.MAX_VALUE)
-        .any { it.service.className == PlaybackService::class.java.name }
+    private fun saved() = app.getSharedPreferences("playback", Context.MODE_PRIVATE)
+
+    private fun failForAQueueThatIsSavedAgain() {
+        val queue = saved().getString("queue", null) ?: return
+        val titles = JsonCodec.decodeTracks(queue).map(Track::title)
+        if (titles.isNotEmpty()) throw AssertionError("The test leaves a saved queue: $titles")
+    }
 
     private fun failForADownloadThatStays() {
         var left = emptySet<String>()
@@ -130,11 +151,6 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
             left.isEmpty()
         }
         if (left.isNotEmpty()) throw AssertionError("The test leaves on the device: $left")
-    }
-
-    private fun waitFor(done: () -> Boolean) {
-        val end = System.currentTimeMillis() + SETTLE_MILLIS
-        while (!done() && System.currentTimeMillis() < end) Thread.sleep(20)
     }
 
     /** The unfinished jobs of the app, the parts of songs that it keeps and its files of songs. */
@@ -163,6 +179,9 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
     private companion object {
         const val SETTLE_MILLIS = 5_000L
 
+        /** A service that ends writes the queue of its player before it is gone. */
+        const val SERVICE_MILLIS = 20_000L
+
         /** In four runs of all device tests, no work went on for more than 5 seconds. */
         const val THREADS_MILLIS = 20_000L
 
@@ -171,5 +190,36 @@ class LibraryCleanup(private val threadsMs: Long = THREADS_MILLIS) : ExternalRes
 
         /** Each rule has copies of its own, so that a test of the rule can run another one. */
         val numbers = AtomicInteger()
+
+        fun waitFor(millis: Long = SETTLE_MILLIS, done: () -> Boolean) {
+            val end = System.currentTimeMillis() + millis
+            while (!done() && System.currentTimeMillis() < end) Thread.sleep(20)
+        }
+
+        // Android gives an app only its own services.
+        @Suppress("DEPRECATION")
+        fun emptyThePlayer() {
+            val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+            val runs = app.getSystemService(ActivityManager::class.java)
+                .getRunningServices(Int.MAX_VALUE)
+                .any { it.service.className == PlaybackService::class.java.name }
+            // A service that Android no longer lists can still write the queue while it ends.
+            if (runs) {
+                EmptyPlayer().empty()
+            } else {
+                waitFor(SERVICE_MILLIS) { PlaybackService.openSession == null }
+            }
+        }
     }
+}
+
+/**
+ * Runs each step also when one before it failed, and then fails with the first failure, which holds
+ * the later ones. So a failure of one step leaves no data of a test for the tests after it.
+ */
+internal fun inTurn(vararg steps: () -> Unit) {
+    val failures = steps.mapNotNull { runCatching(it).exceptionOrNull() }
+    val first = failures.firstOrNull() ?: return
+    failures.drop(1).forEach(first::addSuppressed)
+    throw first
 }
