@@ -25,6 +25,32 @@ class RealNetwork : ExternalResource() {
 
     override fun after() = restore()
 
+    /**
+     * Joins the Wi-Fi of the emulator for a test that needs it. Android can leave it by itself and
+     * use the mobile data, and then it does not always come back.
+     */
+    fun joinTheWifi() {
+        if (kind == WIFI) return
+        val app = InstrumentationRegistry.getInstrumentation().targetContext.applicationContext
+        val log = (app as OpenTuneApp).debugLog
+        val asked = System.currentTimeMillis()
+        shell("svc wifi enable")
+        for (name in EMULATOR_WIFI) shell("cmd wifi connect-network $name open")
+        kind = WIFI
+        if (!comesBack(seconds = 60)) {
+            throw AssertionError(
+                "The emulator does not join its Wi-Fi: ${shell("cmd wifi status")}"
+            )
+        }
+        // Android tells the app a moment later, and a download that starts before finds no Wi-Fi.
+        val end = System.currentTimeMillis() + 20_000
+        while (log.entries().none { it.at >= asked && it.text.startsWith("network: $WIFI") }) {
+            check(System.currentTimeMillis() < end) { "Android does not tell the app of its Wi-Fi" }
+            Thread.sleep(20)
+        }
+        wifi = wifiName()
+    }
+
     fun switchWifiOff() {
         off = true
         shell("svc wifi disable")
