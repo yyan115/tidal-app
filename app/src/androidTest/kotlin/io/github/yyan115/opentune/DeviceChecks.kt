@@ -42,6 +42,9 @@ object DeviceChecks {
     /** The scrobbling server that the listener typed is allowed while it is set. */
     val servers = SeenServers { scrobbleHost() }
 
+    /** The device on its side, or null in a run on one that stands upright. */
+    internal var turned: TurnedScreen? = null
+
     private lateinit var instrumentation: Instrumentation
 
     private fun scrobbleHost(): String? {
@@ -61,6 +64,7 @@ object DeviceChecks {
     }
 
     fun testStarts(test: Description) {
+        turned?.turn()
         val realOnes = LiveAccount.asked() &&
             test.testClass?.isAnnotationPresent(RealServers::class.java) == true
         if (realOnes != servers.realOnes) {
@@ -93,7 +97,9 @@ object DeviceChecks {
         }
         val blind = "Another proxy selector is the default, so nobody sees the connections"
             .takeIf { ProxySelector.getDefault() !is ConnectionRecorder }
-        return (SeenServers.problem(seen) ?: blind)?.also { Log.e(TAG, "${test.displayName}: $it") }
+        return (SeenServers.problem(seen) ?: blind ?: turned?.problem)?.also {
+            Log.e(TAG, "${test.displayName}: $it")
+        }
     }
 
     /**

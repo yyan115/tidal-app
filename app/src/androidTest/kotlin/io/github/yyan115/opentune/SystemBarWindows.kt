@@ -1,8 +1,10 @@
 package io.github.yyan115.opentune
 
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.Display
 import android.view.ViewConfiguration
 import androidx.test.platform.app.InstrumentationRegistry
 
@@ -96,6 +98,17 @@ internal object SystemBarWindows {
     fun processes(): List<String> =
         makers.keys.map { "$it ${ScreenOverride.shell("pidof $it").trim()}" }
 
+    /**
+     * The [screen] as it lies now. Android gives the size of a display that stands upright, and the
+     * bars are where the display that is turned by a quarter has them.
+     */
+    private fun asShown(screen: ScreenOverride.Screen): ScreenOverride.Screen {
+        val display = InstrumentationRegistry.getInstrumentation().targetContext
+            .getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+        val turned = display.rotation % 2 != 0
+        return if (turned) screen.copy(width = screen.height, height = screen.width) else screen
+    }
+
     /** Whether [bars] have the form that they keep on the screen that is set now. */
     private fun final(bars: List<Bar>, screen: ScreenOverride.Screen): Boolean {
         if (bars.isEmpty()) return !keysOnTheScreen
@@ -158,7 +171,7 @@ internal object SystemBarWindows {
         var heard = false
         while (true) {
             val stands = SystemClock.uptimeMillis() - since
-            val final = final(shown.bars, screen)
+            val final = final(shown.bars, asShown(screen))
             if (final && heard && stands >= STEADY_MS) return
             check(SystemClock.uptimeMillis() < end) {
                 "The bars of the system are not done with $screen after $LIMIT_MS ms: ${shown.bars}"

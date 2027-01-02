@@ -31,6 +31,9 @@ class DeviceTestRunner : AndroidJUnitRunner() {
 
     override fun onCreate(arguments: Bundle) {
         forTheMonkey = arguments.getString("monkey") == "true"
+        DeviceChecks.turned = arguments.getString("turned")?.let {
+            TurnedScreen(targetContext, context.packageName, it.toInt())
+        }
         arguments.putString("runnerBuilder", CheckedRunnerBuilder::class.java.name)
         super.onCreate(arguments)
     }
@@ -40,6 +43,7 @@ class DeviceTestRunner : AndroidJUnitRunner() {
         val waited = AppNetwork().await()
         Log.i("DeviceTestRunner", "The app can use the network after $waited ms")
         if (!forTheMonkey) BackdropActivity.show(targetContext, context.packageName)
+        DeviceChecks.turned?.turn()
         super.onStart()
     }
 }
