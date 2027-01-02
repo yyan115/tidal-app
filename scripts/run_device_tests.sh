@@ -13,7 +13,8 @@
 #
 # The checks of a pull request give each Android version a third of the rows of the screen matrix, and the three versions together run all of them.
 # A nightly run sets FULL_MATRIX=1, and then every Android version runs every row, the tour of the screens, the crawler and the longest lists.
-# SCREEN, such as 1080x2400@420, sets the size and the density of the display before the tests start.
+# SCREEN, such as 1080x2400@420, sets the size and the density of the display before the tests start. One that is wider than high, such as 2400x1080@420, is the same device on
+# its side. It stays there for all tests, and the tests of scripts/upright_tests.tsv are left out, each for the reason that stands there.
 # A nightly run sets FULL_MATRIX=1, and then it gives the runner every class of the tests in an order that SEED gives, the number of the run when it is not set
 # (see scripts/shuffled_classes.py). The same seed gives the same order and the same generated cases, so a run by hand repeats a night with the seed of that night.
 # The order inside a class stays.
@@ -57,12 +58,26 @@ screen_now() {
   echo "${size##* }@${density##* }"
 }
 
+# The screen as Android knows it, which gives the size of a device that stands upright, and whether the device lies on its side.
+upright="${SCREEN:-}"
+if [[ "$upright" =~ ^([0-9]+)x([0-9]+)(@.*)$ ]] && [ "${BASH_REMATCH[1]}" -gt "${BASH_REMATCH[2]}" ]; then
+  upright="${BASH_REMATCH[2]}x${BASH_REMATCH[1]}${BASH_REMATCH[3]}"
+  left_out="$(python3 "$(dirname "$0")/upright_tests.py" "$upright")" || exit 1
+  # The launcher stays upright, so Android turns the screen with the first screen of the tests, and their runner waits for it (see DeviceTestRunner).
+  extra+=(turned=1 notClass="$left_out")
+  echo "The device lies on its side. These tests need one that stands upright: $left_out"
+fi
+
 # Sets the screen of the run. Android limits a size to twice the screen of the emulator and says nothing, so the size is read back.
 set_screen() {
-  [ -n "${SCREEN:-}" ] || return 0
-  adb shell wm size "${SCREEN%@*}"
-  adb shell wm density "${SCREEN#*@}"
-  if [ "$(screen_now)" != "$SCREEN" ]; then
+  [ -n "$upright" ] || return 0
+  adb shell wm size "${upright%@*}"
+  adb shell wm density "${upright#*@}"
+  if [ "$upright" != "$SCREEN" ]; then
+    adb shell settings put system accelerometer_rotation 0
+    adb shell settings put system user_rotation 1
+  fi
+  if [ "$(screen_now)" != "$upright" ]; then
     echo "The emulator did not take the screen $SCREEN. It has $(screen_now)."
     return 1
   fi
@@ -124,7 +139,7 @@ for ((shard = first; shard <= last; shard++)); do
     left="$(cat "$SCREEN_AFTER" 2>/dev/null)"
     [ -n "$left" ] || left="$(screen_now)"
     # An emulator that is lost gives "@" and no screen. A shard that has passed stays passed then, and does not run again on a new emulator.
-    if [ "$left" != "@" ] && [ "$left" != "$SCREEN" ]; then
+    if [ "$left" != "@" ] && [ "$left" != "$upright" ]; then
       stop_when_lost
       echo "A test of shard $shard left the screen at $left. The run asked for $SCREEN."
       code=1

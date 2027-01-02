@@ -165,7 +165,9 @@ class DeviceTestRulesTest {
             "RealNetwork.kt",
             // The rule SmallScreen puts back what this class has read.
             "ScreenOverride.kt",
-            "SoftKeyboard.kt"
+            "SoftKeyboard.kt",
+            // Lays the device of a run on its side again before each test.
+            "TurnedScreen.kt"
         )
         // These switch the network or the battery saving off, or ask Android for a screen that it
         // may refuse, and put it back in a finally block or after the test.

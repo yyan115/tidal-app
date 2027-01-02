@@ -1,0 +1,28 @@
+# The device tests that a run on a device on its side leaves out (scripts/upright_tests.py): the test, the screens and the reason. Each of them runs upright.
+# "phone" stands for a screen whose shorter side has less than 600 dp, and "every" for all. The number of the rows may only go down (.github/limits.json).
+# rows	25
+AiContentRowsTest#markedSongsAndAlbumsCarryTheTagWhileAiContentIsAllowed	phone	It counts the marks of all rows at once, and a low screen does not show all of them.
+AiContentRowsTest#markedSongsAndAlbumsCarryTheTagWhileAiContentIsNotAllowed	phone	It counts the marks of all rows at once, and a low screen does not show all of them.
+AiContentRowsTest#whatIsGreyedOutIsNotAvailableForAScreenReaderAndSaysWhy	phone	It counts the marks of all rows at once, and a low screen does not show all of them.
+AppCrawlerTest#everyScreenThatCanBeReachedKeepsTheRules	phone	It presses only what is on the screen, and a low screen shows four of the five ways on that it wants.
+AppearancePageTest#everyThemeCanBePreviewedAndApplied	phone	Its swipe has the length for the preview of an upright phone, and the preview of a low screen is smaller.
+AvoidRepeatsKeyboardTest#theKeyboardCoversNeitherTheFieldsOfACustomTimeNorTheLineOfTheError	every	The keyboard of a phone of 640x360 dp leaves no room for the fields of a custom time and the line of the error below them.
+AvoidRepeatsKeyboardTest#theLineOfTheErrorIsAboveAKeyboardThatWentAndCameBackBeforeThePageLooked	every	The keyboard of a phone of 640x360 dp leaves no room for the fields of a custom time and the line of the error below them.
+BottomStripPagesTest#homeHasNoBandBehindTheButtonsAtNight	phone	The three buttons stand at the side of a phone on its side, so there is no strip below the page.
+BottomStripPagesTest#homeHasNoBandBehindTheButtonsByDay	phone	The three buttons stand at the side of a phone on its side, so there is no strip below the page.
+BottomStripPagesTest#thePlayerHasNoBandBehindTheButtonsAtNight	phone	The three buttons stand at the side of a phone on its side, so there is no strip below the page.
+BottomStripPagesTest#thePlayerHasNoBandBehindTheButtonsByDay	phone	The three buttons stand at the side of a phone on its side, so there is no strip below the page.
+BottomStripPagesTest#theSettingsHaveNoBandBehindTheButtonsAtNight	phone	The three buttons stand at the side of a phone on its side, so there is no strip below the page.
+BottomStripPagesTest#theSettingsHaveNoBandBehindTheButtonsByDay	phone	The three buttons stand at the side of a phone on its side, so there is no strip below the page.
+LoadingIndicatorTest#aPlaylistOpenedWhileTidalWaitsShowsTheSpinnerUntilTheSongsArrive	phone	It measures the spinner in the empty area below the header, and the header fills a low screen.
+LoadingIndicatorTest#anAlbumShowsTheSpinnerInTheMiddleBelowItsButtonsAndNoLine	phone	It measures the spinner in the empty area below the header, and the header fills a low screen.
+LocalPlaybackTest#localPlaylistCreationAndSavingArePersistent	phone	The new playlist stands behind the small player of a low screen until the list moves on, and its tap misses it.
+MixScrollbarTest#aShortMixHasNoScrollbar	phone	A mix of three songs is longer than a low screen, so it has a scrollbar there.
+PlayerLayoutTest#bottomRowSitsDirectlyAboveTheNavigationBarOnEveryScreen	every	It sets the screens of eight phones that stand upright and waits until the display has their width.
+PlaylistPageTest#theSongsInAddSongsKeepTheirMarksWhileThePlaylistLoadsAgain	phone	It looks for two songs of one list at the same time, and the keyboard leaves no room for both on a low screen.
+PreviewReadabilityTest#appearanceOnAPhoneWithThreeButtons	phone	The three buttons stand at the side of a phone on its side, and its comparison of whole rows takes them for a part of the page.
+QueueFromElsewhereTest#aSongDroppedAfterAnotherDeviceRemovedOneAboveStandsWhereItWasDropped	phone	It drags a song over two others, and a low screen does not show all of them.
+QueueSheetTest#theSheetHasTheSameHeightForAShortAndALongQueue	phone	It wants a sheet of nine tenths of the height, and the edge above the sheet is more than a tenth of a low screen.
+ScreenTransitionTest#noControlAboveTheListAppearsVanishesOrMovesWhileTheDataArrives	phone	It compares the buttons above the list, and the title and the cover fill a low screen.
+SettingsPagesTest#theRangeIsNeverShownAndEachWrongTimeSaysWhy	phone	The keyboard of a low screen leaves no room for the fields of a custom time and the line of the error below them.
+VideoOnAPhoneTest#aVideoPlaysOnInTheSmallWindow	phone	It ends with the launcher in front, which turns a phone back upright.

@@ -289,7 +289,7 @@ class BuildOnce(unittest.TestCase):
                 usual = str([step for step in job["steps"] if step.get("if") != "steps.build-job.outputs.waits != 'false'"])
                 for gradle in ("./.github/actions/gradle-cache", "setup-gradle", "gradle_with_retry.sh", "gradlew", "connectedDebugAndroidTest"):
                     self.assertNotIn(gradle, usual, where)
-        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:large-queues", "nightly.yml:long-play", "nightly.yml:monkey-fake-tidal"], sorted(found))
+        self.assertEqual(["check.yml:device", "nightly.yml:device", "nightly.yml:device-on-its-side", "nightly.yml:large-queues", "nightly.yml:long-play", "nightly.yml:monkey-fake-tidal"], sorted(found))
 
     def test_the_check_takes_the_apps_while_the_emulator_starts_and_does_not_wait_for_the_build_job_to_start(self):
         device = workflow("check.yml")["jobs"]["device"]

@@ -79,7 +79,6 @@ class ScreenMatrixTest(private val part: String) {
             )?.split(",")?.contains(name.substringBefore(','))
                 ?: true
         }
-        private val rows: List<Row> by lazy { ScreenMatrix.rows(argument("matrixStrength", 2)) }
         private fun argument(name: String, default: Int) =
             InstrumentationRegistry.getArguments().getString(name)?.toIntOrNull() ?: default
     }
@@ -91,6 +90,9 @@ class ScreenMatrixTest(private val part: String) {
         val stride = argument("matrixStride", 1)
         val offset = argument("matrixOffset", 0)
         display.noPopUps()
+        // A display that lies on its side shows the screens on their side as well.
+        val turned = display.quarters() % 2 != 0
+        val rows = ScreenMatrix.rows(argument("matrixStrength", 2), turned)
         val failures = mutableListOf<String>()
         var renders = 0
         var saved = 0

@@ -225,6 +225,98 @@ jobs:
           path: test-record/
           if-no-files-found: error
 
+  # Every device test and every row of the screen matrix on a phone and on a tablet that lie on their side. What a low screen cuts or hides shows here. The layout of a
+  # device on its side depends on its size and not on its version, so one version runs them. The tests that need a device that stands upright are in
+  # scripts/upright_tests.tsv, each with its reason.
+  device-on-its-side:
+    name: Device on its side, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
+    needs: [start, device-build]
+    if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      # Reads the artifacts of this run, where the build job hands over the apps.
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        screen:
+          - { name: phone, size: 2400x1080, density: 420 }
+          - { name: tablet, size: 2560x1600, density: 320 }
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: ./.github/actions/apps-for-device-tests
+      - name: Allow KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the device tests
+        uses: ./.github/actions/run-on-emulator
+        timeout-minutes: 115
+        env:
+          FULL_MATRIX: '1'
+          SEED: ${{ inputs.seed || github.run_id }}
+          SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
+          PART: ${{ matrix.part }}
+        with:
+          api-level: 36
+          profile: pixel_6
+          script: |
+            scripts/limit.sh 30 "The first setting of the emulator" adb shell settings put global hide_error_dialogs 1
+            scripts/limit.sh 30 "The second setting of the emulator" adb shell settings put secure immersive_mode_confirmations confirmed
+            scripts/limit.sh 180 "The preparation of the emulator" scripts/prepare_emulator.sh
+            scripts/limit.sh 150 "The check of the network of the emulator" scripts/ensure_network.sh
+            scripts/limit.sh 30 "The silencing of the log of the emulator" scripts/quiet_emulator_log.sh
+            scripts/limit.sh -i 30 "The switch-off of Google Play services" adb shell pm disable-user --user 0 com.google.android.gms
+            scripts/limit.sh -i 30 "The switch-off of the app for messages" adb shell pm disable-user --user 0 com.google.android.apps.messaging
+            scripts/limit.sh -i 30 "The switch-off of Google Maps" adb shell pm disable-user --user 0 com.google.android.apps.maps
+            scripts/limit.sh -i 30 "The switch-off of the app for mail" adb shell pm disable-user --user 0 com.google.android.gm
+            scripts/limit.sh 30 "The setting of the notifications" adb shell settings put global heads_up_notifications_enabled 0
+            scripts/limit.sh 120 "The closing of the notices" scripts/close_notices.sh
+            mkdir -p logcat build-log
+            adb logcat -v threadtime -b main,system,crash '*:I' > logcat/on-its-side-start-$EMULATOR_ATTEMPT.txt 2>&1 < /dev/null &
+            touch build-log/emulator-ready
+            scripts/emulator_alive.sh
+            code=0
+            scripts/limit.sh 6000 "The device tests" scripts/run_device_tests.sh 36 2 $PART || code=$?
+            exit "$code"
+      - name: Upload device reports and screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: on-its-side-${{ matrix.screen.name }}-part-${{ matrix.part }}-results
+          retention-days: 7
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/outputs/connected_android_test_additional_output/
+            shard-results/
+            logcat/
+      - name: Record the result of every test
+        if: always()
+        env:
+          ANDROID: '36'
+          SCREEN: ${{ matrix.screen.size }}@${{ matrix.screen.density }}
+          JOB: Device on its side, ${{ matrix.screen.name }}, part ${{ matrix.part }} of 2
+          SEED: ${{ inputs.seed || github.run_id }}
+        run: python3 scripts/record_tests.py test-record/record.json shard-results --android "$ANDROID" --screen "$SCREEN" --job "$JOB"
+      - name: Keep the record of the tests
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-record-on-its-side-${{ matrix.screen.name }}-part-${{ matrix.part }}
+          retention-days: 90
+          path: test-record/
+          if-no-files-found: error
+
   # Every song of a long download queue, from the fake service into the download folder, at each size of DownloadScaleTest. The checks of a pull request queue the
   # same sizes and download the first songs only, because the largest one takes most of an hour.
   large-queues:
@@ -469,7 +561,7 @@ jobs:
   # the jobs keep.
   flaky-tests:
     name: Failed and flaky tests
-    needs: [device-build, device, large-queues, unit-tests, long-runs, generated-cases, cuts, monkey, monkey-fake-tidal, long-play, release-app]
+    needs: [device-build, device, device-on-its-side, large-queues, unit-tests, long-runs, generated-cases, cuts, monkey, monkey-fake-tidal, long-play, release-app]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1179,7 +1271,7 @@ jobs:
   # as the newest ones: a night in which a job was made fast enough again is green.
   last-times:
     name: Times of the last runs
-    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, turned-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app]
+    needs: [start, device-build, device, device-on-its-side, large-queues, weak-libraries, startups, steady-pictures, turned-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app]
     if: ${{ needs.start.outputs.run != 'false' && !cancelled() && !inputs.queues_only && (inputs.only || 'everything') == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -1207,7 +1299,7 @@ jobs:
   # the times of the run and fails only for a job without a budget, because the job before this one judges the middle of the last runs.
   budgets:
     name: Time budgets of the night
-    needs: [start, device-build, device, large-queues, weak-libraries, startups, steady-pictures, turned-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app, last-times]
+    needs: [start, device-build, device, device-on-its-side, large-queues, weak-libraries, startups, steady-pictures, turned-pictures, unit-tests, long-runs, flaky-tests, generated-cases, cuts, fuzz, monkey-build, monkey, monkey-fake-tidal, long-play, release-app, last-times]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -34,7 +34,7 @@ class DeviceTestRun(unittest.TestCase):
             (root / "scripts").mkdir()
             shutil.copy(SCRIPT, root / "scripts" / "run_device_tests.sh")
             shutil.copy(SCRIPT.with_name("device_crashes.py"), root / "scripts" / "device_crashes.py")
-            for name in ("shuffled_classes.py", "kotlin_tests.py", "changed_tests.py", "emulator_alive.sh"):
+            for name in ("shuffled_classes.py", "kotlin_tests.py", "changed_tests.py", "emulator_alive.sh", "upright_tests.py", "upright_tests.tsv"):
                 shutil.copy(SCRIPT.with_name(name), root / "scripts" / name)
             folder = root / "app" / "src" / "androidTest" / "kotlin" / "io" / "github" / "yyan115" / "opentune"
             folder.mkdir(parents=True)
@@ -326,6 +326,22 @@ exit 0
         code, _, _ = self.run_script("ok resets", shards=2, env={"SCREEN": "1600x2560@320"})
         self.assertNotEqual(0, code)
         self.assertIn("A test of shard 1 left the screen", self.output)
+
+    def test_a_screen_that_is_wider_than_high_is_the_same_device_on_its_side(self):
+        code, calls, _ = self.run_script("ok", env={"SCREEN": "2400x1080@420"})
+        self.assertEqual(0, code)
+        before = self.adb_calls[:self.adb_calls.index("tests")]
+        for call in ("shell wm size 1080x2400", "shell wm density 420", "shell settings put system accelerometer_rotation 0",
+                     "shell settings put system user_rotation 1"):
+            self.assertIn(call, before)
+        self.assertIn(" turned=1 ", f" {calls[0]} ")
+        self.assertRegex(calls[0], r" notClass=io\.github\.yyan115\.opentune\.\w+#\w+,")
+
+    def test_a_device_that_stands_upright_is_not_turned_and_leaves_no_test_out(self):
+        _, calls, _ = self.run_script("ok", env={"SCREEN": "1600x2560@320"})
+        self.assertNotIn("turned", calls[0])
+        self.assertNotIn("notClass", calls[0])
+        self.assertEqual([], [call for call in self.adb_calls if "rotation" in call])
 
     def test_the_display_is_left_alone_without_a_screen(self):
         self.run_script("ok")
