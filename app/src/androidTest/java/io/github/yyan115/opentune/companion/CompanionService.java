@@ -4,12 +4,14 @@ import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.service.notification.NotificationListenerService;
+import android.view.KeyEvent;
 
 import java.util.List;
 import java.util.Set;
@@ -40,6 +42,14 @@ public class CompanionService extends NotificationListenerService {
                 if (car != null) car.disconnect();
                 car = null;
                 setResultData("left");
+                return;
+            }
+            if ("headset".equals(command)) {
+                // The button of a headset, which Android gives to the app that was heard last.
+                AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+                audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+                audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+                setResultData("pressed");
                 return;
             }
             if (command.startsWith("car-")) {

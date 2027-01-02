@@ -212,7 +212,8 @@ class PlaybackWithoutScreenTest {
         await("the empty queue is saved") { savedQueue() == "[]" }
         val list = songs().also(::saveLastSession)
         val opened = outputs.opened
-        car.shell("input keyevent KEYCODE_MEDIA_PLAY_PAUSE")
+        // A key of the shell goes to the window that has the focus, and this test has no screen.
+        assertEquals("pressed", car.send("headset"))
         assertLastSessionResumed(list)
         assertPlaysAfterOnePress(opened)
     }
