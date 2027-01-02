@@ -273,6 +273,59 @@ class SignOutMomentsTest {
         assertEquals(own.title, WidgetState.read(app)?.title)
     }
 
+    /** The songs of the saved queue. */
+    private fun savedSongs(): List<String> {
+        val saved = SavedQueueFiles(app).values()["queue"] as? String ?: "[]"
+        return JsonCodec.decodeTracks(saved).map(Track::id)
+    }
+
+    /**
+     * Signs out while the player holds two songs of the account. It returns in the second in which
+     * the last one still stands in the queue, without its name.
+     */
+    private fun signOutWithAQueue(): Job {
+        signIn("1")
+        startPlayer()
+        val songs = listOf(streamed, Track("230906", "Next", "Artist"))
+        checkNotNull(PlaybackService.openSession).player
+            .setMediaItems(songs.map(app.sources::unresolved))
+        runUntil("the queue is saved") { savedSongs() == songs.map(Track::id) }
+        assertEquals("Before the sign-out", streamed.title, WidgetState.read(app)?.title)
+        val before = app.account.gone
+        val signOut = app.account.signOut(emptyList())
+        runUntil("the account has gone") { app.account.gone > before }
+        main.idle()
+        return signOut
+    }
+
+    @Test fun aPlayerThatEndsRightAfterTheSignOutKeepsNoSongOfTheAccount() {
+        val ends = mapOf<String, (ServiceController<PlaybackService>) -> Unit>(
+            "ended" to {},
+            "swiped away" to { it.get().onTaskRemoved(null) }
+        )
+        for ((how, end) in ends) {
+            val signOut = signOutWithAQueue()
+            val player = checkNotNull(service)
+            end(player)
+            player.destroy()
+            service = null
+            finish(signOut)
+            assertEquals(
+                "The saved queue of a player that was $how",
+                emptyList<String>(),
+                savedSongs()
+            )
+        }
+    }
+
+    @Test fun theWidgetNamesNoSongFromTheSignOutOn() {
+        val signOut = signOutWithAQueue()
+        assertEquals("Right after the sign-out", null, WidgetState.read(app)?.title)
+        finish(signOut)
+        assertEquals("After its end", null, WidgetState.read(app)?.title)
+        assertEquals(emptyList<String>(), savedSongs())
+    }
+
     private fun startPlayer() {
         val started = Robolectric.buildService(PlaybackService::class.java).create()
         service = started

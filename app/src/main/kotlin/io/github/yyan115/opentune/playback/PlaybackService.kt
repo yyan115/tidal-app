@@ -290,24 +290,31 @@ class PlaybackService : MediaLibraryService() {
     private var playingSince = 0L
     private val playingNow = PlayingNow { scope.launch { app.scrobbler.playingNow(it) } }
 
+    /**
+     * Takes the songs of the account out of the queue and saves the rest. It is there while a song
+     * without a name still stands in the queue after a sign-out, and null at all other times.
+     */
+    private var leaving: (() -> Job?)? = null
+
     /** The songs of TIDAL that are not on the device leave the queue with the account. */
     private val accountHolder = AccountHolder { onDevice ->
         // What is still asked for the account would put its songs back into the queue.
         autoplay.end()
         val asking = requests.end()
-        val nameless = player.loseTheNameBeforeLeaving(onDevice)
         val leave = {
+            leaving = null
             // A player without a queue may not have read the saved one, whose songs are then in
             // the files only.
             val unread = player.mediaItemCount == 0
             saveTheRest(onDevice, unread, removed = player.removeSongsOfAccount(onDevice))
         }
-        val left = if (nameless) null else leave()
+        leaving = leave
+        val left = if (player.loseTheNameBeforeLeaving(onDevice)) null else leave()
         scope.launch {
-            if (nameless) {
+            if (leaving != null) {
                 // Android reads the notification beside the app, and the nameless one comes first.
                 delay(NAMELESS_SHOWS_MS)
-                leave()?.join()
+                leaving?.invoke()?.join()
             }
             left?.join()
             asking.join()
@@ -936,7 +943,8 @@ class PlaybackService : MediaLibraryService() {
 
     /** Writes what the home screen widget shows. A new cover is fetched in the background. */
     private fun updateWidget(reloadArtwork: Boolean = false) {
-        val track = player.currentMediaItem?.let(::trackOf)
+        // A song that lost its name at a sign-out still has its record, and the widget is empty.
+        val track = player.currentMediaItem?.takeIf { leaving == null }?.let(::trackOf)
         val shown = track?.let {
             WidgetState.Snapshot(it.title, it.artist, player.pausesAtThePress)
         }
@@ -1735,6 +1743,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val _ = leaving?.invoke()
         if (player.mediaItemCount > 0) queueSaver.saveNow()
         val current = session?.player
         val stops = current == null || !current.playWhenReady || current.mediaItemCount == 0
@@ -1748,6 +1757,8 @@ class PlaybackService : MediaLibraryService() {
         app.debugLog.add(Category.APP, "playback service stopped")
         app.songPlays = false
         app.account.remove(accountHolder)
+        // The service can end in the second after a sign-out, and no song of the account is saved.
+        val _ = leaving?.invoke()
         if (player.mediaItemCount > 0) queueSaver.saveNow()
         finishListening()
         audioManager.unregisterAudioDeviceCallback(deviceCallback)
