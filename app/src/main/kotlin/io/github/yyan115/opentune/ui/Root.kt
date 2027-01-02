@@ -265,7 +265,10 @@ fun OpenTuneRoot(
         editPlaylist = false
         deletePlaylist = false
     }
-    Messages(state, covered, windows, snackbar, vm::messageShown)
+    // The first screens of a first launch keep their button free, so a message that waits for the
+    // listener waits for them to go.
+    val firstScreens = welcome || state.settings.setupPending
+    Messages(state, covered || firstScreens, windows, snackbar, vm::messageShown)
     // A tap on the notification of a download opens the queue from wherever the app was. Back leads
     // to the list of what is on the device.
     LaunchedEffect(showDownloadQueue) {
@@ -299,7 +302,6 @@ fun OpenTuneRoot(
     val focus = androidx.compose.ui.platform.LocalFocusManager.current
     LaunchedEffect(covered) { if (covered) focus.clearFocus() }
     // A link waits for the first screens of a first launch, so that it opens after a sign-in there.
-    val firstScreens = welcome || state.settings.setupPending
     LinkWay(vm, windows, link.takeUnless { firstScreens }, onLinkTaken, state, closeOwn)
     BackHandler(
         enabled = openPage != null || settings || downloadQueue
@@ -1252,7 +1254,7 @@ private fun Messages(
 ) {
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val inFront = lifecycle == Lifecycle.State.RESUMED
-    val unseen = state.messageWaits && (covered || windows.covering() || !inFront)
+    val unseen = state.order.waits && (covered || windows.covering() || !inFront)
     LaunchedEffect(state.message, unseen) {
         state.message?.takeUnless { unseen }?.let {
             snackbar.showSnackbar(it)

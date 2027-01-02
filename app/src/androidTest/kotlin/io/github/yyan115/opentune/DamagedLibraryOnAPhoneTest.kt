@@ -38,6 +38,10 @@ class DamagedLibraryOnAPhoneTest {
     @After fun remove() {
         instrumentation.runOnMainSync { screens.clear() }
         DamagedLibraries.remove(path)
+        // A test that failed leaves the library of the app neither damaged nor with a message that
+        // the tests after it would show. A read repairs it, and the message of that counts as told.
+        val _ = runCatching { app.library.listeningTotals(0) }
+        app.library.damageTold()
         app.library.forgetDamaged()
     }
 
@@ -199,8 +203,13 @@ class DamagedLibraryOnAPhoneTest {
         until("The playlist is gone") {
             model.state.value.localPlaylists.any { it.title == "Damaged library" }
         }
-        // The note goes a moment after the message is up.
-        until("Not noted as told") { !app.library.damaged }
+        // No screen has shown the message, so the app still has to tell the listener.
+        assertTrue("Noted as told before the message was shown", app.library.damaged)
+        // The screen tells the model about each message that it showed to its end.
+        until("Not noted as told") {
+            instrumentation.runOnMainSync { model.messageShown() }
+            !app.library.damaged
+        }
     }
 
     private companion object {

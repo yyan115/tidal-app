@@ -73,7 +73,7 @@ internal class PageOpener(
      * that the next change is made on what TIDAL holds.
      */
     fun changeFailed(playlist: Release, error: Exception) {
-        ui.update { it.copy(message = app.problemText(error), messageWaits = false) }
+        ui.update { it.saying(app.problemText(error)) }
         val problem = (error as? ServiceException)?.problem
         if (problem == Problem.PLAYLIST_CHANGED ||
             problem == Problem.HTTP_CONFLICT
@@ -122,7 +122,7 @@ internal class PageOpener(
             )
             // The songs that the page shows stay, and only a message says that they are not new.
             val message = app.problemText(error)
-            if (kept.isNotEmpty()) ui.update { it.copy(message = message) }
+            if (kept.isNotEmpty()) ui.update { it.saying(message) }
             ReleasePage(release, kept, error = message)
         }
         change { pages -> pages.change(release.id) { loaded.copy(release = it.release) } }

@@ -246,8 +246,8 @@ data class AppState(
     /** Why the last sign-in failed. */
     val error: String? = null,
     val message: String? = null,
-    /** Whether [message] waits until the listener can see the place where messages show. */
-    val messageWaits: Boolean = false,
+    /** How [message] is shown, and which one comes after it. */
+    val order: MessageOrder = MessageOrder(),
     val signingIn: Boolean = false,
     /** The pages over the main screens. The one that opened last is shown. */
     val opened: OpenPages = OpenPages(),
@@ -309,20 +309,6 @@ private suspend fun OpenTuneApp.storedLyrics(id: String): String? = withContext(
     debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lyrics") {
         library.cache("shared", "lyrics:$id")
     }
-}
-
-/**
- * What a screen shows of the library, or [otherwise] when the library cannot be read, which
- * [failed] tells the listener.
- */
-@UnstableApi
-private suspend fun <T> OpenTuneApp.screenRead(
-    what: String,
-    otherwise: T,
-    failed: () -> Unit,
-    read: () -> T
-): T = withContext(Dispatchers.IO) {
-    debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, what, read) ?: otherwise.also { failed() }
 }
 
 /** The album of [track], as far as the track names it. */
@@ -438,6 +424,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val pages = PageOpener(app, work, ui)
     private val copies = LibraryCopies(app, work)
     private val credits = CreditsLoader(app, work, ui)
+    private val readAgain =
+        ReadAgain(app, scope) { notify(app.getString(R.string.error_generic)) }
     private val searchNames = scope.keepSearchNamesReady(ui)
 
     /** The page of the last link that was tapped. */
@@ -636,7 +624,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }.conflate().collect { (revision, playing) ->
                 val (queue, queued) = withContext(Dispatchers.IO) {
                     DownloadQueueState.read(app, revision, playing)
-                } ?: return@collect
+                } ?: return@collect readAgain.later()
                 ui.update {
                     it.copy(
                         downloads = queue.copy(transfer = app.downloads.transfer.value),
@@ -710,12 +698,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun refreshLocal() {
         // A library that cannot be read leaves the lists as they are, and the app stays open.
         val read = app.debugLog.readOrNull(Fault.LIBRARY_UNREADABLE, "lists") { readLocal() }
-        // An open playlist of the phone shows what the library holds now, also below Settings.
-        if (read != null) withContext(Dispatchers.Main.immediate) { pages.reloadDevicePlaylists() }
+        withContext(Dispatchers.Main.immediate) {
+            ui.update { it.copy(library = it.library.copy(failed = read == null)) }
+            if (read == null) return@withContext readAgain.listsFailed()
+            readAgain.worked()
+            // An open playlist of the phone shows what the library holds now, also below Settings.
+            pages.reloadDevicePlaylists()
+        }
         // A library that was damaged tells its watchers, so the lists are read again then.
         if (withContext(Dispatchers.IO) { app.library.damaged }) {
             notify(app.getString(R.string.notify_library_damaged), waits = true)
-            withContext(Dispatchers.IO) { app.library.damageTold() }
         }
     }
 
@@ -761,12 +753,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         searchRetry.update { it + 1 }
     }
     fun messageShown() {
-        ui.update { it.copy(message = null, messageWaits = false) }
+        // The damage of the library is told once its message was seen, and not before.
+        if (ui.value.message == app.getString(R.string.notify_library_damaged)) {
+            scope.launch(Dispatchers.IO) { app.library.damageTold() }
+        }
+        ui.update { it.said() }
     }
 
     /** Shows [message]. One that [waits] is not lost while something covers the messages. */
     fun notify(message: String, waits: Boolean = false) {
-        ui.update { it.copy(message = message, messageWaits = waits) }
+        ui.update { it.saying(message, waits) }
     }
 
     fun beginBrowserLogin(): PkceLogin {

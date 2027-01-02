@@ -162,7 +162,7 @@ fun SearchScreen(state: AppState, vm: MainViewModel, onLogin: () -> Unit, onMenu
     // stops typing for a moment, and the page waits for its answer from the first letter on.
     // The songs of the device can be found once the library was read.
     val asked = online && (state.searching || (state.searchError == null && result.query != query))
-    val waiting = query.isNotBlank() && (asked || !state.library.read)
+    val waiting = query.isNotBlank() && (asked || !state.library.listed)
     val open: (Release) -> Unit = { release ->
         vm.rememberSearch(query)
         keyboard?.hide()

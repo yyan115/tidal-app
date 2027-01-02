@@ -209,8 +209,8 @@ class AccountDataRulesTest {
         "addDeviceFolder", "addToPlaylist", "allowAgain", "cancelAllDownloads", "cancelDownload",
         "clearDownloadHistory", "clearListeningHistory", "completeBrowserLogin", "connect",
         "createPlaylist", "deletePlaylist", "exportBackup", "foreground", "import", "importBackup",
-        "networkCallback", "removeDeviceFolder", "removeLocal", "rescanDeviceFolder",
-        "saveScrobbling", "setDownloadFolder", "signOut"
+        "messageShown", "networkCallback", "removeDeviceFolder", "removeLocal",
+        "rescanDeviceFolder", "saveScrobbling", "setDownloadFolder", "signOut"
     )
 
     @Test fun theWorkForTheAccountEndsWithIt() {
