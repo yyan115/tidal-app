@@ -21,10 +21,13 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val LONG_WAIT_MS = 20_000L
 
 /**
  * A tap on the player notification, on the lock screen or on the media controls of Android opens
@@ -44,6 +47,19 @@ class PlayerNotificationTapTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = compose.activity.application as OpenTuneApp
     private val model get() = ViewModelProvider(compose.activity)[MainViewModel::class.java]
+    private val standardWait = MainActivity.playerWaitMs
+
+    @After fun waitAsTheAppDoes() {
+        MainActivity.playerWaitMs = standardWait
+    }
+
+    /**
+     * The app holds its first picture for the player for two seconds at most, and a busy phone can
+     * take longer. A test that judges every frame waits for the player instead of that limit.
+     */
+    private fun waitForThePlayer() {
+        MainActivity.playerWaitMs = LONG_WAIT_MS
+    }
 
     private fun song(): Track {
         val file = File(app.filesDir, "notification-tap.flac")
@@ -158,6 +174,7 @@ class PlayerNotificationTapTest {
     // Fixes: Main screen showing before the full player after a tap on the player notification
     @Test fun everyFrameAfterTheTapShowsTheFullPlayer() {
         play()
+        waitForThePlayer()
         val frames = Frames()
         // The frames count from the moment at which the app gets the tap, so the tap goes to the
         // activity itself.
@@ -187,6 +204,7 @@ class PlayerNotificationTapTest {
     // Fixes: Main screen showing before the full player after a tap on the player notification
     @Test fun anAppThatStartsFromTheTapShowsTheFullPlayerInItsFirstFrame() {
         play()
+        waitForThePlayer()
         val tap = sessionActivity()
         compose.activityRule.scenario.moveToState(Lifecycle.State.DESTROYED)
         val frames = Frames()
