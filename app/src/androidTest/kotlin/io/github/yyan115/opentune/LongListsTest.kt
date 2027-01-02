@@ -92,10 +92,7 @@ class LongListsTest(private val size: Int) {
     private var before = 0L
     private var most = 0L
 
-    private fun reading(): Long {
-        Runtime.getRuntime().gc()
-        return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() }
-    }
+    private fun reading() = HeldMemory.afterACollection()
 
     /**
      * Waits until the threads of the players have done the work that they were given. A new order
