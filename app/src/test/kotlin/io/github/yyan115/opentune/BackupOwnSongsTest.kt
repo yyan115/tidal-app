@@ -8,6 +8,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.BackupManager
 import io.github.yyan115.opentune.data.LibraryStore
 import io.github.yyan115.opentune.data.LocalImporter
+import io.github.yyan115.opentune.data.absorb
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -371,6 +372,78 @@ class BackupOwnSongsTest {
             val _ = add(walk)
             assertEquals(name, listOf(true), read().map { it.onDevice })
         }
+    }
+
+    /** A playlist with [title] that holds [song], which was played once at [at]. */
+    private fun listed(title: String, song: Track, at: Long) {
+        app.library.addToPlaylist(app.library.createPlaylist(title).id, song)
+        app.library.recordPlay(song, 60_000, at)
+    }
+
+    private fun onDevice() = app.library.playlists()
+        .map { list -> app.library.playlistTracks(list.id).map { it.onDevice } }
+
+    private val copies get() = listOf(
+        walk.copy(album = "Night"),
+        Song("copy/walk.wav", album = "Night")
+    )
+
+    @Test fun twoListsWithCopiesOfOneFileBothGetTheCopyThatIsThere() {
+        val files = copies.map(::add)
+        listed("A", files[0], 1_700_000_000_000)
+        listed("B", files[1], 1_700_000_000_001)
+        val bytes = backup()
+        newPhone()
+        val _ = add(copies[0])
+        val _ = restore(bytes)
+        assertEquals(listOf(listOf(true), listOf(true)), onDevice())
+    }
+
+    @Test fun aRestoreAddsNoSongForAFileThatWasJoinedWithItsCopy() {
+        val files = copies.map(::add)
+        listed("A", files[0], 1_700_000_000_000)
+        listed("B", files[1], 1_700_000_000_001)
+        val bytes = backup()
+        // A scan found the second file gone, and its copy took its places and plays.
+        app.library.atomically { app.library.absorb(mapOf(files[1].id to files[0].id)) }
+        val _ = restore(bytes)
+        assertEquals(listOf(listOf(true), listOf(true)), onDevice())
+        assertEquals(2, plays().size)
+    }
+
+    @Test fun aFileThatABetterCopyReplacedStaysTheSongOfTheBackup() {
+        library(walk)
+        val bytes = backup()
+        val _ = read(put(walk.copy(frames = 48_100)), modified = 2)
+        val _ = restore(bytes)
+        assertEquals(listOf(true, false), playlist().map { it.onDevice })
+        assertEquals(2, plays().size)
+    }
+
+    @Test fun aSongOfTwoBackupsFindsItsFileInBoth() {
+        val file = walk.copy(album = "Night")
+        val backups = listOf("phone", "tablet").map { device ->
+            newPhone()
+            listed(device, add(file.copy(name = "$device/walk.wav")), 1_700_000_000_000)
+            backup()
+        }
+        newPhone()
+        backups.forEach { val _ = restore(it) }
+        val _ = add(file)
+        assertEquals(listOf(listOf(true), listOf(true)), onDevice())
+        val _ = restore(backups[1])
+        assertEquals(listOf(listOf(true), listOf(true)), onDevice())
+    }
+
+    @Test fun thePlaysOfAFileThatLeftTheLibraryAreNotCountedTwice() {
+        library(walk)
+        val listened = app.library.listeningTotals(0)
+        val bytes = backup()
+        app.library.removeLocal(playlist().first().id)
+        val _ = restore(bytes)
+        assertEquals(listened, app.library.listeningTotals(0))
+        val _ = add(walk)
+        assertEquals(listened, app.library.listeningTotals(0))
     }
 
     /** An importer that runs [then] after it has asked which songs wait for a file. */

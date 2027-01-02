@@ -901,6 +901,19 @@ class LibraryStore internal constructor(
         return added
     }
 
+    @Synchronized fun hasPlay(id: String, at: Long): Boolean = readableDatabase.rawQuery(
+        "SELECT 1 FROM plays WHERE track_id=? AND played_at=?",
+        arrayOf(id, at.toString())
+    ).use { it.moveToFirst() }
+
+    /**
+     * Gives the plays of the song [from], which left the library, to the song [to] that a restore
+     * has for it.
+     */
+    @Synchronized fun movePlays(from: String, to: String) {
+        writableDatabase.execSQL("UPDATE plays SET track_id=? WHERE track_id=?", arrayOf(to, from))
+    }
+
     @Synchronized fun moveInPlaylist(playlistId: String, from: Int, to: Int) {
         val ids = readableDatabase.rawQuery(
             "SELECT track_id FROM playlist_tracks WHERE playlist_id=? ORDER BY position",

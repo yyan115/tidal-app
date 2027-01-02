@@ -44,6 +44,14 @@ object SameFile {
     }
 
     /**
+     * Whether [file] can be another copy of [song] that took its place, such as a better one: it
+     * has its name and tags, and its length to within a second. That alone does not tell one file
+     * from another, so more has to show that the place holds the same song.
+     */
+    fun copyInItsPlace(song: Track, file: Track): Boolean = sameName(song, file) &&
+        sameTags(song, file) && abs(song.durationMs - file.durationMs) <= LENGTH_SLACK_MS
+
+    /**
      * Whether the tags tell that [file] holds the sound of [song]. Without an album, two files with
      * a title such as "Track 01" need not hold one sound.
      */
@@ -68,13 +76,16 @@ object SameFile {
         alike.all { it.durationMs == alike.first().durationMs }
 
     /**
-     * The id under which [song] waits for its file. The same song of the same backup always gets
-     * the same one, so a second restore adds nothing.
+     * The id under which [song] waits for its file, as the copy number [copy] of the songs of its
+     * backup that are told the same way. The same song of the same backup always gets the same one,
+     * so a second restore adds nothing, and the backup of another phone with the same file gets the
+     * same one too. Without the size or the name of the file, the id of the phone tells it apart.
      */
-    fun missingId(song: Track): String {
+    fun missingId(song: Track, copy: Int = 0): String {
         if (song.id.startsWith(MISSING_ID_PREFIX)) return song.id
         val facts = listOf(
-            song.id,
+            song.id.takeIf { song.fileSize <= 0 || song.fileName.isEmpty() }.orEmpty(),
+            copy,
             song.title,
             song.artist,
             song.album,
