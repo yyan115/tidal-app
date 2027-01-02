@@ -1,6 +1,7 @@
 package io.github.yyan115.opentune
 
 import android.content.ComponentName
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -17,6 +18,7 @@ import io.github.yyan115.opentune.playback.PlaybackService
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -168,8 +170,19 @@ class PlaybackFeaturesTest {
         }
         compose.waitUntilWhileThePhoneRuns { model.state.value.settings.equalizer }
         soundGoesOn()
-        compose.runOnIdle { model.settings { it.copy(equalizer = false) } }
-        compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.equalizer }
-        soundGoesOn()
+        // Another app that asks for the effect of the same output finds the app in control of it.
+        val session = app.debugLog.entries().last { it.text.startsWith("audio session ") }
+        val other = Equalizer(-1, session.text.removePrefix("audio session ").toInt())
+        try {
+            compose.waitUntilWhileThePhoneRuns { other.enabled }
+            assertEquals(info.maxLevel, other.getBandLevel(0).toInt())
+            assertFalse("The app holds the equalizer", other.hasControl())
+            compose.runOnIdle { model.settings { it.copy(equalizer = false) } }
+            compose.waitUntilWhileThePhoneRuns { !model.state.value.settings.equalizer }
+            compose.waitUntilWhileThePhoneRuns { other.hasControl() }
+            soundGoesOn()
+        } finally {
+            other.release()
+        }
     }
 }

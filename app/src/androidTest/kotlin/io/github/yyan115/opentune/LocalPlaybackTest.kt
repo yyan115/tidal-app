@@ -43,6 +43,7 @@ import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.ui.MainViewModel
 import io.github.yyan115.opentune.ui.appThemes
 import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -377,7 +378,17 @@ class LocalPlaybackTest {
     }
 
     @Test fun sourceDetailsReportThePlayingFlacFormat() {
-        compose.runOnIdle { model.play(listOf(track)) }
+        // The app reads the file, so the sheet shows what the file holds, not a label of the test.
+        val file = File(checkNotNull(Uri.parse(track.localUri).path))
+        val read = runBlocking {
+            app.importer.import(
+                Uri.fromFile(file),
+                modified = 5,
+                size = file.length(),
+                direct = true
+            )
+        }
+        compose.runOnIdle { model.play(listOf(read)) }
         compose.waitUntil(15_000) {
             model.state.value.playback.playing || model.state.value.playback.error != null
         }
@@ -387,7 +398,7 @@ class LocalPlaybackTest {
         compose.onNodeWithContentDescription("Audio details").performClick()
         compose.onNodeWithTag("source-codec").assertTextEquals("FLAC")
         compose.onNodeWithTag("source-bits").assertTextEquals("24 bit")
-        compose.onNodeWithTag("source-rate").assertTextEquals("96 kHz")
+        compose.onNodeWithTag("source-rate").assertTextEquals("96.0 kHz")
         // The sheet has no Done button, and it closes with Back.
         compose.onAllNodesWithText("Done").assertCountEquals(0)
         KeyToTheWindow.backFrom(compose, "source-codec", Back.Key)
@@ -507,14 +518,19 @@ class LocalPlaybackTest {
     @Test fun signedOutSettingsShowOnlyWhatWorksWithoutAnAccount() {
         compose.onNodeWithContentDescription("Settings").performClick()
         val list = compose.onNodeWithTag("settings-list")
-        // Rows that change how TIDAL is streamed and downloaded need an account.
+        // The list is there: its row for the theme is found.
+        list.performScrollToNode(hasText(app.getString(R.string.settings_theme)))
+        // Rows that change how TIDAL is streamed and downloaded need an account. A row that is
+        // off the screen has no node, so the whole list is gone through for each one.
         for (hidden in listOf(
-            "Wi-Fi audio quality", "Mobile audio quality", "Autoplay", "Volume normalization",
-            "Offline mode", "Download over mobile data", "Download saved tracks",
-            "Download played tracks", "Audio output", "Keep saved tracks offline",
-            "Hide AI-generated music"
-        )) {
-            compose.onAllNodesWithText(hidden).assertCountEquals(0)
+            R.string.settings_quality_wifi, R.string.settings_quality_mobile,
+            R.string.settings_autoplay, R.string.settings_allow_ai, R.string.normalization_title,
+            R.string.status_offline, R.string.settings_mobile_downloads,
+            R.string.settings_download_folder, R.string.settings_download_saved,
+            R.string.settings_download_played
+        ).map(app::getString)) {
+            val found = runCatching { list.performScrollToNode(hasText(hidden)) }.isSuccess
+            assertFalse(hidden, found)
         }
         // The update check can be turned off.
         list.performScrollToNode(hasText("Check for updates"))

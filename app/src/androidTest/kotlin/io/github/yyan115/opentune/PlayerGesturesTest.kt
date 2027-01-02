@@ -3,11 +3,14 @@ package io.github.yyan115.opentune
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.advanceEventTime
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.center
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
@@ -36,6 +39,7 @@ import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -170,6 +174,40 @@ class PlayerGesturesTest {
         assertEquals("There is no track before the first one", 0, model.state.value.playback.index)
         assertEquals(3, model.state.value.playback.queue.size)
         compose.onNode(hasTestTag("player-title") and hasText("First Song")).assertIsDisplayed()
+        assertResists(1f)
+        compose.runOnIdle { model.jumpTo(2) }
+        compose.waitUntilWhileThePhoneRuns { model.state.value.playback.index == 2 }
+        compose.waitForIdle()
+        assertResists(-1f)
+    }
+
+    /**
+     * A drag of the cover toward [direction], where no track is, moves the cover by less than the
+     * finger, and the cover comes back to its place.
+     */
+    private fun assertResists(direction: Float) {
+        val cover = compose.onNodeWithTag("player-cover")
+        val words = compose.activity.getString(R.string.player_artwork, tracks[0].album)
+        val picture = compose.onNode(
+            hasContentDescription(words) and hasAnyAncestor(hasTestTag("player-cover")),
+            useUnmergedTree = true
+        )
+        fun left() = picture.fetchSemanticsNode().positionInRoot.x
+        val start = left()
+        val finger = cover.fetchSemanticsNode().size.width * .5f
+        // The clock stands, so the cover stays where the drag put it.
+        compose.mainClock.autoAdvance = false
+        cover.performTouchInput {
+            down(center)
+            moveBy(Offset(direction * finger, 0f))
+        }
+        repeat(2) { compose.mainClock.advanceTimeByFrame() }
+        val moved = (left() - start) * direction
+        assertTrue("The cover moved $moved, the finger $finger", moved > 0 && moved < finger / 2)
+        cover.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("The cover is back in its place", start, left(), 1f)
     }
 
     @Test fun theMenuOfTheFullPlayerCanStopPlayback() {
@@ -302,5 +340,12 @@ class PlayerGesturesTest {
         // A small screen leaves the card out, and where it shows it only says what plays next.
         compose.onNode(hasText("NEXT IN QUEUE") and hasClickAction()).assertDoesNotExist()
         compose.onAllNodesWithContentDescription("Open queue").assertCountEquals(0)
+        // Of all that can be pressed in the player, the button with the count alone names it.
+        val named = hasText("queue", substring = true, ignoreCase = true) or
+            hasContentDescription("queue", substring = true, ignoreCase = true)
+        val inThePlayer = hasAnyAncestor(hasTestTag("player-container"))
+        compose.onAllNodes(inThePlayer and hasClickAction() and named)
+            .assertCountEquals(1)
+            .onFirst().assert(hasText("Queue · 3"))
     }
 }
