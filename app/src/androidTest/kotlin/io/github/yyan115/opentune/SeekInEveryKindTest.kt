@@ -666,9 +666,19 @@ class SeekInEveryKindTest {
         Kind.AAC_HIGH
     )
 
-    /** A seek at [share] of the seek bar in a file of the listener that holds [content]. */
-    private fun seeksInFile(what: String, content: ByteArray, share: Float) {
+    /**
+     * A seek at [share] of the seek bar in a file of the listener that holds [content]. A song of
+     * two seconds can end in the middle of the tap, and its length can change then, which starts
+     * the bar anew and loses the tap. Its tap comes [afterTheEnd].
+     */
+    private fun seeksInFile(
+        what: String,
+        content: ByteArray,
+        share: Float,
+        afterTheEnd: Boolean = false
+    ) {
         start(listOf(own("shape.m4a", content)), offline = true)
+        if (afterTheEnd) compose.waitUntil(10_000) { ended() }
         val length = model.state.value.playback.duration
         val (heard, sought) = heardAfter(Kind.AAC_HIGH, length) { tapOnTheSeekBar(share) }
         val wanted = (length * share).toLong()
@@ -691,7 +701,7 @@ class SeekInEveryKindTest {
 
     // Fixes: Seek bar without effect in songs downloaded in AAC
     @Test fun aFileOfOneSegmentIsSought() =
-        seeksInFile("one segment", high.copyOf(startsOfSegments()[1]), .5f)
+        seeksInFile("one segment", high.copyOf(startsOfSegments()[1]), .5f, afterTheEnd = true)
 
     // Fixes: Seek bar without effect in songs downloaded in AAC
     @Test fun aCutFileIsSoughtAsFarAsItIsWhole() =
