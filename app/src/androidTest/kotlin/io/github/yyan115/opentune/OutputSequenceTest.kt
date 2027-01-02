@@ -10,18 +10,25 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
+import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import androidx.media3.exoplayer.audio.ForwardingAudioOutput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.yyan115.opentune.core.Track
 import io.github.yyan115.opentune.data.Fault
 import io.github.yyan115.opentune.playback.OutputFormat
 import io.github.yyan115.opentune.playback.OutputPolicy
+import io.github.yyan115.opentune.playback.OutputReads
 import io.github.yyan115.opentune.ui.MainViewModel
 import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -266,15 +273,23 @@ class OutputSequenceTest {
     @Test fun songsOfDifferentDepthsRunIntoEachOtherAndKeepTheirEnds() {
         fun named(asset: String) = queue.first { it.first.asset == asset }.second
         val songs = List(3) { listOf(named("table-wav16.wav"), named("table-wav24.wav")) }.flatten()
+        val ends = CopyOnWriteArrayList<KeptEnd>()
+        val recorded = app.audioOutputs
+        app.audioOutputs = { output -> KeptEnd(recorded(output)).also { ends += it } }
         val lagBefore = clockLag()
         val begin = System.currentTimeMillis()
         fun at(text: String) = app.debugLog.entries().firstOrNull {
             it.at >= begin && it.text.startsWith(text)
         }?.at
         compose.runOnIdle { model.play(songs, 0, "", shuffle = false) }
+        // What a pause of this loop takes beyond its length, the machine stood still, and the
+        // player with it.
+        var stood = 0L
         while (at("queue ended") == null) {
             assertTrue("The queue never ends", System.currentTimeMillis() - begin < 60_000)
+            val asleep = SystemClock.elapsedRealtime()
             Thread.sleep(250)
+            stood += (SystemClock.elapsedRealtime() - asleep - 500).coerceAtLeast(0)
         }
         val played = checkNotNull(at("queue ended")) - checkNotNull(at("ready: "))
         val length = songs.size * 1_500L
@@ -284,8 +299,57 @@ class OutputSequenceTest {
         assertTrue(
             "The songs last $length ms, and they played for $played ms. The clock of the output " +
                 "lies $lag ms behind.",
-            played in length - 150..length + songs.size * (lag + 500)
+            played <= length + songs.size * (lag + 500) + stood
         )
+        // Each end is judged at its output. The last one is released only after the test, and the
+        // queue has ended only once it was heard.
+        assertTrue("${ends.size} outputs for ${songs.size} songs", ends.size >= songs.size)
+        assertEquals(
+            "Outputs that lost the end of their song",
+            emptyList<Int>(),
+            ends.indices.toList().dropLast(1).filter { !ends[it].keptItsEnd }
+        )
+    }
+
+    /**
+     * Notes at its stop how long Android still has to play what was written into it. At its
+     * release that time has to be over, and an output that is released without a stop has lost its
+     * end.
+     */
+    private class KeptEnd(output: AudioOutput) : ForwardingAudioOutput(output) {
+        private val track = checkNotNull(OutputReads.track(output))
+        private var bytes = 0L
+        private var stoppedAt = 0L
+        private var leftMs = 0L
+
+        @Volatile var keptItsEnd = false
+            private set
+
+        override fun write(
+            buffer: ByteBuffer,
+            encodedAccessUnitCount: Int,
+            presentationTimeUs: Long
+        ): Boolean {
+            val before = buffer.position()
+            val done = super.write(buffer, encodedAccessUnitCount, presentationTimeUs)
+            bytes += buffer.position() - before
+            return done
+        }
+
+        override fun stop() {
+            val written = bytes / Util.getPcmFrameSize(track.audioFormat, track.channelCount)
+            val played = OutputReads.playedFrames(track) ?: 0
+            leftMs = (written - played) * 1_000 / track.sampleRate
+            stoppedAt = SystemClock.elapsedRealtime()
+            super.stop()
+        }
+
+        override fun release() {
+            // The clock of Android is read in steps, so the end can be 150 ms short.
+            keptItsEnd =
+                stoppedAt > 0 && SystemClock.elapsedRealtime() - stoppedAt >= leftMs - 150
+            super.release()
+        }
     }
 
     /**
