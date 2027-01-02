@@ -1,18 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- USB audio module for the USB DAC in software: the standard module of Android with a bit-perfect output. The output that mixes has the fixed format that the DAC always
-     takes. Android 17 asks the sound module of a device about an output whose formats are not written here, and the older interface to the module on the emulators
-     cannot answer that, so Android would send no sound of another app to the DAC. -->
+<!-- USB audio module for the USB DAC in software: the standard module of Android with the flag for bit-perfect output, as a phone that offers it has it. -->
 <module name="usb" halVersion="2.0">
     <mixPorts>
         <mixPort name="usb_accessory output" role="source">
             <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
                      samplingRates="44100" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
         </mixPort>
-        <mixPort name="usb_device output" role="source">
-            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
-                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
-        </mixPort>
-        <mixPort name="usb_device bit-perfect output" role="source" flags="AUDIO_OUTPUT_FLAG_BIT_PERFECT"/>
+        <mixPort name="usb_device output" role="source" flags="AUDIO_OUTPUT_FLAG_BIT_PERFECT"/>
         <mixPort name="usb_device input" role="sink"/>
     </mixPorts>
     <devicePorts>
@@ -27,8 +21,8 @@
     </devicePorts>
     <routes>
         <route type="mix" sink="USB Host Out" sources="usb_accessory output"/>
-        <route type="mix" sink="USB Device Out" sources="usb_device output,usb_device bit-perfect output"/>
-        <route type="mix" sink="USB Headset Out" sources="usb_device output,usb_device bit-perfect output"/>
+        <route type="mix" sink="USB Device Out" sources="usb_device output"/>
+        <route type="mix" sink="USB Headset Out" sources="usb_device output"/>
         <route type="mix" sink="usb_device input" sources="USB Device In,USB Headset In"/>
     </routes>
 </module>
