@@ -721,6 +721,18 @@ class Times(unittest.TestCase):
         # Nothing is planned longer than that. The plan refuses a list that needs more parts still.
         self.assertEqual((changed_tests.MAX_PARTS + 1, 200), longest(4 * changed_tests.MAX_PARTS + 1))
 
+    def test_the_tests_of_a_class_run_apart_only_when_a_run_may_not_have_their_parts_otherwise(self):
+        def pairs(count):
+            return {f"core:io.{name}#t{number:04d}": seconds for name, seconds in (("A", 120), ("B", 80)) for number in range(count)}
+
+        few, many = pairs(10), pairs(changed_tests.MAX_PARTS)
+        self.assertEqual(changed_tests.unit_parts(few, 150), changed_tests.fitting_unit_parts(few))
+        # Next to each other, two tests of A are too long for a part, so A alone would fill every part that a run may have.
+        self.assertGreater(len(changed_tests.unit_parts(many, 200)), changed_tests.MAX_PARTS)
+        parts = changed_tests.fitting_unit_parts(many)
+        self.assertEqual([200] * changed_tests.MAX_PARTS, [sum(many[entry] for entry in part) for part in parts])
+        self.assertEqual(sorted(many), sorted(entry for part in parts for entry in part))
+
     def test_whole_tests_fill_the_room_that_a_share_leaves_in_its_part(self):
         seconds = {"long": 160, "other": 200, "a": 70, "b": 40, "c": 30, "d": 5, "e": 90}
         # long leaves 70 s in each of its two parts and other 50 s. e fits into none of them.
