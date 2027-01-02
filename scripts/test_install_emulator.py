@@ -264,15 +264,13 @@ exit 0""")
 
 # What starts an emulator: the action of another project, the command of the emulator with the name of a device, and a device that Gradle manages.
 STARTS = re.compile(r"android-emulator-runner@|(?<![\w-])-avd\s|emulator[\"']?\s+@\w|managedDevices")
-# The emulator with a USB DAC is one of Android 16, because install.sh installs its audio module into nothing else.
-NEVER_ANDROID_10 = {"scripts/usb_dac/start_emulator.sh"}
 
 
 def slow_starts(name: str, text: str) -> list[str]:
     """The starts of an emulator in the file [name] that give Android 10 no fast clock. Without it, a read of the clock is 200 times as slow on most machines, and the
     device tests measure the emulator and not the app."""
     lines = [line for line in text.splitlines() if STARTS.search(line) and not line.lstrip().startswith("#")]
-    if not lines or name in NEVER_ANDROID_10:
+    if not lines:
         return []
     if not name.endswith((".yml", ".yaml")):
         return [] if FAST_CLOCK in text and "managedDevices" not in text else lines
@@ -295,8 +293,7 @@ class OneWayToAnEmulator(unittest.TestCase):
             self.assertEqual([], slow_starts(name, text), f"{name} starts an emulator without the options that boot_emulator.sh gives to Android 10")
             if STARTS.search(text):
                 found.append(name)
-        self.assertEqual([".github/workflows/release.yml", "scripts/boot_emulator.sh", "scripts/usb_dac/start_emulator.sh"], found)
-        self.assertIn("an emulator of Android 16", (SCRIPTS / "usb_dac/install.sh").read_text(encoding="utf-8"))
+        self.assertEqual([".github/workflows/release.yml", "scripts/boot_emulator.sh"], found)
 
     def test_a_start_without_a_fast_clock_is_found(self):
         release = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")

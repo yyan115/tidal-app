@@ -69,10 +69,10 @@ private object MixerProbe {
 
 /**
  * Plays through a real USB DAC. Runs only where the run names how its DAC answers a bit-perfect
- * request, with `-e usbDac plays` or `-e usbDac refuses`. The emulator of
- * `scripts/usb_dac/start_emulator.sh` has a USB DAC that takes 16-bit 48 kHz. Its sound system,
- * like that of a phone without full bit-perfect support, refuses the bit-perfect output, or opens
- * it and then fails to take the audio.
+ * request, with `-e usbDac plays` or `-e usbDac refuses`. A job of every night connects a DAC
+ * in software that takes 16-bit 48 kHz and runs the tests with both answers (see
+ * `scripts/check_usb_dac.sh`). A phone without full bit-perfect support refuses the bit-perfect
+ * output as well, or opens it and then fails to take the audio.
  */
 @UnstableApi
 @SdkSuppress(minSdkVersion = 34)
@@ -271,15 +271,26 @@ class UsbDacPlaybackTest {
         // Android moves the sound of the open output to the DAC.
         moved.set(true)
         first.get().setPreferredDevice(dac())
-        compose.waitUntil(30_000) {
-            app.outputStopped.value != null || outputs.playedMs() > 5_000
+        if (expected == "plays") {
+            // The song goes on in a bit-perfect output of its own.
+            compose.waitUntil(30_000) {
+                app.outputStopped.value != null ||
+                    logged("bit-perfect confirmed by Android") >= 1 && logged(", bit-perfect, USB ") >= 1
+            }
+            playsFor(3_000)
+            assertEquals(48_000, preferredRate())
+        } else {
+            compose.waitUntil(30_000) {
+                app.outputStopped.value != null || outputs.playedMs() > 5_000
+            }
+            assertEquals(
+                "Why the song stopped, with ${outputs.playedMs()} ms played:\n" +
+                    lines().joinToString("\n"),
+                OutputStop.BitPerfect("16-bit 48 kHz"),
+                app.outputStopped.value
+            )
         }
         val log = lines().joinToString("\n")
-        assertEquals(
-            "Why the song stopped, with ${outputs.playedMs()} ms played:\n$log",
-            OutputStop.BitPerfect("16-bit 48 kHz"),
-            app.outputStopped.value
-        )
         assertTrue(log, logged("bit-perfect output missing: ") == 1)
         assertTrue(log, logged("bit-perfect requested: ") >= 1)
     }

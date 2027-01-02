@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- USB audio module for the DAC test device: Android's standard USB module plus a bit-perfect output. -->
+<!-- USB audio module for the USB DAC in software: the standard module of Android with a bit-perfect output. The output that mixes has the fixed format that the DAC always
+     takes. Android 17 asks the sound module of a device about an output whose formats are not written here, and the older interface to the module on the emulators
+     cannot answer that, so Android would send no sound of another app to the DAC. -->
 <module name="usb" halVersion="2.0">
     <mixPorts>
         <mixPort name="usb_accessory output" role="source">
             <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
                      samplingRates="44100" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
         </mixPort>
-        <mixPort name="usb_device output" role="source"/>
+        <mixPort name="usb_device output" role="source">
+            <profile name="" format="AUDIO_FORMAT_PCM_16_BIT"
+                     samplingRates="48000" channelMasks="AUDIO_CHANNEL_OUT_STEREO"/>
+        </mixPort>
         <mixPort name="usb_device bit-perfect output" role="source" flags="AUDIO_OUTPUT_FLAG_BIT_PERFECT"/>
         <mixPort name="usb_device input" role="sink"/>
     </mixPorts>

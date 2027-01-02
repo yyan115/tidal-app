@@ -85,7 +85,7 @@ class GradleCache(unittest.TestCase):
                     self.assertTrue(any("github.ref == 'refs/heads/main'" in text.split(" && ") and "||" not in text for text in needed),
                                     f"{name}:{job} saves a cache in a run of a branch: {step['name']}")
                     saves.append(step["with"]["key"])
-        self.assertEqual(4, len(saves), saves)
+        self.assertEqual(5, len(saves), saves)
         # An action of the repository restores and never saves, and no action of another project keeps a cache of its own.
         for path in sorted(ACTIONS.glob("*/action.yml")):
             self.assertNotRegex(path.read_text(encoding="utf-8"), r"uses: actions/cache(/save)?@", path.parent.name)

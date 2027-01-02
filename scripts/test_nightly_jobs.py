@@ -346,6 +346,9 @@ class NightlyParts(unittest.TestCase):
     def test_a_run_of_the_release_app_alone_starts_the_builds_of_both_apps_and_nothing_else_that_tests(self):
         self.assertEqual(["budgets", "device-build", "flaky-tests", "monkey-build", "release-app", "start"], sorted(jobs_that_run(only="release app")))
 
+    def test_a_run_of_the_usb_dac_alone_starts_the_build_of_the_test_app_and_nothing_else_that_tests(self):
+        self.assertEqual(["budgets", "device-build", "flaky-tests", "start", "usb-dac"], sorted(jobs_that_run(only="usb dac")))
+
     def test_a_run_of_the_download_queues_alone_starts_no_monkey_and_no_long_play(self):
         self.assertEqual(["budgets", "device-build", "flaky-tests", "large-queues", "start"], sorted(jobs_that_run(queues_only=True)))
 
@@ -354,7 +357,7 @@ class NightlyParts(unittest.TestCase):
         self.assertEqual("choice", inputs["only"]["type"])
         self.assertEqual("everything", inputs["only"]["default"])
         self.assertEqual("everything", inputs["only"]["options"][0])
-        self.assertEqual(["everything", "monkey", "monkey with the fake TIDAL", "long play", "release app"], inputs["only"]["options"])
+        self.assertEqual(["everything", "monkey", "monkey with the fake TIDAL", "long play", "release app", "usb dac"], inputs["only"]["options"])
         self.assertEqual("45", inputs["long_play_minutes"]["default"])
 
     def test_the_seed_of_the_run_is_the_seed_of_the_touches_unless_the_run_is_given_one(self):
@@ -417,7 +420,7 @@ class MonkeyJobs(unittest.TestCase):
 
     def test_no_action_is_new_and_every_action_is_pinned_by_its_commit(self):
         known = {step["uses"].split("@")[0] for job in nightly()["jobs"].values() for step in job.get("steps", []) if "uses" in step and not step["uses"].startswith("./")}
-        self.assertEqual({"actions/checkout", "actions/setup-java", "gradle/actions/setup-gradle", "actions/upload-artifact"}, known)
+        self.assertEqual({"actions/cache/restore", "actions/cache/save", "actions/checkout", "actions/setup-java", "gradle/actions/setup-gradle", "actions/upload-artifact"}, known)
         for line in NIGHTLY.read_text(encoding="utf-8").splitlines():
             if re.match(r"\s+- uses: ", line) and "uses: ./" not in line:
                 self.assertRegex(line, r"uses: [\w./-]+@[0-9a-f]{40} # v\d+(\.\d+)*$", line)

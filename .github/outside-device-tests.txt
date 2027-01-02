@@ -42,6 +42,7 @@ scripts/check_line_length.py | The job Release scripts runs it.
 scripts/check_release_app.sh | The nightly run uses the release app with it.
 scripts/check_release_file.py | The release runs it.
 scripts/check_strings.py | The job Release scripts runs it.
+scripts/check_usb_dac.sh | The nightly run tests the USB output with it.
 scripts/compare_pictures.py | The picture jobs run it.
 scripts/known-weaknesses.txt | The nightly run and the release read it.
 scripts/known_weaknesses.py | The nightly run and the release run it.
@@ -64,4 +65,4 @@ scripts/split_device_tests.py | It writes the parts of the device tests by hand.
 scripts/test_*.py | The tests of the scripts, which the job Release scripts runs.
 scripts/tidal_service_check.py | It checks the service of TIDAL on a computer of its own.
 scripts/upgrade_database.sh | It writes the databases of earlier releases by hand.
-scripts/usb_dac/ | The USB sound card of an emulator that is started by hand.
+scripts/usb_dac/ | The USB DAC of the nightly run.

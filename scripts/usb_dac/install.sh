@@ -1,49 +1,76 @@
 #!/usr/bin/env bash
-# Installs the USB audio module and its configuration into an emulator of Android 16, so that an emulated USB DAC becomes an output of Android
-# with a bit-perfect port.
+# Connects the USB DAC in software to an emulator of Android 14 or later, whose kernel has the USB controller for it.
 #
-# The emulator must run with -writable-system (see start_emulator.sh). The first run turns off the verification of the system partitions and
-# restarts the emulator, and then the files are copied into /vendor. The files stay in the system image of the device for later starts.
+# The image of the emulator stays as it is: the files of Android that the DAC needs lie over it in the memory, and a restart of the emulator takes them away. The first call
+# lays them over and starts Android again, so that it finds them.
 #
-# Usage: scripts/usb_dac/install.sh MODULE
-# MODULE is audio.usb.default.so from build_hal.sh.
+# Usage: scripts/usb_dac/install.sh FOLDER ANSWER [RATES BITS]
+# FOLDER is the one of build.sh. With the ANSWER "plays" Android opens the bit-perfect output of the DAC, and with "refuses" it offers the output and then refuses it, as a phone
+# without full support for it does. The DAC takes 16 bits and 48,000 Hz when RATES and BITS are left out. What it plays lies in /data/local/tmp/usb-dac/played (see software_dac.c).
+# The emulator needs an image with root, such as google_apis. To take the DAC away: adb shell pkill software_dac
 set -euo pipefail
-
-module="${1:?The audio.usb.default.so of build_hal.sh}"
+folder="${1:?usage: install.sh FOLDER ANSWER}"
+answer="${2:?usage: install.sh FOLDER ANSWER}"
+rates="${3:-48000}"; bits="${4:-16}"
 here="$(cd "$(dirname "$0")" && pwd)"
-adb="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+there=/data/local/tmp/usb-dac
+case "$answer" in plays | refuses) ;; *) echo "The answer of the DAC is plays or refuses, and not $answer."; exit 2 ;; esac
 
-booted() {
-  "$adb" wait-for-device
-  for _ in $(seq 1 100); do [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ] && return 0; sleep 3; done
-  echo "The emulator did not finish starting." >&2; exit 1
+wait_for() { # WHAT SECONDS COMMAND
+  for _ in $(seq 1 "$2"); do [ -z "$(adb shell "$3" 2> /dev/null)" ] || return 0; sleep 1; done
+  echo "::error::$1 did not come within $2 seconds."
+  return 1
 }
 
-booted
-"$adb" root > /dev/null; sleep 2; booted
-# A system that is still verified cannot be written. Turning the verification off takes effect after a restart.
-if ! "$adb" remount > /dev/null 2>&1; then
-  "$adb" shell avbctl disable-verification > /dev/null 2>&1 || true
-  "$adb" disable-verity > /dev/null 2>&1 || true
-  "$adb" reboot; sleep 10; booted
-  "$adb" root > /dev/null; sleep 2; booted
-  "$adb" remount > /dev/null
+if [ "$(adb shell id -u | tr -d '\r')" != 0 ]; then adb root > /dev/null; adb wait-for-device; fi
+if [ -z "$(adb shell 'grep usb-dac /proc/mounts')" ]; then
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  mkdir -p "$work/vendor/etc/permissions" "$work/vendor/lib64/hw"
+  cp "$here/android.hardware.usb.host.xml" "$work/vendor/etc/permissions/"
+  cp "$here/usb_audio_policy_configuration.xml" "$work/vendor/etc/"
+  cp "$folder/audio.usb.default.so" "$work/vendor/lib64/hw/"
+  # Android loads the sound modules that its policy names. The policy of the image is kept, and the USB module is added to it.
+  adb shell cat /vendor/etc/audio_policy_configuration.xml |
+    sed 's#^ *<xi:include href="r_submix_audio_policy_configuration.xml"/>#&\n        <xi:include href="usb_audio_policy_configuration.xml"/>#' > "$work/vendor/etc/audio_policy_configuration.xml"
+  grep -q usb_audio "$work/vendor/etc/audio_policy_configuration.xml"
+  adb shell "rm -rf $there; mkdir -p $there"
+  adb push "$work/vendor" "$folder/names" "$folder/software_dac" "$there/" > /dev/null
+  adb shell sh -e << END
+# A folder can lie over another one only when its file system tells upper and lower case apart, which the one of $there does not.
+mkdir -p /mnt/usb-dac
+mount -t tmpfs usb-dac /mnt/usb-dac
+cp -r $there/vendor $there/names /mnt/usb-dac/
+cd /mnt/usb-dac
+chmod -R u=rwX,go=rX .
+chcon -R u:object_r:vendor_configs_file:s0 vendor/etc
+chcon u:object_r:vendor_file:s0 vendor/lib64/hw/* names/android.hardware.audio.common@7.1-enums.so
+chcon u:object_r:system_lib_file:s0 names/libaudiohal@7.1.so
+for folder in vendor/etc vendor/etc/permissions vendor/lib64/hw; do chcon \$(ls -Zd /\$folder | cut -d' ' -f1) \$folder; done
+for folder in vendor/etc vendor/lib64/hw; do mount -t overlay usb-dac -o lowerdir=/mnt/usb-dac/\$folder:/\$folder /\$folder; done
+chmod 755 $there/software_dac
+stop
+setprop sys.boot_completed 0
+setprop ctl.restart vendor.audio-hal
+start
+END
+  wait_for "Android with the USB sound module" 120 "getprop sys.boot_completed | grep 1"
 fi
 
-# Android loads the USB module that the policy names. The policy of the image is kept and the USB module is added to it.
-"$adb" pull /vendor/etc/audio_policy_configuration.xml "$work/original.xml" > /dev/null
-if grep -q usb_audio_policy_configuration.xml "$work/original.xml"; then
-  cp "$work/original.xml" "$work/audio_policy_configuration.xml"
-else
-  sed 's#<xi:include href="r_submix_audio_policy_configuration.xml"/>#<xi:include href="r_submix_audio_policy_configuration.xml"/>\n        <xi:include href="usb_audio_policy_configuration.xml"/>#' \
-    "$work/original.xml" > "$work/audio_policy_configuration.xml"
-fi
-"$adb" push "$here/usb_audio_policy_configuration.xml" "$work/audio_policy_configuration.xml" /vendor/etc/ > /dev/null
-"$adb" push "$here/android.hardware.usb.host.xml" /vendor/etc/permissions/ > /dev/null
-"$adb" push "$module" /vendor/lib64/hw/audio.usb.default.so > /dev/null
-"$adb" shell 'chmod 644 /vendor/lib64/hw/audio.usb.default.so /vendor/etc/usb_audio_policy_configuration.xml /vendor/etc/audio_policy_configuration.xml /vendor/etc/permissions/android.hardware.usb.host.xml
-  restorecon /vendor/lib64/hw/audio.usb.default.so /vendor/etc/usb_audio_policy_configuration.xml /vendor/etc/audio_policy_configuration.xml /vendor/etc/permissions/android.hardware.usb.host.xml'
-"$adb" reboot; sleep 10; booted
-echo "Installed. Start the emulator with start_emulator.sh to connect the USB DAC."
+# The DAC is unplugged while the sound service starts again with the names that it knows now.
+adb shell sh << END
+pkill software_dac
+for list in /vendor/lib64/android.hardware.audio.common@7.1-enums.so /system/lib64/libaudiohal@7.1.so; do
+  if grep -q " \$list " /proc/mounts; then umount \$list; fi
+  if [ $answer = plays ]; then mount --bind /mnt/usb-dac/names/\${list##*/} \$list; fi
+done
+setprop ctl.restart vendor.audio-hal
+setprop ctl.restart audioserver
+rm -rf $there/played
+mkdir -p $there/played
+END
+wait_for "The sound service" 30 "dumpsys media.audio_policy | grep -F AUDIO_DEVICE_OUT_SPEAKER"
+adb shell "setsid $there/software_dac $there/played $rates $bits > $there/software_dac.txt 2>&1 < /dev/null &"
+wait_for "The USB DAC as an output of Android" 30 "dumpsys media.audio_policy | grep -F 'Software DAC'" ||
+  { adb shell "cat $there/software_dac.txt $there/played/events.txt /proc/asound/cards"; exit 1; }
+echo "Android has a USB DAC that takes $bits bits at $rates Hz, and $answer bit-perfect output."
