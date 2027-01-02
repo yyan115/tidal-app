@@ -1,8 +1,13 @@
 package io.github.yyan115.opentune
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioManager
 import android.net.Uri
+import androidx.core.content.ContextCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -27,6 +32,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+
+private const val VOLUME_LIMIT_S = 20L
 
 /** Browses the library the way a car or a Bluetooth device does. */
 @UnstableApi
@@ -255,17 +262,39 @@ class MediaLibraryTest {
         }
     }
 
-    /** A watch and the media controls of Android change the volume of the phone in this way. */
+    /**
+     * A watch and the media controls of Android change the volume of the phone in this way.
+     * Android 10 to 15 tell of a change after they stored it, from one message that the next change
+     * writes into as well. So the volume is put back only once Android told of the change, or two
+     * threads write into that message at once, which ends the system process.
+     */
     @Test fun theVolumeKeysOfAControllerChangeTheVolumeOfThePhone() {
         val audio = context.getSystemService(AudioManager::class.java)
         val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+        val told = CountDownLatch(1)
+        val listener = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val stream = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_TYPE", -1)
+                val volume = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+                if (stream == AudioManager.STREAM_MUSIC && volume == 6) told.countDown()
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            listener,
+            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         try {
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, 5, 0)
             platformControls().adjustVolume(AudioManager.ADJUST_RAISE, 0)
-            waitFor("The volume of the phone rises by one step") {
-                audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 6
-            }
+            assertTrue(
+                "The volume of the phone rises by one step",
+                told.await(VOLUME_LIMIT_S, TimeUnit.SECONDS)
+            )
+            assertEquals(6, audio.getStreamVolume(AudioManager.STREAM_MUSIC))
         } finally {
+            context.unregisterReceiver(listener)
             audio.setStreamVolume(AudioManager.STREAM_MUSIC, before, 0)
         }
     }

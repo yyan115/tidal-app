@@ -365,7 +365,10 @@ class SeekInEveryKindTest {
         checkNotNull(PlaybackService.openSession).player.currentPosition
     }
 
-    /** A tap on the line of the seek bar, at [share] of its length. */
+    /**
+     * A tap on the line of the seek bar, at [share] of its length. It waits until the player is
+     * elsewhere, because a seek to the millisecond that the player is at opens no new output.
+     */
     private fun tapOnTheSeekBar(share: Float) {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("mini-player").fetchSemanticsNodes().isNotEmpty()
@@ -375,6 +378,13 @@ class SeekInEveryKindTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithTag("seek-track", useUnmergedTree = true)
                 .fetchSemanticsNodes().isNotEmpty()
+        }
+        val wanted = compose.runOnIdle { (model.state.value.playback.duration * share).toLong() }
+        compose.waitUntil(10_000) {
+            compose.runOnIdle {
+                val at = checkNotNull(PlaybackService.openSession).player.currentPosition
+                at < wanted - 1_000 || at > wanted + 100
+            }
         }
         compose.onNodeWithTag("seek-track", useUnmergedTree = true).performTouchInput {
             click(Offset(width * share, centerY))
